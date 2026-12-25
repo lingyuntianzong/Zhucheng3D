@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoadTier } from '../types/world';
+import { LightingPreset, RoadTier } from '../types/world';
 
 /** Fresh stylized color palette for Zhucheng buildings (6 architectural groups) */
 export const BUILDING_PALETTE = [
@@ -202,7 +202,14 @@ export interface WorldMaterials {
   buildingRoof: THREE.MeshStandardMaterial;
   treeTrunk: THREE.MeshStandardMaterial;
   treeFoliage: THREE.MeshStandardMaterial;
-  updateLighting: (waterColorHex: number, emissiveIntensity: number, groundColorHex: number) => void;
+  lampPole: THREE.MeshStandardMaterial;
+  lampHead: THREE.MeshStandardMaterial;
+  updateLighting: (
+    waterColorHex: number,
+    emissiveIntensity: number,
+    groundColorHex: number,
+    preset?: LightingPreset,
+  ) => void;
 }
 
 export function createWorldMaterials(): WorldMaterials {
@@ -260,6 +267,19 @@ export function createWorldMaterials(): WorldMaterials {
     flatShading: true,
   });
 
+  const lampPole = new THREE.MeshStandardMaterial({
+    color: 0x4a525c,
+    roughness: 0.6,
+    metalness: 0.35,
+  });
+
+  const lampHead = new THREE.MeshStandardMaterial({
+    color: 0xe8edf2,
+    emissive: new THREE.Color(0xffd58a),
+    emissiveIntensity: 0.0,
+    roughness: 0.4,
+  });
+
   return {
     ground,
     water,
@@ -269,10 +289,15 @@ export function createWorldMaterials(): WorldMaterials {
     buildingRoof,
     treeTrunk,
     treeFoliage,
-    updateLighting(waterColorHex: number, emissiveIntensity: number, groundColorHex: number) {
+    lampPole,
+    lampHead,
+    updateLighting(waterColorHex, emissiveIntensity, groundColorHex, preset) {
       water.color.setHex(waterColorHex);
       buildingSide.emissiveIntensity = emissiveIntensity;
       ground.color.setHex(groundColorHex);
+      if (preset) {
+        lampHead.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 0.9 : 0.0;
+      }
     },
   };
 }

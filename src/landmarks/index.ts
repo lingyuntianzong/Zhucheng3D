@@ -1,16 +1,23 @@
 import { LandmarkModule } from './types';
-import { weifangTechCollegeLandmark } from './weifangTechCollege';
-import { fengxiangLakesideLandmark } from './fengxiangLakeside';
+import { weiheBridgeLandmark } from './weiheBridge';
+import { weiheParkLandmark } from './weihePark';
+import { dinosaurParkLandmark } from './dinosaurPark';
 import { chaoranTaiLandmark } from './chaoranTai';
+import { hepingStreetShopsLandmark } from './hepingStreetShops';
+import { fengxiangLakesideLandmark } from './fengxiangLakeside';
+import { fanhuaHighSchoolLandmark } from './fanhuaHighSchool';
 
 /**
- * Central modular landmark registry.
- * To add or refine a Zhucheng landmark in Phase 2 using photos in refs/:
- *   1. Create `src/landmarks/<landmarkName>.ts` implementing `LandmarkModule`
- *   2. Register it below keyed by anchor id (or any custom coordinate module).
+ * Central modular landmark registry (Phase 2).
+ * Each module is keyed by an anchor id from scripts/config.py (manifest.anchors);
+ * WorldManager automatically suppresses generic buildings inside `excludeRadius`.
  */
 export const LANDMARK_MODULES: LandmarkModule[] = [
-  weifangTechCollegeLandmark,
-  fengxiangLakesideLandmark,
+  weiheBridgeLandmark,
+  weiheParkLandmark,
+  dinosaurParkLandmark,
   chaoranTaiLandmark,
+  hepingStreetShopsLandmark,
+  fengxiangLakesideLandmark,
+  fanhuaHighSchoolLandmark,
 ];

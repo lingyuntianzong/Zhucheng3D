@@ -157,6 +157,8 @@ function buildPolygonsGeometry(polys: [number, number][][], yLevel: number): THR
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_TRUNK = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 5);
 const UNIT_CROWN = new THREE.IcosahedronGeometry(1.75, 0);
+const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.07, 0.12, 8.4, 5);
+const UNIT_LAMP_HEAD = new THREE.BoxGeometry(1.1, 0.2, 0.36);
 
 export function buildChunkMesh(
   data: ChunkData,
@@ -308,9 +310,10 @@ export function buildChunkMesh(
     }
   }
 
-  // Add subtle street trees along arterial & secondary roads
+  // Add subtle street trees along arterial & secondary roads (skip bridge decks)
   for (const r of data.roads) {
     if (r.tier !== 'arterial' && r.tier !== 'secondary') continue;
+    if (r.bridge) continue;
     if (r.pts.length < 2 || treeCoords.length >= 160) continue;
     const hw = r.width * 0.5 + 2.4;
     for (let i = 0; i < r.pts.length - 1 && treeCoords.length < 160; i++) {
@@ -354,6 +357,57 @@ export function buildChunkMesh(
     crowns.instanceMatrix.needsUpdate = true;
     if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
     group.add(trunks, crowns);
+  }
+
+  // 6. Street lamps along arterial & secondary roads (instanced; heads glow at dusk/night)
+  const lampCoords: [number, number, number][] = [];
+  const LAMP_SPACING = 42;
+  for (const r of data.roads) {
+    if (r.tier !== 'arterial' && r.tier !== 'secondary') continue;
+    if (r.bridge) continue; // bridge decks carry their own landmark lamps
+    if (r.pts.length < 2 || lampCoords.length >= 64) continue;
+    const hw = r.width * 0.5 + 1.4;
+    let acc = 0;
+    let nextAt = 20;
+    for (let i = 0; i < r.pts.length - 1 && lampCoords.length < 64; i++) {
+      const [x1, z1] = r.pts[i];
+      const [x2, z2] = r.pts[i + 1];
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.0) continue;
+      const nx = -dz / len;
+      const nz = dx / len;
+      const yaw = Math.atan2(-dx, -dz);
+      while (nextAt <= acc + len && lampCoords.length < 64) {
+        const t = (nextAt - acc) / len;
+        const side = Math.round(nextAt / LAMP_SPACING) % 2 === 0 ? 1 : -1;
+        lampCoords.push([x1 + dx * t + nx * side * hw, z1 + dz * t + nz * side * hw, yaw]);
+        nextAt += LAMP_SPACING;
+      }
+      acc += len;
+    }
+  }
+
+  if (lampCoords.length > 0) {
+    const poles = new THREE.InstancedMesh(UNIT_LAMP_POLE, materials.lampPole, lampCoords.length);
+    const heads = new THREE.InstancedMesh(UNIT_LAMP_HEAD, materials.lampHead, lampCoords.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < lampCoords.length; i++) {
+      const [lx, lz, lyaw] = lampCoords[i];
+      dummy.position.set(lx, 4.2, lz);
+      dummy.rotation.set(0, lyaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      poles.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(lx, 8.35, lz);
+      dummy.updateMatrix();
+      heads.setMatrixAt(i, dummy.matrix);
+    }
+    poles.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    group.add(poles, heads);
   }
 
   return {

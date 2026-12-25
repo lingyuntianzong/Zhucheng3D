@@ -84,7 +84,7 @@ export class WorldManager {
   }
 
   applyLighting(preset: LightingPreset, waterColor: number, emissiveIntensity: number, groundColor: number): void {
-    this.materials.updateLighting(waterColor, emissiveIntensity, groundColor);
+    this.materials.updateLighting(waterColor, emissiveIntensity, groundColor, preset);
     for (const { mod, group } of this.landmarkInstances) {
       mod.onLightingChange?.(group, preset);
     }

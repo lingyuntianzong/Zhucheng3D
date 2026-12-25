@@ -175,6 +175,19 @@ def assemble_relation_rings(member_ways: list[list[int]], way_nodes: dict[int, l
     return rings
 
 
+def has_explicit_height(tags: dict) -> bool:
+    """True when OSM tags already carry a surveyed/entered height or level count."""
+    if tags.get("height") or tags.get("building:height"):
+        return True
+    if tags.get("building:levels"):
+        try:
+            float(str(tags["building:levels"]).strip().split()[0])
+            return True
+        except ValueError:
+            return False
+    return False
+
+
 def parse_height(tags: dict, area: float, cx: float, cz: float, rng: random.Random) -> float:
     raw_h = tags.get("height") or tags.get("building:height")
     if raw_h:
@@ -451,6 +464,7 @@ def main():
                     h = parse_height(tags, area, cx, cz, rng)
                     style = classify_building_style(tags, cx, cz, h)
                     buildings.append({
+                        "id": str(w["id"]),
                         "x": round(cx, 2),
                         "z": round(cz, 2),
                         "w": round(bw, 2),
@@ -459,6 +473,7 @@ def main():
                         "r": round(rot_y, 3),
                         "s": style,
                         "src": "osm",
+                        "h_explicit": has_explicit_height(tags),
                     })
 
     # 2. Process OSM multipolygon relations (critical for Fengxiang Lake & Weihe River!)
@@ -496,6 +511,7 @@ def main():
                     h = parse_height(tags, area, cx, cz, rng)
                     style = classify_building_style(tags, cx, cz, h)
                     buildings.append({
+                        "id": str(rel["id"]),
                         "x": round(cx, 2),
                         "z": round(cz, 2),
                         "w": round(bw, 2),
@@ -504,6 +520,7 @@ def main():
                         "r": round(rot_y, 3),
                         "s": style,
                         "src": "osm",
+                        "h_explicit": has_explicit_height(tags),
                     })
 
     osm_building_count = len(buildings)
@@ -540,12 +557,61 @@ def main():
                     return True
         return False
 
-    # 4. Merge global building footprints (if downloaded)
+    # 4a. Join GlobalBuildingAtlas (GBA.LoD1, CC BY-NC 4.0) heights onto OSM buildings by id,
+    #     and merge GBA.ODbLPolygon (ODbL) footprints that OSM Overpass did not yield.
     global_bldg_count = 0
-    gb_path = CACHE_DIR / "global_buildings.json"
+    gba_height_count = 0
+    gb_path = CACHE_DIR / "gba_buildings.json"
     if gb_path.exists():
         gb_list = json.loads(gb_path.read_text(encoding="utf-8"))
-        print(f"[Build] Merging {len(gb_list)} global building footprints ...")
+        print(f"[Build] Merging {len(gb_list)} GlobalBuildingAtlas footprints ...")
+        osm_by_id = {b["id"]: b for b in buildings if b.get("id")}
+        for item in gb_list:
+            existing = osm_by_id.get(str(item.get("id")))
+            gh = item.get("height")
+            if existing is not None:
+                # Respect surveyed OSM heights; otherwise adopt GBA LoD1 estimated height.
+                if gh and not existing.get("h_explicit"):
+                    existing["h"] = round(float(gh), 2)
+                    existing["h_src"] = "gba"
+                    gba_height_count += 1
+                continue
+            ring_ll = item["ring"]
+            pts = [wgs84_to_local(p[1], p[0]) for p in ring_ll]
+            if len(pts) < 4:
+                continue
+            area = abs(polygon_area_signed(pts[:-1]))
+            if area < 20.0 or area > 30000.0:
+                continue
+            cx, cz, bw, bd, rot_y = oriented_box_from_ring(pts)
+            rad = 0.48 * math.hypot(bw, bd)
+            if bw < 3.5 or bd < 3.5 or bw > 180 or bd > 180:
+                continue
+            if blocker.overlaps(cx, cz, rad * 0.72) or in_excluded_area(cx, cz):
+                continue
+            h = gh or parse_height({}, area, cx, cz, rng)
+            if gh and not (2.5 <= float(gh) <= 120.0):
+                h = parse_height({}, area, cx, cz, rng)
+            style = classify_building_style({}, cx, cz, h)
+            buildings.append({
+                "x": round(cx, 2),
+                "z": round(cz, 2),
+                "w": round(bw, 2),
+                "d": round(bd, 2),
+                "h": round(h, 2),
+                "r": round(rot_y, 3),
+                "s": style,
+                "src": "gba_odbl",
+            })
+            blocker.add(cx, cz, rad + 1.5)
+            global_bldg_count += 1
+        print(f"[Build] GBA: +{global_bldg_count} extra footprints, {gba_height_count} OSM heights refined")
+
+    # 4b. Legacy Microsoft Global ML footprints cache (if a tile ever becomes available)
+    ms_path = CACHE_DIR / "global_buildings.json"
+    if ms_path.exists():
+        gb_list = json.loads(ms_path.read_text(encoding="utf-8"))
+        print(f"[Build] Merging {len(gb_list)} Microsoft building footprints ...")
         for item in gb_list:
             ring_ll = item["ring"]
             pts = [wgs84_to_local(p[1], p[0]) for p in ring_ll]
@@ -577,7 +643,7 @@ def main():
 
     # 5. Road-aligned procedural urban infill (ensures rich skyline along Zhucheng streets even where OSM is sparse)
     proc_bldg_count = 0
-    target_min_buildings = 5500
+    target_min_buildings = 7000
     if len(buildings) < target_min_buildings:
         print(f"[Build] Current buildings={len(buildings)} (< {target_min_buildings}); running road-aligned procedural infill ...")
         # Shuffle road order deterministically so infill distributes evenly
@@ -796,7 +862,7 @@ def main():
 
     manifest = {
         "city": "诸城市 (Zhucheng, Weifang, Shandong)",
-        "phase": "Phase 1 MVP (Open-Source GIS + Stylized Driving)",
+        "phase": "Phase 2 (Expanded Area + GlobalBuildingAtlas Heights + Modular Landmarks)",
         "origin": {"lat": ORIGIN_LAT, "lon": ORIGIN_LON},
         "bbox": BBOX,
         "boundsLocal": {
@@ -816,6 +882,7 @@ def main():
             "buildingsTotal": len(buildings),
             "buildingsOsm": osm_building_count,
             "buildingsGlobal": global_bldg_count,
+            "buildingsGbaHeights": gba_height_count,
             "buildingsProcedural": proc_bldg_count,
         },
         "anchors": manifest_anchors,

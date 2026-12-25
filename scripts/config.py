@@ -1,7 +1,7 @@
 """
 Zhucheng 3D GIS Pipeline Configuration
-Phase 1 Coverage: North to Weifang Engineering Technician College (潍坊市工程技师学院),
-South to Fengxiang Lakeside (枫香湖畔).
+Phase 2 Coverage: North to the Weihe River / Zhufeng area (36.0700 N),
+South to Fanhua High School South-Lake Campus (35.9430 N).
 """
 import math
 
@@ -9,13 +9,13 @@ import math
 ORIGIN_LAT = 36.0000
 ORIGIN_LON = 119.4050
 
-# Phase 1 WGS-84 Bounding Box
-# North 36.0520 covers Weifang Engineering Technician College (36.0434) + Shunjing Rd (~800m buffer).
-# [Phase 2 Planned Expansion]: Extend LAT_MAX to 36.0680 to include full Zhufeng Community (诸冯社区)
-# and the northern Economic Development Zone (经济开发区北侧).
+# Phase 2 WGS-84 Bounding Box
+# North 36.0700: covers Weihe Park, Beihuan Rd Weihe Bridge, Zhufeng Community and
+#   the northern Economic Development Zone up to the G22 expressway edge.
+# South 35.9430: covers Fanhua High School South-Lake Campus (35.9505) + buffer.
 BBOX = {
-    "lat_min": 35.9660,
-    "lat_max": 36.0520,
+    "lat_min": 35.9440,
+    "lat_max": 36.0700,
     "lon_min": 119.3600,
     "lon_max": 119.4550,
 }
@@ -26,14 +26,54 @@ CHUNK_SIZE = 1000.0
 # Key teleport & landmark anchors (WGS-84)
 ANCHORS = [
     {
-        "id": "weifang_tech_college",
-        "name": "潍坊市工程技师学院",
-        "subtitle": "北锚点 · 经济开发区和平北街 / 诸冯街片区",
-        "lat": 36.04335,
-        "lon": 119.40365,
+        "id": "weihe_bridge",
+        "name": "潍河大桥",
+        "subtitle": "北锚点 · 北环路跨潍河 · 潍河公园北侧",
+        "lat": 36.03170,
+        "lon": 119.41010,
         "primary": True,
-        "landmarkRadius": 160.0,
-        "cameraPreset": {"offset": [-75, 28, 70], "lookAtOffset": [0, 10, 0]},
+        "landmarkRadius": 150.0,
+        "cameraPreset": {"offset": [-95, 26, 70], "lookAtOffset": [0, 4, 0]},
+    },
+    {
+        "id": "weihe_park",
+        "name": "潍河公园",
+        "subtitle": "滨水景观 · 潍河南岸",
+        "lat": 36.02593,
+        "lon": 119.40465,
+        "primary": False,
+        "landmarkRadius": 120.0,
+        "cameraPreset": {"offset": [-60, 22, 65], "lookAtOffset": [0, 6, -15]},
+    },
+    {
+        "id": "dinosaur_park",
+        "name": "恐龙公园",
+        "subtitle": "城市公园 · 诸城恐龙博物馆",
+        "lat": 36.01141,
+        "lon": 119.38920,
+        "primary": False,
+        "landmarkRadius": 130.0,
+        "cameraPreset": {"offset": [60, 26, 60], "lookAtOffset": [0, 8, 0]},
+    },
+    {
+        "id": "chaoran_tai",
+        "name": "超然台",
+        "subtitle": "主城地标 · 诸城老城中心",
+        "lat": 35.99845,
+        "lon": 119.40436,
+        "primary": False,
+        "landmarkRadius": 130.0,
+        "cameraPreset": {"offset": [55, 24, 65], "lookAtOffset": [0, 12, 0]},
+    },
+    {
+        "id": "heping_street",
+        "name": "和平街商圈",
+        "subtitle": "沿街商铺 · 和平街 / 人民路商业核心",
+        "lat": 35.99520,
+        "lon": 119.40100,
+        "primary": False,
+        "landmarkRadius": 110.0,
+        "cameraPreset": {"offset": [62, 22, 58], "lookAtOffset": [0, 8, 0]},
     },
     {
         "id": "fengxiang_lakeside",
@@ -46,34 +86,14 @@ ANCHORS = [
         "cameraPreset": {"offset": [-85, 24, -45], "lookAtOffset": [-20, 8, 10]},
     },
     {
-        "id": "chaoran_tai",
-        "name": "超然台",
-        "subtitle": "主城地标 · 诸城老城中心",
-        "lat": 35.99845,
-        "lon": 119.40436,
-        "primary": False,
-        "landmarkRadius": 110.0,
-        "cameraPreset": {"offset": [55, 24, 65], "lookAtOffset": [0, 12, 0]},
-    },
-    {
-        "id": "dinosaur_park",
-        "name": "恐龙公园",
-        "subtitle": "城市公园 · 扶淇河西岸",
-        "lat": 36.01141,
-        "lon": 119.38920,
-        "primary": False,
-        "landmarkRadius": 120.0,
-        "cameraPreset": {"offset": [60, 26, 60], "lookAtOffset": [0, 8, 0]},
-    },
-    {
-        "id": "weihe_park",
-        "name": "潍河公园",
-        "subtitle": "滨水景观 · 潍河南岸",
-        "lat": 36.02593,
-        "lon": 119.40465,
-        "primary": False,
-        "landmarkRadius": 120.0,
-        "cameraPreset": {"offset": [-60, 22, 65], "lookAtOffset": [0, 6, -15]},
+        "id": "fanhua_high_school",
+        "name": "繁华高中",
+        "subtitle": "南湖校区 · 南湖生态区龙华街",
+        "lat": 35.950534,
+        "lon": 119.4263691,
+        "primary": True,
+        "landmarkRadius": 210.0,
+        "cameraPreset": {"offset": [95, 34, 105], "lookAtOffset": [0, 10, 0]},
     },
 ]
 

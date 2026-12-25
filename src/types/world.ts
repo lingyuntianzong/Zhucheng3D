@@ -56,6 +56,7 @@ export interface WorldManifest {
     buildingsTotal: number;
     buildingsOsm: number;
     buildingsGlobal: number;
+    buildingsGbaHeights?: number;
     buildingsProcedural: number;
   };
   anchors: AnchorSpec[];

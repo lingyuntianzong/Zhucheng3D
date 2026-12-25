@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { AnchorSpec, LightingPreset, WorldManifest } from './types/world';
 import { LightingSystem } from './world/lighting';
 import { WorldManager } from './world/worldManager';
+import { TrafficSystem } from './world/traffic';
 import { VehicleController, VehicleInput } from './vehicle/vehicleController';
 import { CameraController } from './camera/cameraController';
 import { Minimap } from './ui/minimap';
@@ -40,6 +41,9 @@ async function bootstrap() {
     hud?.setChunkCount(count, manifest.stats.chunks);
   });
   scene.add(world.root);
+
+  const traffic = new TrafficSystem(manifest);
+  scene.add(traffic.group);
 
   const vehicle = new VehicleController(manifest.boundsLocal);
   vehicle.attachToScene(scene);
@@ -94,9 +98,20 @@ async function bootstrap() {
     onToggleMinimapZoom: () => minimap.toggleZoom(),
   });
 
-  // Initialize default lighting & spawn at North Anchor (潍坊市工程技师学院)
-  applyLighting('sunny');
-  teleportToAnchor(currentAnchor);
+  // Initialize default lighting & spawn; URL params allow deep links for review:
+  //   ?anchor=<id>&view=fly|follow&lighting=sunny|dusk|night
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlAnchorId = urlParams.get('anchor');
+  const urlAnchor = urlAnchorId ? manifest.anchors.find((a) => a.id === urlAnchorId) : undefined;
+  const urlLighting = urlParams.get('lighting');
+  const initialPreset: LightingPreset =
+    urlLighting === 'dusk' || urlLighting === 'night' || urlLighting === 'sunny' ? urlLighting : 'sunny';
+
+  applyLighting(initialPreset);
+  if (urlParams.get('view') === 'fly') {
+    camCtrl.setMode('free');
+  }
+  teleportToAnchor(urlAnchor ?? currentAnchor);
 
   // Driving keyboard state
   const input: VehicleInput = {
@@ -179,6 +194,7 @@ async function bootstrap() {
     const focusX = drivingActive ? lastVehicleState.x : camCtrl.camera.position.x;
     const focusZ = drivingActive ? lastVehicleState.z : camCtrl.camera.position.z;
     world.updateStreaming(focusX, focusZ);
+    traffic.update(dt);
     vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r));
 
     camCtrl.update(dt, lastVehicleState);

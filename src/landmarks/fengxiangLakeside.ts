@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
-import { createSignboard } from './signage';
+import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { LandmarkModule } from './types';
 
 /**
@@ -19,15 +19,8 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
 
     const deckMat = new THREE.MeshStandardMaterial({ color: 0xb78458, roughness: 0.85 });
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xeae5dc, roughness: 0.88 });
-    const towerWarm = new THREE.MeshStandardMaterial({ color: 0xf0dfd0, roughness: 0.76 });
+    const towerFacade = createLandmarkFacadeMaterial('#f0dfd0', '#7396b3', 9, 6);
     const roofTerracotta = new THREE.MeshStandardMaterial({ color: 0xc86d4c, roughness: 0.72 });
-    const windowMat = new THREE.MeshStandardMaterial({
-      color: 0x7396b3,
-      roughness: 0.3,
-      metalness: 0.2,
-      emissive: new THREE.Color(0xffd996),
-      emissiveIntensity: 0.0,
-    });
     const mapleMat = new THREE.MeshStandardMaterial({ color: 0xd96b43, roughness: 0.86, flatShading: true });
     const greenMat = new THREE.MeshStandardMaterial({ color: 0x62b46b, roughness: 0.88, flatShading: true });
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x75523b, roughness: 0.92 });
@@ -79,23 +72,19 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     sign.rotation.y = -0.35;
     root.add(sign);
 
-    // Stylized lakeside residential towers (3 staggered warm-toned buildings)
+    // Stylized lakeside residential towers (3 staggered warm-toned buildings with windowed facades)
     const towers: [number, number, number, number, number][] = [
       [16, -22, 28, 15, 32],
       [20, 6, 30, 15, 26],
       [12, 34, 26, 14, 22],
     ];
+    const towerMats = [towerFacade, towerFacade, stoneMat, stoneMat, towerFacade, towerFacade];
     for (const [tx, tz, tw, td, th] of towers) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), towerWarm);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), towerMats);
       body.position.set(tx, th * 0.5, tz);
       body.castShadow = true;
       body.receiveShadow = true;
       root.add(body);
-
-      // Clean architectural glass facade strip
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.74, th * 0.78, td + 0.3), windowMat);
-      glass.position.set(tx, th * 0.52, tz);
-      root.add(glass);
 
       // Warm terracotta crown roof
       const crown = new THREE.Mesh(new THREE.BoxGeometry(tw + 1.4, 1.5, td + 1.4), roofTerracotta);
@@ -125,7 +114,7 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
       root.add(crown);
     }
 
-    root.userData.windowMat = windowMat;
+    root.userData.windowMat = towerFacade;
     root.userData.signMat = sign.userData.signFrontMat;
     return root;
   },
@@ -134,7 +123,7 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     const win = group.userData.windowMat as THREE.MeshStandardMaterial | undefined;
     const sign = group.userData.signMat as THREE.MeshStandardMaterial | undefined;
     if (win) {
-      win.emissiveIntensity = preset === 'night' ? 0.85 : preset === 'dusk' ? 0.32 : 0.0;
+      win.emissiveIntensity = preset === 'night' ? 1.15 : preset === 'dusk' ? 0.42 : 0.0;
     }
     if (sign) {
       sign.emissiveIntensity = preset === 'night' ? 0.9 : preset === 'dusk' ? 0.42 : 0.16;

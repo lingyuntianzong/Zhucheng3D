@@ -287,35 +287,45 @@ class SpatialHash:
 
 
 def snap_anchor_to_road(ax: float, az: float, roads: list[dict]) -> dict:
-    """Find nearest drivable road point to anchor and return spawn position + road-aligned yaw."""
-    best_dist_sq = float("inf")
+    """Find nearest major drivable road point to anchor and return mid-segment spawn + road-aligned yaw."""
+    best_score = float("inf")
     best_pose = {"x": ax, "z": az, "yaw": 0.0, "roadName": "城市道路"}
+
+    # Prefer arterial/secondary/collector avenues over tiny local cul-de-sacs
+    tier_weight = {
+        "secondary": 0.55,
+        "collector": 0.62,
+        "arterial": 0.65,
+        "local": 1.35,
+    }
 
     for road in roads:
         pts = road["pts"]
-        # Prefer collector/secondary/arterial/local roads
-        weight = 0.85 if road["tier"] in ("secondary", "collector", "arterial") else 1.0
+        weight = tier_weight.get(road["tier"], 1.0)
+        if road.get("name"):
+            weight *= 0.85
         for i in range(len(pts) - 1):
             x1, z1 = pts[i]
             x2, z2 = pts[i + 1]
             dx, dz = x2 - x1, z2 - z1
-            len_sq = dx * dx + dz * dz
-            if len_sq < 4.0:
+            seg_len = math.hypot(dx, dz)
+            if seg_len < 18.0:
                 continue
-            t = max(0.0, min(1.0, ((ax - x1) * dx + (az - z1) * dz) / len_sq))
+            # Keep spawn safely mid-segment so car never spawns off a dead-end tip
+            t = max(0.2, min(0.8, ((ax - x1) * dx + (az - z1) * dz) / (seg_len * seg_len)))
             px = x1 + dx * t
             pz = z1 + dz * t
-            dsq = ((px - ax) ** 2 + (pz - az) ** 2) * (weight * weight)
-            if dsq < best_dist_sq:
-                best_dist_sq = dsq
-                # Forward vector in Three.js for yaw=0 is (0, 0, -1), yaw rotates CCW around +Y:
+            score = math.hypot(px - ax, pz - az) * weight
+            if score < best_score:
+                best_score = score
+                # Forward vector in Three.js for yaw=0 is (0, 0, -1):
                 # forward = (-sin(yaw), 0, -cos(yaw)) => yaw = atan2(-dx, -dz)
                 yaw = math.atan2(-dx, -dz)
                 best_pose = {
                     "x": round(px, 2),
                     "z": round(pz, 2),
                     "yaw": round(yaw, 4),
-                    "roadName": road.get("name") or "诸城道路",
+                    "roadName": road.get("name") or "诸城主干道",
                 }
     return best_pose
 

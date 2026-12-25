@@ -64,27 +64,27 @@ function buildRibbonGeometry(
       uvs.push(0, v0, 1, v0, 0, v1, 1, v1);
 
       indices.push(
-        vertOffset, vertOffset + 2, vertOffset + 1,
-        vertOffset + 1, vertOffset + 2, vertOffset + 3,
+        vertOffset, vertOffset + 1, vertOffset + 2,
+        vertOffset + 1, vertOffset + 3, vertOffset + 2,
       );
       vertOffset += 4;
 
-      // Simple round cap at joints to eliminate gaps at sharp intersections
+      // Simple round cap at joints to eliminate gaps at sharp intersections (CCW upward winding)
       if (i > 0) {
         const segs = 6;
         const centerIdx = vertOffset;
-        positions.push(x1, yLevel - 0.001, z1);
+        positions.push(x1, yLevel - 0.002, z1);
         normals.push(0, 1, 0);
-        uvs.push(0.5, v0);
+        uvs.push(0.32, v0);
         vertOffset++;
 
         for (let s = 0; s <= segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
-          positions.push(x1 + Math.cos(ang) * hw * 0.96, yLevel - 0.001, z1 + Math.sin(ang) * hw * 0.96);
+          positions.push(x1 + Math.cos(ang) * hw * 0.92, yLevel - 0.002, z1 + Math.sin(ang) * hw * 0.92);
           normals.push(0, 1, 0);
-          uvs.push(0.5, v0);
+          uvs.push(0.32, v0);
           if (s > 0) {
-            indices.push(centerIdx, vertOffset - 1, vertOffset);
+            indices.push(centerIdx, vertOffset, vertOffset - 1);
           }
           vertOffset++;
         }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
-import { createSignboard } from './signage';
+import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { LandmarkModule } from './types';
 
 /**
@@ -27,19 +27,13 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     const plazaMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ec, roughness: 0.88 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.72 });
     const accentBlue = new THREE.MeshStandardMaterial({ color: 0x1e5c9c, roughness: 0.55 });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x6fa8d6,
-      roughness: 0.25,
-      metalness: 0.25,
-      emissive: new THREE.Color(0xffe4aa),
-      emissiveIntensity: 0.0,
-    });
+    const glassMat = createLandmarkFacadeMaterial('#eff4f8', '#6fa8d6', 6, 10);
     const trackMat = new THREE.MeshStandardMaterial({ color: 0xc96552, roughness: 0.85 });
     const turfMat = new THREE.MeshStandardMaterial({ color: 0x56ab61, roughness: 0.9 });
 
-    // Campus ground apron
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(155, 0.22, 130), plazaMat);
-    apron.position.set(0, -0.05, -22);
+    // Campus ground apron (kept slightly below road elevation so adjacent road & markings stay crisp)
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(148, 0.12, 118), plazaMat);
+    apron.position.set(0, -0.09, -24);
     apron.receiveShadow = true;
     root.add(apron);
 

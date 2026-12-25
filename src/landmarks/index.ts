@@ -1,4 +1,5 @@
 import { LandmarkModule } from './types';
+import { weifangTechCollegeLandmark } from './weifangTechCollege';
 import { weiheBridgeLandmark } from './weiheBridge';
 import { weiheParkLandmark } from './weihePark';
 import { dinosaurParkLandmark } from './dinosaurPark';
@@ -13,6 +14,7 @@ import { fanhuaHighSchoolLandmark } from './fanhuaHighSchool';
  * WorldManager automatically suppresses generic buildings inside `excludeRadius`.
  */
 export const LANDMARK_MODULES: LandmarkModule[] = [
+  weifangTechCollegeLandmark,
   weiheBridgeLandmark,
   weiheParkLandmark,
   dinosaurParkLandmark,

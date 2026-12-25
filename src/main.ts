@@ -56,6 +56,7 @@ async function bootstrap() {
   const applyLighting = (preset: LightingPreset) => {
     const cfg = lighting.applyPreset(preset);
     world.applyLighting(preset, cfg.waterColor, cfg.buildingEmissiveIntensity, cfg.groundColor);
+    traffic.setLighting(preset);
     vehicle.setHeadlightIntensity(cfg.headlightIntensity);
     hud?.setActiveLightingButton(preset);
   };

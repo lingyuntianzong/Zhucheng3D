@@ -310,12 +310,38 @@ export function buildChunkMesh(
     }
   }
 
-  // Add subtle street trees along arterial & secondary roads (skip bridge decks)
+  // Helper: prevent roadside trees or streetlamps from landing inside ANY road lane (critical on dual carriageways!)
+  const isInsideAnyRoad = (px: number, pz: number, extraMargin: number): boolean => {
+    for (const road of data.roads) {
+      const rpts = road.pts;
+      const limit = road.width * 0.5 + extraMargin;
+      const limSq = limit * limit;
+      for (let j = 0; j < rpts.length - 1; j++) {
+        const ax = rpts[j][0];
+        const az = rpts[j][1];
+        const bx = rpts[j + 1][0];
+        const bz = rpts[j + 1][1];
+        const dx = bx - ax;
+        const dz = bz - az;
+        const lenSq = dx * dx + dz * dz;
+        if (lenSq < 0.01) continue;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+        const cx = ax + dx * t;
+        const cz = az + dz * t;
+        const ddx = px - cx;
+        const ddz = pz - cz;
+        if (ddx * ddx + ddz * ddz < limSq) return true;
+      }
+    }
+    return false;
+  };
+
+  // Add subtle street trees along arterial & secondary roads (skip bridge decks & dual-carriageway overlaps)
   for (const r of data.roads) {
     if (r.tier !== 'arterial' && r.tier !== 'secondary') continue;
     if (r.bridge) continue;
     if (r.pts.length < 2 || treeCoords.length >= 160) continue;
-    const hw = r.width * 0.5 + 2.4;
+    const hw = r.width * 0.5 + 2.8;
     for (let i = 0; i < r.pts.length - 1 && treeCoords.length < 160; i++) {
       const [x1, z1] = r.pts[i];
       const [x2, z2] = r.pts[i + 1];
@@ -325,8 +351,12 @@ export function buildChunkMesh(
       const nz = (x2 - x1) / len;
       const mx = (x1 + x2) * 0.5;
       const mz = (z1 + z2) * 0.5;
-      treeCoords.push([mx + nx * hw, mz + nz * hw, 0.92]);
-      treeCoords.push([mx - nx * hw, mz - nz * hw, 0.92]);
+      const p1x = mx + nx * hw;
+      const p1z = mz + nz * hw;
+      const p2x = mx - nx * hw;
+      const p2z = mz - nz * hw;
+      if (!isInsideAnyRoad(p1x, p1z, 1.4)) treeCoords.push([p1x, p1z, 0.92]);
+      if (!isInsideAnyRoad(p2x, p2z, 1.4)) treeCoords.push([p2x, p2z, 0.92]);
     }
   }
 
@@ -366,7 +396,7 @@ export function buildChunkMesh(
     if (r.tier !== 'arterial' && r.tier !== 'secondary') continue;
     if (r.bridge) continue; // bridge decks carry their own landmark lamps
     if (r.pts.length < 2 || lampCoords.length >= 64) continue;
-    const hw = r.width * 0.5 + 1.4;
+    const hw = r.width * 0.5 + 1.65;
     let acc = 0;
     let nextAt = 20;
     for (let i = 0; i < r.pts.length - 1 && lampCoords.length < 64; i++) {
@@ -382,7 +412,11 @@ export function buildChunkMesh(
       while (nextAt <= acc + len && lampCoords.length < 64) {
         const t = (nextAt - acc) / len;
         const side = Math.round(nextAt / LAMP_SPACING) % 2 === 0 ? 1 : -1;
-        lampCoords.push([x1 + dx * t + nx * side * hw, z1 + dz * t + nz * side * hw, yaw]);
+        const lx = x1 + dx * t + nx * side * hw;
+        const lz = z1 + dz * t + nz * side * hw;
+        if (!isInsideAnyRoad(lx, lz, 0.9)) {
+          lampCoords.push([lx, lz, yaw]);
+        }
         nextAt += LAMP_SPACING;
       }
       acc += len;

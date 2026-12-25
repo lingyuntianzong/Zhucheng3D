@@ -22,7 +22,13 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     // Face the campus gate (+Z local) toward the nearest road (anchor.spawn)
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
+    const roadDist = Math.hypot(dirX, dirZ);
     root.rotation.y = Math.atan2(dirX, dirZ);
+
+    // Offset campus cleanly behind the road so main gate (local z=26) sits ~14m off road centerline (zero clipping!)
+    const campus = new THREE.Group();
+    campus.position.z = Math.min(0, roadDist - 40);
+    root.add(campus);
 
     const facades: THREE.MeshStandardMaterial[] = [];
     const signMats: THREE.MeshStandardMaterial[] = [];
@@ -54,7 +60,7 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
       m.position.set(x, y, z);
       m.castShadow = castShadow;
       m.receiveShadow = true;
-      root.add(m);
+      campus.add(m);
       return m;
     };
 
@@ -78,7 +84,7 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
 
     const sign = createSignboard('诸城繁华中学', 'FANHUA HIGH SCHOOL · 南湖校区', 21, 2.9, '#8f2f24', '#fff6e8', '#f4c76a');
     sign.position.set(0, 11.5, gz + 2.0);
-    root.add(sign);
+    campus.add(sign);
     signMats.push(sign.userData.signFrontMat);
 
     // Guard room, school-name stone and front perimeter walls
@@ -92,10 +98,10 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 16, 8), poleMat);
     pole.position.set(0, 8, 8);
     pole.castShadow = true;
-    root.add(pole);
+    campus.add(pole);
     const flag = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.3, 0.08), redMat);
     flag.position.set(1.9, 14.9, 8);
-    root.add(flag);
+    campus.add(flag);
 
     // --- Three 5F teaching blocks with two connecting corridors
     const teachWide = facade('#f4f0e8', '#6f9cc4', 5, 16);
@@ -123,7 +129,7 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     vault.rotation.z = Math.PI / 2;
     vault.position.set(74, 11, -128);
     vault.castShadow = true;
-    root.add(vault);
+    campus.add(vault);
 
     // --- Canteen (3F, east side near teaching zone)
     addBox(36, 12.2, 24, facade('#f3ead9', '#7da3c0', 3, 10), 74, 6.1, -52);
@@ -186,7 +192,7 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     trunkInst.instanceMatrix.needsUpdate = true;
     crownInst.instanceMatrix.needsUpdate = true;
     if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-    root.add(trunkInst, crownInst);
+    campus.add(trunkInst, crownInst);
 
     root.userData.facades = facades;
     root.userData.signMats = signMats;

@@ -26,9 +26,19 @@ CHUNK_SIZE = 1000.0
 # Key teleport & landmark anchors (WGS-84)
 ANCHORS = [
     {
+        "id": "weifang_tech_college",
+        "name": "潍坊市工程技师学院",
+        "subtitle": "北核心锚点 · 经济开发区和平北街 / 诸冯街片区",
+        "lat": 36.04335,
+        "lon": 119.40365,
+        "primary": True,
+        "landmarkRadius": 160.0,
+        "cameraPreset": {"offset": [-75, 28, 70], "lookAtOffset": [0, 10, 0]},
+    },
+    {
         "id": "weihe_bridge",
         "name": "潍河大桥",
-        "subtitle": "北锚点 · 北环路跨潍河 · 潍河公园北侧",
+        "subtitle": "跨河地标 · 北环路跨潍河 · 潍河公园北侧",
         "lat": 36.03170,
         "lon": 119.41010,
         "primary": True,

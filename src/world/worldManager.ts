@@ -1,0 +1,203 @@
+import * as THREE from 'three';
+import { AnchorSpec, BuildingTuple, ChunkData, ChunkIndexEntry, LightingPreset, WorldManifest } from '../types/world';
+import { LANDMARK_MODULES } from '../landmarks';
+import { LandmarkModule } from '../landmarks/types';
+import { buildChunkMesh, BuiltChunk, ExclusionZone } from './chunkBuilder';
+import { createWorldMaterials, WorldMaterials } from './materials';
+
+export class WorldManager {
+  readonly root = new THREE.Group();
+  readonly materials: WorldMaterials;
+  readonly manifest: WorldManifest;
+
+  private readonly chunkMap = new Map<string, ChunkIndexEntry>();
+  private readonly loadedChunks = new Map<string, BuiltChunk>();
+  private readonly loadingKeys = new Set<string>();
+  private readonly landmarkInstances: { mod: LandmarkModule; group: THREE.Group }[] = [];
+  private readonly exclusions: ExclusionZone[] = [];
+
+  private lastCenterGx = Number.NaN;
+  private lastCenterGz = Number.NaN;
+  private readonly streamRadius = 2; // 5x5 chunks = 5km x 5km active window
+  private readonly unloadRadius = 3;
+  private onChunkCountChange?: (count: number) => void;
+
+  constructor(manifest: WorldManifest, onChunkCountChange?: (count: number) => void) {
+    this.manifest = manifest;
+    this.onChunkCountChange = onChunkCountChange;
+    this.materials = createWorldMaterials();
+
+    for (const c of manifest.chunks) {
+      this.chunkMap.set(`${c.gx}_${c.gz}`, c);
+    }
+
+    this.buildBaseGround();
+    this.mountLandmarks();
+  }
+
+  private buildBaseGround(): void {
+    const b = this.manifest.boundsLocal;
+    const width = Math.max(18000, (b.maxX - b.minX) + 8000);
+    const depth = Math.max(18000, (b.maxZ - b.minZ) + 8000);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), this.materials.ground);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set((b.minX + b.maxX) * 0.5, -0.16, (b.minZ + b.maxZ) * 0.5);
+    ground.receiveShadow = true;
+    this.root.add(ground);
+
+    // Subtle visual boundary markers around city bounds so player sees the exploration perimeter
+    const borderMat = new THREE.MeshBasicMaterial({
+      color: 0x3b8ed6,
+      transparent: true,
+      opacity: 0.28,
+    });
+    const bw = b.maxX - b.minX;
+    const bd = b.maxZ - b.minZ;
+    const cx = (b.minX + b.maxX) * 0.5;
+    const cz = (b.minZ + b.maxZ) * 0.5;
+
+    const addStrip = (x: number, z: number, sx: number, sz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.3, sz), borderMat);
+      m.position.set(x, 0.15, z);
+      this.root.add(m);
+    };
+    addStrip(cx, b.minZ, bw, 3);
+    addStrip(cx, b.maxZ, bw, 3);
+    addStrip(b.minX, cz, 3, bd);
+    addStrip(b.maxX, cz, 3, bd);
+  }
+
+  private mountLandmarks(): void {
+    const anchorById = new Map<string, AnchorSpec>();
+    for (const a of this.manifest.anchors) {
+      anchorById.set(a.id, a);
+    }
+
+    for (const mod of LANDMARK_MODULES) {
+      const anchor = anchorById.get(mod.id);
+      if (!anchor) continue;
+      this.exclusions.push({ x: anchor.x, z: anchor.z, radius: mod.excludeRadius });
+      const group = mod.build(anchor);
+      this.root.add(group);
+      this.landmarkInstances.push({ mod, group });
+    }
+  }
+
+  applyLighting(preset: LightingPreset, waterColor: number, emissiveIntensity: number, groundColor: number): void {
+    this.materials.updateLighting(waterColor, emissiveIntensity, groundColor);
+    for (const { mod, group } of this.landmarkInstances) {
+      mod.onLightingChange?.(group, preset);
+    }
+  }
+
+  getLoadedChunkCount(): number {
+    return this.loadedChunks.size;
+  }
+
+  /** Stream chunks around position (x, z) and unload distant chunks */
+  updateStreaming(x: number, z: number, force = false): void {
+    const cs = this.manifest.chunkSize;
+    const cgx = Math.floor(x / cs);
+    const cgz = Math.floor(z / cs);
+    if (!force && cgx === this.lastCenterGx && cgz === this.lastCenterGz) {
+      return;
+    }
+    this.lastCenterGx = cgx;
+    this.lastCenterGz = cgz;
+
+    // Request chunks within streamRadius (closest first)
+    const candidates: { key: string; entry: ChunkIndexEntry; distSq: number }[] = [];
+    for (let dx = -this.streamRadius; dx <= this.streamRadius; dx++) {
+      for (let dz = -this.streamRadius; dz <= this.streamRadius; dz++) {
+        const key = `${cgx + dx}_${cgz + dz}`;
+        const entry = this.chunkMap.get(key);
+        if (entry && !this.loadedChunks.has(key) && !this.loadingKeys.has(key)) {
+          candidates.push({ key, entry, distSq: dx * dx + dz * dz });
+        }
+      }
+    }
+    candidates.sort((a, b) => a.distSq - b.distSq);
+    for (const item of candidates) {
+      void this.loadChunk(item.key, item.entry);
+    }
+
+    // Unload distant chunks
+    let changed = false;
+    for (const [key, built] of this.loadedChunks.entries()) {
+      const [gxStr, gzStr] = key.split('_');
+      const gx = Number(gxStr);
+      const gz = Number(gzStr);
+      if (Math.abs(gx - cgx) > this.unloadRadius || Math.abs(gz - cgz) > this.unloadRadius) {
+        this.root.remove(built.group);
+        built.dispose();
+        this.loadedChunks.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.onChunkCountChange?.(this.loadedChunks.size);
+    }
+  }
+
+  private async loadChunk(key: string, entry: ChunkIndexEntry): Promise<void> {
+    this.loadingKeys.add(key);
+    try {
+      const resp = await fetch(`/data/${entry.file}`);
+      if (!resp.ok) return;
+      const data = (await resp.json()) as ChunkData;
+      // Check if player moved far away while fetching
+      if (
+        Math.abs(entry.gx - this.lastCenterGx) > this.unloadRadius ||
+        Math.abs(entry.gz - this.lastCenterGz) > this.unloadRadius
+      ) {
+        return;
+      }
+      const built = buildChunkMesh(data, this.materials, this.exclusions);
+      this.root.add(built.group);
+      this.loadedChunks.set(key, built);
+      this.onChunkCountChange?.(this.loadedChunks.size);
+    } catch (err) {
+      console.warn(`[World] Failed loading chunk ${key}:`, err);
+    } finally {
+      this.loadingKeys.delete(key);
+    }
+  }
+
+  /** Return nearby buildings (within radius meters) from currently loaded chunks for collision checks */
+  getNearbyBuildings(x: number, z: number, radius = 90): BuildingTuple[] {
+    const cs = this.manifest.chunkSize;
+    const cgx = Math.floor(x / cs);
+    const cgz = Math.floor(z / cs);
+    const rSq = radius * radius;
+    const out: BuildingTuple[] = [];
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const built = this.loadedChunks.get(`${cgx + dx}_${cgz + dz}`);
+        if (!built) continue;
+        for (const b of built.buildings) {
+          const ddx = b[0] - x;
+          const ddz = b[1] - z;
+          if (ddx * ddx + ddz * ddz <= rSq) {
+            out.push(b);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Find nearest anchor to a given local coordinate */
+  findNearestAnchor(x: number, z: number): { anchor: AnchorSpec; distance: number } {
+    let best = this.manifest.anchors[0];
+    let bestDist = Infinity;
+    for (const a of this.manifest.anchors) {
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = a;
+      }
+    }
+    return { anchor: best, distance: bestDist };
+  }
+}

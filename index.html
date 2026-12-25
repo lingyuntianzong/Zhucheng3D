@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>诸城 3D 自由驾驶与探索世界 · Zhucheng 3D</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene-canvas"></canvas>
+
+      <!-- Top-Left Title & Status -->
+      <header class="hud-panel hud-top-left">
+        <div class="brand-row">
+          <span class="brand-badge">诸城 3D</span>
+          <span class="brand-sub">开源 GIS 底座 · Phase 1 MVP</span>
+        </div>
+        <div class="meta-row">
+          <span id="location-label">加载诸城路网数据中…</span>
+          <span class="dot">·</span>
+          <span id="fps-label">-- FPS</span>
+          <span class="dot">·</span>
+          <span id="chunks-label">0 区块</span>
+        </div>
+      </header>
+
+      <!-- Top-Right Controls: Lighting, Camera, Snapshot -->
+      <div class="hud-panel hud-top-right">
+        <div class="control-group">
+          <span class="group-label">光照氛围</span>
+          <div class="segmented" id="lighting-controls">
+            <button data-preset="sunny" class="active" title="晴天 (1)">☀ 晴天</button>
+            <button data-preset="dusk" title="黄昏 (2)">🌇 黄昏</button>
+            <button data-preset="night" title="深夜 (3)">🌙 深夜</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="group-label">机位与核对</span>
+          <div class="btn-row">
+            <button id="btn-camera-mode" class="action-btn" title="切换视角 (C)">🎥 第三人称跟随</button>
+            <button id="btn-snapshot" class="action-btn accent" title="导出同向核对截图与机位参数 (P)">📷 同向核对截图</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Left Anchor Teleport Bar -->
+      <aside class="hud-panel hud-anchors">
+        <div class="group-label">锚点传送（自动对齐前方道路）</div>
+        <div id="anchor-buttons" class="anchor-list"></div>
+        <div class="divider"></div>
+        <div class="controls-hint">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键：驾驶</div>
+          <div><kbd>Space</kbd> 手刹漂移 · <kbd>R</kbd> 复位对齐道路</div>
+          <div><kbd>C</kbd> 跟随 / 自由视角 · <kbd>1/2/3</kbd> 光照</div>
+          <div>自由视角：<kbd>左键拖拽</kbd> 旋转 · <kbd>WASD/QE</kbd> 漫游</div>
+        </div>
+      </aside>
+
+      <!-- Bottom-Left Speedometer -->
+      <div class="hud-panel hud-speed">
+        <div class="speed-value" id="speed-value">0</div>
+        <div class="speed-unit">
+          <span>KM/H</span>
+          <span id="gear-label" class="gear-badge">D</span>
+        </div>
+        <div class="coord-readout" id="coord-label">36.0000°N, 119.4050°E</div>
+      </div>
+
+      <!-- Bottom-Right 2D Minimap -->
+      <div class="hud-panel hud-minimap">
+        <div class="minimap-header">
+          <span>诸城 2D 导览</span>
+          <button id="btn-minimap-zoom" class="mini-btn" title="切换小地图缩放">缩放: 近</button>
+        </div>
+        <canvas id="minimap-canvas" width="220" height="220"></canvas>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

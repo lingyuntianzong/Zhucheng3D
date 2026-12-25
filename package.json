@@ -1,0 +1,23 @@
+{
+  "name": "zhucheng-3d",
+  "private": true,
+  "version": "0.1.0",
+  "description": "诸城 3D 自由驾驶与探索世界（第一阶段：开源 GIS 底座 + 风格化驾驶 MVP）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "data:fetch": "py scripts/fetch_zhucheng_gis.py",
+    "data:build": "py scripts/build_chunks.py"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

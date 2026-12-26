@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } from '../types/world';
 import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
-import { GroundFloors, rectangleRing } from './groundFloors';
+import { GroundFloors, rectangleRing, type Entrance } from './groundFloors';
+import { footprintSource, legacyBuildings, ordinaryBuildings } from './ordinaryBuildings';
+import { OrdinaryFacades } from './ordinaryFacades';
 import { buildChunkRoadDetails } from './roadDetails';
 import { terrainField } from './terrain';
 import { addUrbanTrees } from './urbanTrees';
@@ -876,7 +878,7 @@ function isConvexCWRing(ring: [number, number][]): boolean {
  * - pitchedRoofs (hipped terracotta/slate/industrial-blue tile roofs on 3-7F compact footprints!)
  */
 function buildExtrudedBuildingsGeometry(
-  polys: BuildingPolyFeature[], boxes: BuildingTuple[], floors: GroundFloors,
+  polys: BuildingPolyFeature[], boxes: BuildingTuple[], floors: GroundFloors, facades?: OrdinaryFacades,
 ): {
   walls: THREE.BufferGeometry | null;
   roofs: THREE.BufferGeometry | null;
@@ -932,7 +934,11 @@ function buildExtrudedBuildingsGeometry(
     const ring = signed2 > 0 ? [...pts].reverse() : pts;
 
     computeCorridorBuildingTint(b.cx, b.cz, h, b.s, tmpColor);
-    const baseY = floors.add(ring, boxes[index], topY, tmpColor, true) ?? minCornerY - 4.5;
+    const source = facades && footprintSource(b);
+    // No invented lobby in a garage, arena, or compound with missing inner rings.
+    const closed = source && (source.inner || source.type === 'garages' || source.type === 'stadium');
+    const ceiling = closed ? undefined : floors.add(ring, boxes[index], topY, tmpColor, true);
+    const baseY = ceiling ?? minCornerY - 4.5;
     const wallH = topY - baseY;
     // Subtle ground-contact ambient occlusion darkening at building base
     const rTop = tmpColor.r;
@@ -962,8 +968,13 @@ function buildExtrudedBuildingsGeometry(
       // For ring with signed2 < 0 in (x, z), outward normal is (-dz, 0, dx)
       const nx = -dz / len;
       const nz = dx / len;
-      const u1 = len / TILE_W;
-      const v1 = wallH / TILE_H;
+      // Keep the cheap distant wall in the shadow/collision pass. Align its
+      // six-by-four texture grid to the exact number of near bays so that the
+      // LOD transition never cuts through the middle of a window or storey.
+      const grid = source && ceiling !== undefined && !source.shared?.includes(i)
+        ? facades?.wall(source, x1, z1, dx/len, dz/len, len, ceiling, topY, tmpColor) : undefined;
+      const u1 = grid ? grid.cols/6 : facades ? 0 : len/TILE_W;
+      const v1 = grid ? grid.rows/4 : facades ? 0 : wallH/TILE_H;
 
       wPos.push(
         x1, baseY, z1,
@@ -980,7 +991,8 @@ function buildExtrudedBuildingsGeometry(
 
     // Attempt pitched hipped roof for mid-low-rise compact convex OSM buildings (eliminates flat matchbox skyline!)
     let builtPitched = false;
-    if (h >= 7.5 && h <= 24.5 && isConvexCWRing(ring)) {
+    // Without roof tags, only infer the familiar small residential hip roof.
+    if ((!source || source.type === 'residential') && h >= 7.5 && h <= 24.5 && isConvexCWRing(ring)) {
       const vx = -uz;
       const vz = ux;
       let uMin = Infinity;
@@ -1178,192 +1190,32 @@ function pointInPoly2D(x: number, z: number, poly: [number, number][]): boolean 
   return inside;
 }
 
-export function buildChunkMesh(
-  data: ChunkData,
-  materials: WorldMaterials,
-  exclusions: ExclusionZone[],
-  globalWaterPolys: [number, number][][] = [],
-  globalManifestRoads: { tier: RoadTier; pts: [number, number][] }[] = [],
-  chunkSize = 1000,
-  gx?: number,
-  gz?: number,
-): BuiltChunk {
-  const group = new THREE.Group();
-  const ownedGeoms: THREE.BufferGeometry[] = [];
+export function isMasked(exclusions: ExclusionZone[], x: number, z: number) {
+  return exclusions.some(ex => (x-ex.x)**2 + (z-ex.z)**2 < ex.radius**2);
+}
 
-  // 0. High-resolution DEM-aligned 20m chunk terrain tile (with 5m water-shoreline carving & Cangwan cutout!)
-  if (terrainField.isLoaded() && gx !== undefined && gz !== undefined) {
-    const terrainTile = terrainField.buildChunkTerrainMesh(gx, gz, chunkSize, materials.ground);
-    ownedGeoms.push(terrainTile.geometry);
-    group.add(terrainTile);
-  }
-
-  const isExcluded = (bx: number, bz: number): boolean => {
-    for (const ex of exclusions) {
-      const dx = bx - ex.x;
-      const dz = bz - ex.z;
-      if (dx * dx + dz * dz < ex.radius * ex.radius) return true;
-    }
-    return false;
-  };
-
-  // 1. Water is rendered globally in WorldManager (all lakes + rivers always visible, conforming to unified water surfaces!)
-  // 2. Parks & green spaces: clipped onto the EXACT SAME 20m (5m near water) terrain grid & quad diagonal
-  //    as `chunk_terrain`, seated at -0.075m (+2.5cm above chunk_terrain at -0.10m, cleanly below roads at +0.004..+0.034m)
-  //    and skipping underwater carved basins!
-  if (data.parks.length > 0) {
-    const regularParks: [number, number][][] = [];
-    const islandParks: [number, number][][] = [];
-    for (const pk of data.parks) {
-      if (pk.pts.length < 3) continue;
-      const area = polygonArea(pk.pts);
-      let isIsland = false;
-      if (area < 12000 && globalWaterPolys.length > 0) {
-        let cx = 0;
-        let cz = 0;
-        for (const [px, pz] of pk.pts) {
-          cx += px;
-          cz += pz;
-        }
-        cx /= pk.pts.length;
-        cz /= pk.pts.length;
-        for (const wp of globalWaterPolys) {
-          if (wp.length < 3) continue;
-          if (area >= polygonArea(wp) * 0.35) continue;
-          if (!pointInPoly2D(cx, cz, wp)) continue;
-          let insideVerts = 0;
-          for (const [px, pz] of pk.pts) {
-            if (pointInPoly2D(px, pz, wp)) insideVerts++;
-          }
-          if (insideVerts >= Math.ceil(pk.pts.length * 0.75)) {
-            isIsland = true;
-            break;
-          }
-        }
-      }
-      if (isIsland) islandParks.push(pk.pts);
-      else regularParks.push(pk.pts);
-    }
-
-    if (regularParks.length > 0) {
-      const geom = buildPolygonsGeometry(regularParks, -0.075, false, false);
-      if (geom) {
-        ownedGeoms.push(geom);
-        const mesh = new THREE.Mesh(geom, materials.park);
-        mesh.name = 'chunk_parks';
-        mesh.userData.nonCollidable = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-    }
-    if (islandParks.length > 0) {
-      const geom = buildPolygonsGeometry(islandParks, -0.055, false, true);
-      if (geom) {
-        ownedGeoms.push(geom);
-        const mesh = new THREE.Mesh(geom, materials.park);
-        mesh.name = 'chunk_parks_island';
-        mesh.userData.nonCollidable = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-    }
-  }
-
-  // 3. Roads grouped by tier (1 draw call per tier)
-  const roadsByTier: Record<RoadTier, { pts: [number, number][]; width: number }[]> = {
-    arterial: [],
-    secondary: [],
-    collector: [],
-    local: [],
-  };
-  const divided: RoadFeature[] = [], towpaths: RoadFeature[] = [];
-  for (const r of data.roads) {
-    const heping = r.name === '和平街' && r.pts.every(([,z]) => z >= -332 && z <= 1172);
-    if ((onRenmin(r) || heping) && r.tier === 'secondary') divided.push(r);
-    else if (!r.name && r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z))) towpaths.push(r);
-    else roadsByTier[r.tier].push({ pts: r.pts, width: r.width });
-  }
-  const addRoad = (geom:THREE.BufferGeometry|null,mat:THREE.Material,name:string) => {
-    if (!geom) return;
-    ownedGeoms.push(geom);
-    const mesh = new THREE.Mesh(geom,mat);
-    mesh.name = name;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  };
-  if (divided.length) addRoad(buildRibbonGeometry(divided,ROAD_Y_OFFSET.secondary,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
-  if (gx === -1 && gz === 0) addRoad(buildRibbonGeometry([medianBed()],.016,10),materials.intersections.secondary,'renmin_median_bed');
-  if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,ROAD_Y_OFFSET.collector,14,false,false,
-    (x,z) => terrainField.getBankHeight(x,z),2),materials.roads.collector,'fuqi_towpath');
-  (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
-    const list = roadsByTier[tier];
-    if (list.length === 0) return;
-    const geom = buildRibbonGeometry(list, ROAD_Y_OFFSET[tier], 14.0, true);
-    if (geom) {
-      ownedGeoms.push(geom);
-      const mesh = new THREE.Mesh(geom, materials.roads[tier]);
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-  });
-
-  // 3B. Clean dark-asphalt intersection junction decks (eliminates crossing lane lines, blocking curbs & z-fighting!)
-  const { decks: intersectionDecks, crossings: intersectionCenters } = buildIntersectionDecks(
-    data.roads,
-    globalManifestRoads,
-  );
-  (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
-    const deckGeom = intersectionDecks[tier];
-    if (!deckGeom) return;
-    ownedGeoms.push(deckGeom);
-    const mesh = new THREE.Mesh(deckGeom, materials.intersections[tier]);
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  });
-
-  // 4A. Real OSM multi-vertex building polygons (merged extruded BufferGeometry — zero OBB clipping!)
-  const colliderBoxes: BuildingTuple[] = [];
-  const rawPolys = data.buildingPolys ?? [];
-  const filteredPolys: BuildingPolyFeature[] = [];
-  for (const bp of rawPolys) {
-    if (isExcluded(bp.cx, bp.cz)) continue;
-    filteredPolys.push(bp);
-    // Compute lightweight collider tuple from polygon bbox for vehicle physics
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (const [px, pz] of bp.pts) {
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (pz < minZ) minZ = pz;
-      if (pz > maxZ) maxZ = pz;
-    }
-    colliderBoxes.push([
-      (minX + maxX) * 0.5,
-      (minZ + maxZ) * 0.5,
-      Math.max(3, maxX - minX),
-      Math.max(3, maxZ - minZ),
-      bp.h,
-      0,
-      bp.s,
-    ]);
-  }
-
-  // Preserve polygon → vehicle box indices, then append infill before choosing
-  // entrances so both kinds of neighbours participate in the clearance check.
-  const filteredBuildings = data.buildings.filter(([x, z]) => !isExcluded(x, z));
-  colliderBoxes.push(...filteredBuildings);
+/** Also used by the offline audit: same selection, terrain, door planner, and
+ * actual render batches as the game. No synthetic copy of the mask or rules. */
+export function buildOrdinaryBlock(
+  data: ChunkData, materials: WorldMaterials, exclusions: ExclusionZone[],
+  globalManifestRoads: { pts: [number,number][] }[], chunkSize: number,
+  gx: number | undefined, gz: number | undefined, group: THREE.Group, ownedGeoms: THREE.BufferGeometry[],
+  legacy = legacyBuildings(), recordDoor?: (owner: BuildingTuple, door: Entrance, floor: number) => void,
+) {
+  const { filteredPolys, filteredBuildings, colliderBoxes } = ordinaryBuildings(data, (x,z) => isMasked(exclusions,x,z), legacy);
   const floors = new GroundFloors(
     colliderBoxes, globalManifestRoads.length ? globalManifestRoads : data.roads,
     gx === undefined || gz === undefined ? undefined :
       (x, z) => Math.floor(x / chunkSize) === gx && Math.floor(z / chunkSize) === gz,
+    legacy, recordDoor,
   );
+  const facades = legacy ? undefined : new OrdinaryFacades();
   if (filteredPolys.length > 0) {
-    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys, colliderBoxes, floors);
+    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys, colliderBoxes, floors, facades);
     if (walls) {
       ownedGeoms.push(walls);
       const wallMesh = new THREE.Mesh(walls, materials.buildingPolySide);
+      wallMesh.name = 'osm_upper_walls';
       wallMesh.castShadow = true;
       wallMesh.receiveShadow = true;
       group.add(wallMesh);
@@ -1383,7 +1235,7 @@ export function buildChunkMesh(
     }
   }
 
-  // 4B. Procedural SAT-verified zero-clipping infill buildings via InstancedMesh
+  // Legacy-only bounding boxes and roadside infill via InstancedMesh
   //     Mid-low-rise residential/industrial get pitched tile roofs (terracotta / slate / industrial blue);
   //     High-rises get crisp rooftop architectural penthouses & corridor-matched crown accents!
   if (filteredBuildings.length > 0) {
@@ -1397,6 +1249,7 @@ export function buildChunkMesh(
       materials.buildingSide,
     ];
     const inst = new THREE.InstancedMesh(UNIT_BOX, matArray, count);
+    inst.name = 'legacy_building_boxes';
     inst.castShadow = true;
     inst.receiveShadow = true;
 
@@ -1518,6 +1371,156 @@ export function buildChunkMesh(
     }
   }
   const { footBuildings, disposeFloors } = floors.finish(group, ownedGeoms);
+
+  const facadeBatches = facades?.finish(group) ?? [];
+  return {
+    colliderBoxes, footBuildings, filteredPolys, filteredBuildings,
+    disposeBuildings() {
+      disposeFloors();
+      for (const batch of facadeBatches) batch.dispose();
+    },
+  };
+}
+
+export function buildChunkMesh(
+  data: ChunkData,
+  materials: WorldMaterials,
+  exclusions: ExclusionZone[],
+  globalWaterPolys: [number, number][][] = [],
+  globalManifestRoads: { tier: RoadTier; pts: [number, number][] }[] = [],
+  chunkSize = 1000,
+  gx?: number,
+  gz?: number,
+): BuiltChunk {
+  const group = new THREE.Group();
+  const ownedGeoms: THREE.BufferGeometry[] = [];
+
+  // 0. High-resolution DEM-aligned 20m chunk terrain tile (with 5m water-shoreline carving & Cangwan cutout!)
+  if (terrainField.isLoaded() && gx !== undefined && gz !== undefined) {
+    const terrainTile = terrainField.buildChunkTerrainMesh(gx, gz, chunkSize, materials.ground);
+    ownedGeoms.push(terrainTile.geometry);
+    group.add(terrainTile);
+  }
+
+  const isExcluded = (x:number, z:number) => isMasked(exclusions,x,z);
+
+  // 1. Water is rendered globally in WorldManager (all lakes + rivers always visible, conforming to unified water surfaces!)
+  // 2. Parks & green spaces: clipped onto the EXACT SAME 20m (5m near water) terrain grid & quad diagonal
+  //    as `chunk_terrain`, seated at -0.075m (+2.5cm above chunk_terrain at -0.10m, cleanly below roads at +0.004..+0.034m)
+  //    and skipping underwater carved basins!
+  if (data.parks.length > 0) {
+    const regularParks: [number, number][][] = [];
+    const islandParks: [number, number][][] = [];
+    for (const pk of data.parks) {
+      if (pk.pts.length < 3) continue;
+      const area = polygonArea(pk.pts);
+      let isIsland = false;
+      if (area < 12000 && globalWaterPolys.length > 0) {
+        let cx = 0;
+        let cz = 0;
+        for (const [px, pz] of pk.pts) {
+          cx += px;
+          cz += pz;
+        }
+        cx /= pk.pts.length;
+        cz /= pk.pts.length;
+        for (const wp of globalWaterPolys) {
+          if (wp.length < 3) continue;
+          if (area >= polygonArea(wp) * 0.35) continue;
+          if (!pointInPoly2D(cx, cz, wp)) continue;
+          let insideVerts = 0;
+          for (const [px, pz] of pk.pts) {
+            if (pointInPoly2D(px, pz, wp)) insideVerts++;
+          }
+          if (insideVerts >= Math.ceil(pk.pts.length * 0.75)) {
+            isIsland = true;
+            break;
+          }
+        }
+      }
+      if (isIsland) islandParks.push(pk.pts);
+      else regularParks.push(pk.pts);
+    }
+
+    if (regularParks.length > 0) {
+      const geom = buildPolygonsGeometry(regularParks, -0.075, false, false);
+      if (geom) {
+        ownedGeoms.push(geom);
+        const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.name = 'chunk_parks';
+        mesh.userData.nonCollidable = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    if (islandParks.length > 0) {
+      const geom = buildPolygonsGeometry(islandParks, -0.055, false, true);
+      if (geom) {
+        ownedGeoms.push(geom);
+        const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.name = 'chunk_parks_island';
+        mesh.userData.nonCollidable = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+  }
+
+  // 3. Roads grouped by tier (1 draw call per tier)
+  const roadsByTier: Record<RoadTier, { pts: [number, number][]; width: number }[]> = {
+    arterial: [],
+    secondary: [],
+    collector: [],
+    local: [],
+  };
+  const divided: RoadFeature[] = [], towpaths: RoadFeature[] = [];
+  for (const r of data.roads) {
+    const heping = r.name === '和平街' && r.pts.every(([,z]) => z >= -332 && z <= 1172);
+    if ((onRenmin(r) || heping) && r.tier === 'secondary') divided.push(r);
+    else if (!r.name && r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z))) towpaths.push(r);
+    else roadsByTier[r.tier].push({ pts: r.pts, width: r.width });
+  }
+  const addRoad = (geom:THREE.BufferGeometry|null,mat:THREE.Material,name:string) => {
+    if (!geom) return;
+    ownedGeoms.push(geom);
+    const mesh = new THREE.Mesh(geom,mat);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  if (divided.length) addRoad(buildRibbonGeometry(divided,ROAD_Y_OFFSET.secondary,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
+  if (gx === -1 && gz === 0) addRoad(buildRibbonGeometry([medianBed()],.016,10),materials.intersections.secondary,'renmin_median_bed');
+  if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,ROAD_Y_OFFSET.collector,14,false,false,
+    (x,z) => terrainField.getBankHeight(x,z),2),materials.roads.collector,'fuqi_towpath');
+  (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
+    const list = roadsByTier[tier];
+    if (list.length === 0) return;
+    const geom = buildRibbonGeometry(list, ROAD_Y_OFFSET[tier], 14.0, true);
+    if (geom) {
+      ownedGeoms.push(geom);
+      const mesh = new THREE.Mesh(geom, materials.roads[tier]);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  });
+
+  // 3B. Clean dark-asphalt intersection junction decks (eliminates crossing lane lines, blocking curbs & z-fighting!)
+  const { decks: intersectionDecks, crossings: intersectionCenters } = buildIntersectionDecks(
+    data.roads,
+    globalManifestRoads,
+  );
+  (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
+    const deckGeom = intersectionDecks[tier];
+    if (!deckGeom) return;
+    ownedGeoms.push(deckGeom);
+    const mesh = new THREE.Mesh(deckGeom, materials.intersections[tier]);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  });
+
+  const { colliderBoxes, footBuildings, disposeBuildings } = buildOrdinaryBlock(
+    data, materials, exclusions, globalManifestRoads, chunkSize, gx, gz, group, ownedGeoms,
+  );
 
   const isInsideAnyWater = (px: number, pz: number): boolean => {
     if (terrainField.isInWaterBasin(px, pz)) return true;
@@ -1755,7 +1758,7 @@ export function buildChunkMesh(
     footBuildings,
     roads: data.roads,
     dispose() {
-      disposeFloors();
+      disposeBuildings();
       for (const batch of treeBatches) batch.dispose(); // per-chunk instance buffers, not shared tree geometry
       for (const g of ownedGeoms) g.dispose();
     },

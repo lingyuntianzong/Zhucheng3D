@@ -1,3 +1,4 @@
+import { legacyBuildings } from './ordinaryBuildings';
 import * as THREE from 'three';
 import { WorldManifest } from '../types/world';
 import { ExclusionZone } from './chunkBuilder';
@@ -50,7 +51,7 @@ function distToSegmentSq(
  * - Builds 1 merged 3D granite revetment embankment geometry along every major Zhucheng lake & river shore
  *   (Weihe River, Nanhu/Fengxiang Lake, Dinosaur Park Lake, Cangwan Lake), skipping bridge crossings cleanly.
  * - Populates lush continuous riverside willow & poplar tree belts (matching refs/weihe_bridge/Zhucheng_banner_jpg.jpg).
- * - Fills the sparse OSM Weihe East/West Bank waterfront skyline gap with 16-24F ivory residential towers behind the tree belt.
+ * - Keeps the old unsurveyed Weihe tower array in legacy mode only.
  */
 export function buildWaterfrontEngineering(
   manifest: WorldManifest,
@@ -331,75 +332,80 @@ export function buildWaterfrontEngineering(
     group.add(trunks, baseCrowns, topCrowns);
   }
 
-  // ---------------- 3. Weihe Waterfront Skyline Infill (filling OSM sparse riverbanks per Zhucheng_banner_jpg.jpg!) ----------------
-  // Cleanly positioned behind the riverside roads & willow belts on both East & West Banks of Weihe River.
-  const towerCandidates: [number, number, number, number, number, number][] = [];
-  // East Bank modern residential towers (east of 东武北街 x≈845, z from -3420 to -2280)
-  for (let row = 0; row < 2; row++) {
-    const bx = 925 + row * 72;
-    for (let k = 0; k < 14; k++) {
-      const bz = -3410 + k * 82 + (row % 2) * 32;
-      const h = 44 + ((k * 13 + row * 7) % 5) * 6; // 14~22 floors
-      towerCandidates.push([bx, bz, 30, 14.5, h, 0.04]);
+  // Satellite coverage establishes the district, not these 46 arithmetic placements.
+  // In normal play no meshes, shadows or walking colliders should be allocated.
+  if (legacyBuildings()) {
+    // ---------------- 3. Weihe Waterfront Skyline Infill (filling OSM sparse riverbanks per Zhucheng_banner_jpg.jpg!) ----------------
+    // Cleanly positioned behind the riverside roads & willow belts on both East & West Banks of Weihe River.
+    const towerCandidates: [number, number, number, number, number, number][] = [];
+    // East Bank modern residential towers (east of 东武北街 x≈845, z from -3420 to -2280)
+    for (let row = 0; row < 2; row++) {
+      const bx = 925 + row * 72;
+      for (let k = 0; k < 14; k++) {
+        const bz = -3410 + k * 82 + (row % 2) * 32;
+        const h = 44 + ((k * 13 + row * 7) % 5) * 6; // 14~22 floors
+        towerCandidates.push([bx, bz, 30, 14.5, h, 0.04]);
+      }
     }
-  }
-  // North-East Bank high-rises north of 北环路 (z from -3980 to -3620)
-  for (let k = 0; k < 5; k++) {
-    const bz = -3960 + k * 76;
-    towerCandidates.push([770, bz, 28, 14, 48 + (k % 3) * 8, 0.06]);
-    towerCandidates.push([845, bz + 26, 28, 14, 42 + ((k + 1) % 3) * 8, 0.06]);
-  }
-  // West Bank modern waterfront skyline overlooking Weihe Park (west of 和平北街 / 潍河左路)
-  for (let k = 0; k < 8; k++) {
-    const bz = -3330 + k * 78;
-    const bx = -645 - (k % 2) * 24;
-    towerCandidates.push([bx, bz, 28, 14.5, 46 + ((k * 5) % 4) * 6, -0.05]);
-  }
+    // North-East Bank high-rises north of 北环路 (z from -3980 to -3620)
+    for (let k = 0; k < 5; k++) {
+      const bz = -3960 + k * 76;
+      towerCandidates.push([770, bz, 28, 14, 48 + (k % 3) * 8, 0.06]);
+      towerCandidates.push([845, bz + 26, 28, 14, 42 + ((k + 1) % 3) * 8, 0.06]);
+    }
+    // West Bank modern waterfront skyline overlooking Weihe Park (west of 和平北街 / 潍河左路)
+    for (let k = 0; k < 8; k++) {
+      const bz = -3330 + k * 78;
+      const bx = -645 - (k % 2) * 24;
+      towerCandidates.push([bx, bz, 28, 14.5, 46 + ((k * 5) % 4) * 6, -0.05]);
+    }
 
-  const validTowers = towerCandidates.filter(
-    ([bx, bz]) => !isInsideAnyWater(bx, bz) && !isNearRoad(bx, bz, 24.0) && !isInsideLandmark(bx, bz, 1.05),
-  );
+    const validTowers = towerCandidates.filter(
+      ([bx, bz]) => !isInsideAnyWater(bx, bz) && !isNearRoad(bx, bz, 24.0) && !isInsideLandmark(bx, bz, 1.05),
+    );
 
-  if (validTowers.length > 0) {
-    const matArray = [
-      materials.buildingSide,
-      materials.buildingSide,
-      materials.buildingRoof,
-      materials.buildingRoof,
-      materials.buildingSide,
-      materials.buildingSide,
-    ];
-    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    const bodies = new THREE.InstancedMesh(boxGeo, matArray, validTowers.length);
-    const caps = new THREE.InstancedMesh(boxGeo, materials.buildingParapet, validTowers.length);
-    bodies.castShadow = true;
-    bodies.receiveShadow = true;
-    caps.receiveShadow = true;
+    if (validTowers.length > 0) {
+      const matArray = [
+        materials.buildingSide,
+        materials.buildingSide,
+        materials.buildingRoof,
+        materials.buildingRoof,
+        materials.buildingSide,
+        materials.buildingSide,
+      ];
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const bodies = new THREE.InstancedMesh(boxGeo, matArray, validTowers.length);
+      const caps = new THREE.InstancedMesh(boxGeo, materials.buildingParapet, validTowers.length);
+      bodies.name = 'legacy_weihe_towers';
+      bodies.castShadow = true;
+      bodies.receiveShadow = true;
+      caps.receiveShadow = true;
 
-    const col = new THREE.Color();
-    const tones = [0xf2efe9, 0xebe6dc, 0xe6ebf0, 0xf0e9df];
+      const col = new THREE.Color();
+      const tones = [0xf2efe9, 0xebe6dc, 0xe6ebf0, 0xf0e9df];
 
-    validTowers.forEach(([bx, bz, bw, bd, bh, rotY], i) => {
-      const gy = terrainField.getHeight(bx, bz);
-      const skirt = 4.0;
-      dummy.position.set(bx, gy + bh * 0.5 - skirt * 0.5, bz);
-      dummy.rotation.set(0, rotY, 0);
-      dummy.scale.set(bw, bh + skirt, bd);
-      dummy.updateMatrix();
-      bodies.setMatrixAt(i, dummy.matrix);
+      validTowers.forEach(([bx, bz, bw, bd, bh, rotY], i) => {
+        const gy = terrainField.getHeight(bx, bz);
+        const skirt = 4.0;
+        dummy.position.set(bx, gy + bh * 0.5 - skirt * 0.5, bz);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(bw, bh + skirt, bd);
+        dummy.updateMatrix();
+        bodies.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(bx, gy + bh + 1.4, bz);
-      dummy.scale.set(bw * 0.52, 2.8, bd * 0.56);
-      dummy.updateMatrix();
-      caps.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(bx, gy + bh + 1.4, bz);
+        dummy.scale.set(bw * 0.52, 2.8, bd * 0.56);
+        dummy.updateMatrix();
+        caps.setMatrixAt(i, dummy.matrix);
 
-      col.setHex(tones[i % tones.length]);
-      bodies.setColorAt(i, col);
-    });
-    bodies.instanceMatrix.needsUpdate = true;
-    caps.instanceMatrix.needsUpdate = true;
-    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
-    group.add(bodies, caps);
+        col.setHex(tones[i % tones.length]);
+        bodies.setColorAt(i, col);
+      });
+      bodies.instanceMatrix.needsUpdate = true;
+      caps.instanceMatrix.needsUpdate = true;
+      if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+      group.add(bodies, caps);
+    }
   }
 
   // ---------------- 4. Parked Cars in Scenic Plaza / Campus Curb Bays (ref 00:30 & 02:40, 2 draw calls!) ----------------

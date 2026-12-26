@@ -40,7 +40,7 @@ export function rectangleRing([x, z, w, d, , yaw]: BuildingTuple): Point[] {
   return [point(-w/2, -d/2), point(-w/2, d/2), point(w/2, d/2), point(w/2, -d/2)];
 }
 
-interface Entrance {
+export interface Entrance {
   edge: number;
   x: number;
   z: number;
@@ -211,6 +211,8 @@ export class GroundFloors {
   constructor(
     private readonly neighbors: BuildingTuple[], roads: Road[],
     private readonly inChunk?: (x: number, z: number) => boolean,
+    private readonly legacy = false,
+    private readonly recordDoor?: (owner: BuildingTuple, door: Entrance, floor: number) => void,
   ) {
     this.roads = localSegments(roads, neighbors);
   }
@@ -286,6 +288,7 @@ export class GroundFloors {
       }
     }
     this.ranges.push({ box: bounds, start, count: this.indices.length - start });
+    this.recordDoor?.(owner, door, floor);
     this.fitEntrance(door, floor, ceiling, owner[6]);
     return ceiling;
   }
@@ -296,7 +299,7 @@ export class GroundFloors {
     let detail = this.detailCells.get(key);
     if (!detail) { detail = new Instances(); this.detailCells.set(key, detail); }
     const hash = Math.abs(Math.floor(x*7 + z*13)) + style;
-    const accent = ACCENTS[hash % ACCENTS.length];
+    const accent = this.legacy ? ACCENTS[hash % ACCENTS.length] : STONE;
     const box = (batch: Instances, color: number, u: number, y: number, v: number, w: number, h: number, d: number) =>
       batch.add(x + ux*u - uz*v, floor + y, z + uz*u + ux*v, w, h, d, ux, uz, color);
 
@@ -326,8 +329,9 @@ export class GroundFloors {
     box(detail, 0x796b57, 0, 0.01, -0.88, 1.95, 0.02, 1.02);
     box(detail, 0xfff2c9, 0, ceiling - floor - 0.075, -2.4, 1.8, 0.10, 0.58);
 
-    // Keep the entry axis clear. A low counter, terminal, two display shelves and
-    // small stacked items are generic furnishings, not claims about real tenants.
+    // The OSM shell does not establish retail use or a shop layout. Preserve
+    // only a neutral shared entry; the old shop fit-out is opt-in for comparison.
+    if (!this.legacy) return;
     const side = hash % 2 ? 1 : -1;
     const desk = side*1.91;
     box(this.solids, OAK, desk, 0.46, -3.55, 2.12, 0.92, 0.72);

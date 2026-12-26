@@ -3,6 +3,7 @@ import { AnchorSpec, BuildingTuple, ChunkData, ChunkIndexEntry, LightingPreset, 
 import { LANDMARK_MODULES } from '../landmarks';
 import { LandmarkModule } from '../landmarks/types';
 import { buildChunkMesh, BuiltChunk, ExclusionZone } from './chunkBuilder';
+import { PresetConfig } from './lighting';
 import { createWorldMaterials, WorldMaterials } from './materials';
 
 export class WorldManager {
@@ -83,11 +84,15 @@ export class WorldManager {
     }
   }
 
-  applyLighting(preset: LightingPreset, waterColor: number, emissiveIntensity: number, groundColor: number): void {
-    this.materials.updateLighting(waterColor, emissiveIntensity, groundColor, preset);
+  applyLighting(preset: LightingPreset, cfg: PresetConfig, sunDir: THREE.Vector3): void {
+    this.materials.updateLighting(cfg, preset, sunDir);
     for (const { mod, group } of this.landmarkInstances) {
       mod.onLightingChange?.(group, preset);
     }
+  }
+
+  updateTime(elapsedSeconds: number): void {
+    this.materials.updateTime(elapsedSeconds);
   }
 
   getLoadedChunkCount(): number {

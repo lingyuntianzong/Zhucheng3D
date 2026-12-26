@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { LightingPreset } from '../types/world';
 
-interface PresetConfig {
+export interface PresetConfig {
   skyTop: number;
   skyHorizon: number;
   skyBottom: number;
+  cloudColor: number;
+  cloudShadow: number;
+  cloudOpacity: number;
+  starIntensity: number;
   sunColor: number;
   sunIntensity: number;
   sunPos: [number, number, number];
@@ -15,7 +19,9 @@ interface PresetConfig {
   fogNear: number;
   fogFar: number;
   exposure: number;
-  waterColor: number;
+  waterDeep: number;
+  waterShallow: number;
+  waterSpecColor: number;
   buildingEmissiveIntensity: number;
   headlightIntensity: number;
   groundColor: number;
@@ -23,61 +29,79 @@ interface PresetConfig {
 
 const PRESETS: Record<LightingPreset, PresetConfig> = {
   sunny: {
-    skyTop: 0x4ca3e8,
-    skyHorizon: 0xd9eefc,
-    skyBottom: 0xe9f1ea,
-    sunColor: 0xfff7e6,
-    sunIntensity: 1.85,
-    sunPos: [220, 320, 140],
-    hemiSky: 0xbfe2ff,
-    hemiGround: 0xd4c9b4,
-    hemiIntensity: 0.95,
-    fogColor: 0xd9eefc,
-    fogNear: 550,
-    fogFar: 2300,
-    exposure: 1.05,
-    waterColor: 0x3eb3d8,
+    skyTop: 0x3b8ed9,
+    skyHorizon: 0xd4ecfc,
+    skyBottom: 0xe8efe8,
+    cloudColor: 0xffffff,
+    cloudShadow: 0xbcd4eb,
+    cloudOpacity: 0.72,
+    starIntensity: 0.0,
+    sunColor: 0xfff6e5,
+    sunIntensity: 1.95,
+    sunPos: [240, 310, 150],
+    hemiSky: 0xc2e4ff,
+    hemiGround: 0xd4cab8,
+    hemiIntensity: 0.96,
+    fogColor: 0xd7ecfb,
+    fogNear: 620,
+    fogFar: 2600,
+    exposure: 1.06,
+    waterDeep: 0x2689b8,
+    waterShallow: 0x5cc4df,
+    waterSpecColor: 0xfff8e6,
     buildingEmissiveIntensity: 0.0,
     headlightIntensity: 0.0,
-    groundColor: 0xdbe5d4,
+    groundColor: 0xd9e3d2,
   },
   dusk: {
-    skyTop: 0x35447a,
-    skyHorizon: 0xff9a6c,
-    skyBottom: 0xf4c39f,
-    sunColor: 0xffa45b,
-    sunIntensity: 1.65,
-    sunPos: [-320, 95, 160],
-    hemiSky: 0xffbe98,
+    skyTop: 0x2c4076,
+    skyHorizon: 0xffa76c,
+    skyBottom: 0xf0be96,
+    cloudColor: 0xffd2a8,
+    cloudShadow: 0x8e6b85,
+    cloudOpacity: 0.78,
+    starIntensity: 0.12,
+    sunColor: 0xffb366,
+    sunIntensity: 1.75,
+    sunPos: [-340, 82, 165],
+    hemiSky: 0xffc69e,
     hemiGround: 0x5d4c5c,
-    hemiIntensity: 0.78,
-    fogColor: 0xf0ad8a,
-    fogNear: 420,
-    fogFar: 2000,
-    exposure: 1.02,
-    waterColor: 0x3a7ca5,
-    buildingEmissiveIntensity: 0.42,
+    hemiIntensity: 0.82,
+    fogColor: 0xf2b58e,
+    fogNear: 480,
+    fogFar: 2200,
+    exposure: 1.04,
+    waterDeep: 0x265d82,
+    waterShallow: 0x5696b3,
+    waterSpecColor: 0xffc67d,
+    buildingEmissiveIntensity: 0.45,
     headlightIntensity: 1.8,
-    groundColor: 0xb9b4a4,
+    groundColor: 0xbcb6a6,
   },
   night: {
-    skyTop: 0x071024,
-    skyHorizon: 0x16294a,
-    skyBottom: 0x0d182d,
-    sunColor: 0x9fc2ff,
-    sunIntensity: 0.62,
+    skyTop: 0x060e20,
+    skyHorizon: 0x132645,
+    skyBottom: 0x0b1629,
+    cloudColor: 0x223659,
+    cloudShadow: 0x0b1529,
+    cloudOpacity: 0.35,
+    starIntensity: 0.9,
+    sunColor: 0xa2c4ff,
+    sunIntensity: 0.65,
     sunPos: [-160, 240, -180],
     hemiSky: 0x355387,
-    hemiGround: 0x181f2b,
-    hemiIntensity: 0.48,
-    fogColor: 0x111f38,
-    fogNear: 320,
-    fogFar: 1750,
+    hemiGround: 0x161d29,
+    hemiIntensity: 0.5,
+    fogColor: 0x101e36,
+    fogNear: 360,
+    fogFar: 1850,
     exposure: 1.08,
-    waterColor: 0x143554,
-    buildingEmissiveIntensity: 1.15,
-    headlightIntensity: 6.5,
-    groundColor: 0x26313d,
+    waterDeep: 0x0b223b,
+    waterShallow: 0x193c5e,
+    waterSpecColor: 0xaecbff,
+    buildingEmissiveIntensity: 1.2,
+    headlightIntensity: 6.8,
+    groundColor: 0x242f3b,
   },
 };
 
@@ -89,8 +113,13 @@ export class LightingSystem {
     uTopColor: { value: THREE.Color };
     uHorizonColor: { value: THREE.Color };
     uBottomColor: { value: THREE.Color };
+    uCloudColor: { value: THREE.Color };
+    uCloudShadow: { value: THREE.Color };
+    uCloudOpacity: { value: number };
+    uStarIntensity: { value: number };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
+    uTime: { value: number };
   };
   private currentPreset: LightingPreset = 'sunny';
   private readonly scene: THREE.Scene;
@@ -100,15 +129,15 @@ export class LightingSystem {
     this.scene = scene;
     this.renderer = renderer;
 
-    this.hemiLight = new THREE.HemisphereLight(0xbfe2ff, 0xd4c9b4, 0.95);
+    this.hemiLight = new THREE.HemisphereLight(0xc2e4ff, 0xd4cab8, 0.96);
     scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff7e6, 1.85);
+    this.sunLight = new THREE.DirectionalLight(0xfff6e5, 1.95);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 20;
-    this.sunLight.shadow.camera.far = 900;
-    const d = 165;
+    this.sunLight.shadow.camera.far = 920;
+    const d = 175;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -117,12 +146,18 @@ export class LightingSystem {
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
+    const p0 = PRESETS.sunny;
     this.skyUniforms = {
-      uTopColor: { value: new THREE.Color(PRESETS.sunny.skyTop) },
-      uHorizonColor: { value: new THREE.Color(PRESETS.sunny.skyHorizon) },
-      uBottomColor: { value: new THREE.Color(PRESETS.sunny.skyBottom) },
-      uSunDir: { value: new THREE.Vector3(...PRESETS.sunny.sunPos).normalize() },
-      uSunColor: { value: new THREE.Color(PRESETS.sunny.sunColor) },
+      uTopColor: { value: new THREE.Color(p0.skyTop) },
+      uHorizonColor: { value: new THREE.Color(p0.skyHorizon) },
+      uBottomColor: { value: new THREE.Color(p0.skyBottom) },
+      uCloudColor: { value: new THREE.Color(p0.cloudColor) },
+      uCloudShadow: { value: new THREE.Color(p0.cloudShadow) },
+      uCloudOpacity: { value: p0.cloudOpacity },
+      uStarIntensity: { value: p0.starIntensity },
+      uSunDir: { value: new THREE.Vector3(...p0.sunPos).normalize() },
+      uSunColor: { value: new THREE.Color(p0.sunColor) },
+      uTime: { value: 0 },
     };
 
     const skyMat = new THREE.ShaderMaterial({
@@ -142,27 +177,90 @@ export class LightingSystem {
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
         uniform vec3 uBottomColor;
+        uniform vec3 uCloudColor;
+        uniform vec3 uCloudShadow;
+        uniform float uCloudOpacity;
+        uniform float uStarIntensity;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
+        uniform float uTime;
         varying vec3 vWorldDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = rot * p * 2.05;
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = dir.y;
           vec3 col = h >= 0.0
             ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.52))
             : mix(uHorizonColor, uBottomColor, clamp(-h * 4.0, 0.0, 1.0));
-          float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-          col += uSunColor * pow(sunAmt, 36.0) * 0.45;
-          col += uSunColor * smoothstep(0.9975, 0.9994, sunAmt) * 0.85;
+
+          // Soft Mie atmospheric scattering around the sun / sunset glow
+          vec3 sDir = normalize(uSunDir);
+          float sunAmt = max(dot(dir, sDir), 0.0);
+          col += uSunColor * pow(sunAmt, 8.0) * 0.22;
+          col += uSunColor * pow(sunAmt, 42.0) * 0.45;
+          col += uSunColor * smoothstep(0.9978, 0.9995, sunAmt) * 0.95;
+
+          // Drifting painted anime-style clouds above the horizon
+          if (h > 0.03) {
+            vec2 uv = dir.xz / (h + 0.18) * 1.45 + vec2(uTime * 0.008, uTime * 0.003);
+            float n = fbm(uv);
+            float n2 = fbm(uv * 2.2 - vec2(uTime * 0.005, 0.0));
+            float cloudMask = smoothstep(0.47, 0.78, n * 0.75 + n2 * 0.25);
+            float horizonFade = smoothstep(0.03, 0.22, h) * smoothstep(0.95, 0.35, h);
+            float alpha = cloudMask * horizonFade * uCloudOpacity;
+            float sunLit = clamp(0.45 + pow(sunAmt, 3.0) * 0.65 + (n2 - 0.5) * 0.35, 0.0, 1.0);
+            vec3 cCol = mix(uCloudShadow, uCloudColor, sunLit);
+            col = mix(col, cCol, alpha);
+          }
+
+          // Subtle twinkling stars at night
+          if (uStarIntensity > 0.01 && h > 0.1) {
+            vec2 starCell = floor(dir.xz / (h + 0.15) * 140.0);
+            float st = hash21(starCell);
+            if (st > 0.994) {
+              float twinkle = 0.65 + 0.35 * sin(uTime * 2.4 + st * 90.0);
+              col += vec3(0.85, 0.92, 1.0) * uStarIntensity * twinkle * smoothstep(0.1, 0.4, h);
+            }
+          }
+
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
 
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4200, 32, 20), skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4300, 36, 24), skyMat);
     scene.add(this.skyMesh);
 
-    this.scene.fog = new THREE.Fog(PRESETS.sunny.fogColor, PRESETS.sunny.fogNear, PRESETS.sunny.fogFar);
+    this.scene.fog = new THREE.Fog(p0.fogColor, p0.fogNear, p0.fogFar);
     this.applyPreset('sunny');
   }
 
@@ -174,6 +272,10 @@ export class LightingSystem {
     return PRESETS[this.currentPreset];
   }
 
+  getSunDirection(): THREE.Vector3 {
+    return this.skyUniforms.uSunDir.value;
+  }
+
   applyPreset(preset: LightingPreset): PresetConfig {
     this.currentPreset = preset;
     const cfg = PRESETS[preset];
@@ -181,6 +283,10 @@ export class LightingSystem {
     this.skyUniforms.uTopColor.value.setHex(cfg.skyTop);
     this.skyUniforms.uHorizonColor.value.setHex(cfg.skyHorizon);
     this.skyUniforms.uBottomColor.value.setHex(cfg.skyBottom);
+    this.skyUniforms.uCloudColor.value.setHex(cfg.cloudColor);
+    this.skyUniforms.uCloudShadow.value.setHex(cfg.cloudShadow);
+    this.skyUniforms.uCloudOpacity.value = cfg.cloudOpacity;
+    this.skyUniforms.uStarIntensity.value = cfg.starIntensity;
     this.skyUniforms.uSunDir.value.set(...cfg.sunPos).normalize();
     this.skyUniforms.uSunColor.value.setHex(cfg.sunColor);
 
@@ -205,11 +311,14 @@ export class LightingSystem {
     return cfg;
   }
 
+  updateTime(elapsedSeconds: number): void {
+    this.skyUniforms.uTime.value = elapsedSeconds;
+  }
+
   /** Keep shadow frustum and sky dome centered on the player/camera anchor */
   followTarget(x: number, z: number): void {
     const cfg = PRESETS[this.currentPreset];
     this.skyMesh.position.set(x, 0, z);
-    // Snap shadow camera to texel grid to prevent shimmering shadows
     const snap = 2.0;
     const sx = Math.round(x / snap) * snap;
     const sz = Math.round(z / snap) * snap;

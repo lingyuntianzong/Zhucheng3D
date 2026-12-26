@@ -55,7 +55,7 @@ async function bootstrap() {
 
   const applyLighting = (preset: LightingPreset) => {
     const cfg = lighting.applyPreset(preset);
-    world.applyLighting(preset, cfg.waterColor, cfg.buildingEmissiveIntensity, cfg.groundColor);
+    world.applyLighting(preset, cfg, lighting.getSunDirection());
     traffic.setLighting(preset);
     vehicle.setHeadlightIntensity(cfg.headlightIntensity);
     hud?.setActiveLightingButton(preset);
@@ -197,6 +197,10 @@ async function bootstrap() {
     world.updateStreaming(focusX, focusZ);
     traffic.update(dt);
     vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r));
+
+    const elapsedSec = now * 0.001;
+    lighting.updateTime(elapsedSec);
+    world.updateTime(elapsedSec);
 
     camCtrl.update(dt, lastVehicleState);
     lighting.followTarget(focusX, focusZ);

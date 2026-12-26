@@ -92,10 +92,20 @@ export interface ParkFeature {
 /** Compact building tuple: [cx, cz, width, depth, height, rotY, styleIndex] */
 export type BuildingTuple = [number, number, number, number, number, number, number];
 
+/** Real multi-vertex OSM building polygon with matched GBA height */
+export interface BuildingPolyFeature {
+  pts: [number, number][];
+  h: number;
+  s: number;
+  cx: number;
+  cz: number;
+}
+
 export interface ChunkData {
   roads: RoadFeature[];
   waterPolys: WaterPolyFeature[];
   waterways: WaterwayFeature[];
   parks: ParkFeature[];
   buildings: BuildingTuple[];
+  buildingPolys?: BuildingPolyFeature[];
 }

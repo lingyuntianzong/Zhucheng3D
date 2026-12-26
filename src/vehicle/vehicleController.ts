@@ -150,80 +150,116 @@ export class VehicleController {
   }
 
   private buildCarVisual(): void {
-    const bodyPaint = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.35, metalness: 0.15 });
-    const accentPaint = new THREE.MeshStandardMaterial({ color: 0xe85d44, roughness: 0.4, metalness: 0.1 });
-    const darkTrim = new THREE.MeshStandardMaterial({ color: 0x242c36, roughness: 0.72 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x2d4154, roughness: 0.18, metalness: 0.35 });
+    const bodyPaint = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.28, metalness: 0.22 });
+    const accentPaint = new THREE.MeshStandardMaterial({ color: 0xe6523c, roughness: 0.35, metalness: 0.14 });
+    const darkTrim = new THREE.MeshStandardMaterial({ color: 0x202731, roughness: 0.65, metalness: 0.2 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1f3245, roughness: 0.12, metalness: 0.45 });
 
-    // Lower body chassis
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.62, 4.35), bodyPaint);
-    lowerBody.position.set(0, 0.08, 0);
+    // Lower chassis & sculpted side skirts
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.52, 4.38), bodyPaint);
+    lowerBody.position.set(0, 0.04, 0);
     lowerBody.castShadow = true;
     lowerBody.receiveShadow = true;
     this.mesh.add(lowerBody);
 
-    // Sporty coral-red side stripe & front splitter
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.13, 4.28), accentPaint);
-    stripe.position.set(0, -0.06, 0);
+    // Tapered front hood slope
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.22, 1.38), bodyPaint);
+    hood.position.set(0, 0.34, -1.32);
+    hood.rotation.x = 0.09;
+    hood.castShadow = true;
+    this.mesh.add(hood);
+
+    // Sporty side character stripe + lower diffuser skirts
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.09, 4.24), accentPaint);
+    stripe.position.set(0, -0.05, 0);
     this.mesh.add(stripe);
 
-    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 0.24), darkTrim);
-    bumperF.position.set(0, -0.14, -2.14);
-    this.mesh.add(bumperF);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.14, 4.42), darkTrim);
+    skirt.position.set(0, -0.18, 0);
+    this.mesh.add(skirt);
 
-    const bumperR = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 0.24), darkTrim);
-    bumperR.position.set(0, -0.14, 2.14);
-    this.mesh.add(bumperR);
+    // Sloped fastback coupe greenhouse (extruded side profile for sleek curved silhouette!)
+    const cabinShape = new THREE.Shape();
+    cabinShape.moveTo(-1.15, 0);
+    cabinShape.lineTo(-0.55, 0.56);
+    cabinShape.lineTo(0.78, 0.56);
+    cabinShape.lineTo(1.52, 0.06);
+    cabinShape.lineTo(1.52, 0);
+    cabinShape.closePath();
 
-    // Cabin / greenhouse
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.56, 2.15), glassMat);
-    cabin.position.set(0, 0.64, 0.18);
+    const cabinGeo = new THREE.ExtrudeGeometry(cabinShape, {
+      depth: 1.58,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.05,
+      bevelSegments: 2,
+    });
+    cabinGeo.center();
+    cabinGeo.rotateY(Math.PI / 2);
+    const cabin = new THREE.Mesh(cabinGeo, glassMat);
+    cabin.position.set(0, 0.58, 0.14);
     cabin.castShadow = true;
     this.mesh.add(cabin);
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.1, 1.95), bodyPaint);
-    roof.position.set(0, 0.94, 0.2);
+    // Painted roof panel
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.07, 1.32), bodyPaint);
+    roof.position.set(0, 0.89, 0.05);
     roof.castShadow = true;
     this.mesh.add(roof);
 
-    // Rear spoiler
-    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.08, 0.32), accentPaint);
-    spoiler.position.set(0, 0.54, 1.95);
-    this.mesh.add(spoiler);
+    // Side mirrors
+    for (const sx of [-1.03, 1.03]) {
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.18), accentPaint);
+      mirror.position.set(sx, 0.44, -0.58);
+      this.mesh.add(mirror);
+    }
 
-    // Headlights (front = -Z)
-    for (const sx of [-0.66, 0.66]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), this.headlightMat);
-      hl.position.set(sx, 0.12, -2.18);
+    // Rear trunk deck & elevated wing spoiler
+    const spoilerWing = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.07, 0.28), accentPaint);
+    spoilerWing.position.set(0, 0.56, 1.98);
+    spoilerWing.rotation.x = 0.08;
+    this.mesh.add(spoilerWing);
+    for (const sx of [-0.62, 0.62]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.16), darkTrim);
+      strut.position.set(sx, 0.42, 1.96);
+      this.mesh.add(strut);
+    }
+
+    // Front grille & LED headlight strip (front = -Z)
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.08), darkTrim);
+    grille.position.set(0, 0.0, -2.21);
+    this.mesh.add(grille);
+
+    for (const sx of [-0.68, 0.68]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.08), this.headlightMat);
+      hl.position.set(sx, 0.14, -2.2);
       this.mesh.add(hl);
     }
 
-    // Taillights (rear = +Z)
-    for (const sx of [-0.66, 0.66]) {
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.08), this.brakeLightMat);
-      tl.position.set(sx, 0.14, 2.18);
-      this.mesh.add(tl);
-    }
+    // Full-width stylized LED taillight bar (rear = +Z)
+    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.13, 0.08), this.brakeLightMat);
+    tailBar.position.set(0, 0.18, 2.21);
+    this.mesh.add(tailBar);
 
     // Night headlight spotlights
     const targetL = new THREE.Object3D();
-    targetL.position.set(-0.65, -0.4, -22);
+    targetL.position.set(-0.65, -0.4, -24);
     const targetR = new THREE.Object3D();
-    targetR.position.set(0.65, -0.4, -22);
+    targetR.position.set(0.65, -0.4, -24);
     this.mesh.add(targetL, targetR);
 
-    this.headSpotL.position.set(-0.65, 0.2, -2.15);
+    this.headSpotL.position.set(-0.65, 0.2, -2.18);
     this.headSpotL.target = targetL;
-    this.headSpotR.position.set(0.65, 0.2, -2.15);
+    this.headSpotR.position.set(0.65, 0.2, -2.18);
     this.headSpotR.target = targetR;
     this.mesh.add(this.headSpotL, this.headSpotR);
 
-    // 4 independent wheel visuals (added directly to scene root later or synced in local space)
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.85 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd9e1e8, roughness: 0.35, metalness: 0.6 });
-    const tireGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+    // 4 independent wheel visuals
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e232a, roughness: 0.85 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe0e7ee, roughness: 0.28, metalness: 0.72 });
+    const tireGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.29, 18);
     tireGeom.rotateZ(Math.PI / 2);
-    const rimGeom = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 8);
+    const rimGeom = new THREE.CylinderGeometry(0.24, 0.24, 0.31, 10);
     rimGeom.rotateZ(Math.PI / 2);
 
     for (let i = 0; i < 4; i++) {

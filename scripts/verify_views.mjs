@@ -79,6 +79,22 @@ const VIEW_PRESETS = {
     { name: 'm9_drive_heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=follow&lighting=sunny` },
     { name: 'm9_mizhou_night_glow', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=night`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
   ],
+  // Phase 5 Full 8 Anchors x 3 Lighting Presets QA Matrix (24 shots in one sequential Chrome run)
+  qa_matrix: [
+    'weifang_tech_college',
+    'weihe_bridge',
+    'weihe_park',
+    'dinosaur_park',
+    'chaoran_tai',
+    'heping_street',
+    'fengxiang_lakeside',
+    'fanhua_high_school',
+  ].flatMap((anchorId) =>
+    ['sunny', 'dusk', 'night'].map((lighting) => ({
+      name: `qa_${anchorId}_${lighting}`,
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=${anchorId}&view=fly&lighting=${lighting}`,
+    })),
+  ),
 };
 
 async function waitForUrl(url, timeoutMs = 15000) {

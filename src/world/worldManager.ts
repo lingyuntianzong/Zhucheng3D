@@ -11,6 +11,7 @@ import {
 } from './chunkBuilder';
 import { PresetConfig } from './lighting';
 import { createWorldMaterials, WorldMaterials } from './materials';
+import { buildWaterfrontEngineering } from './waterfrontEngineering';
 
 export class WorldManager {
   readonly root = new THREE.Group();
@@ -41,6 +42,7 @@ export class WorldManager {
     this.buildBaseGround();
     this.buildGlobalWater();
     this.mountLandmarks();
+    this.root.add(buildWaterfrontEngineering(this.manifest, this.materials, this.exclusions));
   }
 
   /** Always-mounted animated water layer (all 19 lakes + 22 rivers = 2 draw calls, zero chunk pop-out!) */

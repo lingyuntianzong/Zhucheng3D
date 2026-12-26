@@ -144,18 +144,51 @@ export const weiheBridgeLandmark: LandmarkModule = {
       root.add(fascia);
     }
 
-    // Tapered reinforced-concrete bridge piers + pile caps visible along the water surface (real photo detail!)
+    // Tapered reinforced-concrete bridge piers + graceful shallow haunched arch soffits between spans
     const pierXs = [-144, -108, -72, -36, 0, 36, 72, 108, 144];
-    for (const px of pierXs) {
-      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, halfW * 2.04), girderMat);
-      pierCap.position.set(px, -0.42, 0);
+    for (let i = 0; i < pierXs.length; i++) {
+      const px = pierXs[i];
+      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.72, halfW * 2.04), girderMat);
+      pierCap.position.set(px, -0.44, 0);
       root.add(pierCap);
       for (const pz of [-halfW + 1.4, 0, halfW - 1.4]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 2.2, 10), girderMat);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.48, 2.2, 10), girderMat);
         col.position.set(px, -1.2, pz);
         root.add(col);
       }
+      // Subtle cantilevered concrete arch haunches bridging adjacent spans (engineering bridge silhouette!)
+      if (i < pierXs.length - 1) {
+        const midX = (px + pierXs[i + 1]) * 0.5;
+        for (const sz of [-1, 1]) {
+          const haunchL = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 0.52), girderMat);
+          haunchL.position.set(px + 5.2, -0.68, sz * (halfW - 0.1));
+          haunchL.rotation.z = 0.08;
+          const haunchR = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 0.52), girderMat);
+          haunchR.position.set(pierXs[i + 1] - 5.2, -0.68, sz * (halfW - 0.1));
+          haunchR.rotation.z = -0.08;
+          const spanRib = new THREE.Mesh(new THREE.BoxGeometry(16, 0.36, 0.48), girderMat);
+          spanRib.position.set(midX, -0.48, sz * (halfW - 0.1));
+          root.add(haunchL, haunchR, spanRib);
+        }
+      }
     }
+
+    // Crisp white pedestrian zebra crossings at West & East bridge approaches (matching 01_satellite_top.png!)
+    const approachStripeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f9, roughness: 0.8 });
+    const approachZebra = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.015, 0.56), approachStripeMat, 32);
+    const zDummy = new THREE.Object3D();
+    let azi = 0;
+    for (const ax of [-(L * 0.5 + 14), L * 0.5 + 14]) {
+      for (let k = 0; k < 16; k++) {
+        zDummy.position.set(ax, 0.036, -10.8 + k * 1.44);
+        zDummy.rotation.set(0, 0, 0);
+        zDummy.scale.set(1, 1, 1);
+        zDummy.updateMatrix();
+        approachZebra.setMatrixAt(azi++, zDummy.matrix);
+      }
+    }
+    approachZebra.instanceMatrix.needsUpdate = true;
+    root.add(approachZebra);
 
     // Sloped stone riverbank embankments + waterside steel safety railings at both abutments
     // (Directly grounded in refs/weihe_bridge/濰河在諸城的部分_jpg.jpg!)

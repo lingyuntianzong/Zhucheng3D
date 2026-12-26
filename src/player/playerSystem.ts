@@ -128,6 +128,8 @@ export class PlayerSystem {
       },
     });
 
+    this.playerHud.setCapStyle(this.character.getCapStyle());
+
     // Attach all player-domain groups cleanly to scene
     deps.scene.add(this.character.root);
     deps.scene.add(this.effects.group);

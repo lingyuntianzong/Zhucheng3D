@@ -3,6 +3,7 @@ import { BuildingTuple } from '../types/world';
 import { WaterPhysicsMap } from '../world/waterPhysics';
 import { terrainField } from '../world/terrain';
 import { VehicleController, VehicleState } from '../vehicle/vehicleController';
+import { PLAYER_HEIGHT, PLAYER_RADIUS } from './bodyScale';
 import { IWorldCollision } from './types';
 
 export interface SummonOutcome {
@@ -247,7 +248,7 @@ export class VehicleSummonManager {
     for (const [ox, oz] of offsets) {
       const ex = vehicleState.x + ox;
       const ez = vehicleState.z + oz;
-      const res = collision.resolveHorizontal(vehicleState.x, vehicleState.z, ex, ez, vehicleState.y - 0.5, 0.32, 1.74);
+      const res = collision.resolveHorizontal(vehicleState.x, vehicleState.z, ex, ez, vehicleState.y - 0.5, PLAYER_RADIUS + .02, PLAYER_HEIGHT + .02);
       const movedDist = Math.hypot(res.x - vehicleState.x, res.z - vehicleState.z);
       if (movedDist >= 1.55) {
         const ws = waterMap.sample(res.x, res.z);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BuildingTuple } from '../types/world';
 import { WorldManager } from '../world/worldManager';
 import { terrainField } from '../world/terrain';
+import { PLAYER_HEIGHT } from './bodyScale';
 import { GroundHit, HorizontalResolveResult, IWorldCollision, LedgeHit, WallHit } from './types';
 
 interface CachedMeshCollider {
@@ -1091,8 +1092,8 @@ export class WorldCollisionEngine implements IWorldCollision {
 
       if (!foundLanding) continue;
 
-      // 3. Verify headroom (>= 1.65m clear above landing spot) and clear pull-up path
-      if (!this.hasHeadroomAt(lx, bestY, lz, 1.65)) continue;
+      // 3. Verify standing headroom above the landing spot and clear pull-up path
+      if (!this.hasHeadroomAt(lx, bestY, lz, PLAYER_HEIGHT)) continue;
 
       // Ensure landing point is not buried inside a taller building OBB
       if (this.isPointInsideBuilding(lx, bestY + 0.75, lz, 0.24)) continue;

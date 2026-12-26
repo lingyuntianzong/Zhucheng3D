@@ -73,7 +73,7 @@ const SHOTS = [
     evalJs: `(() => {
       const p = window.__ZHUCHENG_PLAYER__;
       const s = p.getState();
-      // Frame a crisp front 3/4 portrait showing face, glasses, mustache, blue sweater, white collar, gold star & graduation cap!
+      // Frame a crisp front 3/4 portrait showing the geometric glasses, jacket and backpack straps.
       const fx = -Math.sin(s.yaw);
       const fz = -Math.cos(s.yaw);
       const rx = Math.cos(s.yaw);

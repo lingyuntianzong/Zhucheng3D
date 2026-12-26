@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WaterPhysicsMap, WaterSample } from '../world/waterPhysics';
 import { terrainField } from '../world/terrain';
+import { PLAYER_HEIGHT, PLAYER_RADIUS, SPRINT_SPEED, WALK_SPEED } from './bodyScale';
 import { PlayerEffects } from './playerEffects';
 import {
   IWorldCollision,
@@ -28,15 +29,9 @@ export interface WorldBounds2D {
   maxZ: number;
 }
 
-// Body dimensions
-const PLAYER_RADIUS = 0.3;
-const PLAYER_HEIGHT = 1.72;
-
-// Ground locomotion
-const WALK_SPEED = 4.6;
-const SPRINT_SPEED = 8.8;
-const GROUND_ACCEL = 34.0;
-const GROUND_DECEL = 36.0;
+// Walking reaches cruise in ~0.15 s; release stops within a short step.
+const GROUND_ACCEL = 15;
+const GROUND_DECEL = 21;
 const AIR_ACCEL = 14.0;
 const STEP_UP_HEIGHT = 0.58;
 const STEP_DOWN_SNAP = 0.45;
@@ -602,7 +597,7 @@ export class PlayerController {
     if (!this.grounded) {
       this.locomotion = this.vy > 0.35 ? 'jump' : 'fall';
       this.sprintDustTimer = 0;
-    } else if (this.speedMs > 5.8 && wantsSprint) {
+    } else if (this.speedMs > WALK_SPEED + .6 && wantsSprint) {
       this.locomotion = 'run';
       this.sprintDustTimer += clampedDt;
       if (this.sprintDustTimer >= 0.16) {

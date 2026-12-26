@@ -95,7 +95,7 @@ export class VehicleController {
   private splashTimeAcc = 0;
   private rippleTimeAcc = 0;
   private simTime = 0;
-  private lastSafePose: { x: number; z: number; yaw: number } | null = null;
+  private lastSafePose: { x: number; z: number; yaw: number; y: number } | null = null;
   private safePoseTimer = 0;
 
   // Lightweight pooled tire drift smoke particles (zero GC!)
@@ -275,7 +275,8 @@ export class VehicleController {
   private updateDynamicGroundPads(): void {
     const cx = this.chassisBody.position.x;
     const cz = this.chassisBody.position.z;
-    const localGroundY = terrainField.getHeight(cx, cz);
+    const bank = terrainField.onBankRoad(cx,cz,this.chassisBody.position.y);
+    const localGroundY = bank ? terrainField.getBankHeight(cx,cz) : terrainField.getHeight(cx,cz);
     const localWaterY = terrainField.getWaterSurfaceY(cx, cz);
     const centerSample = this.waterMap.sample(cx, cz);
     const minSurfaceY = Math.min(localGroundY, localWaterY);
@@ -298,8 +299,8 @@ export class VehicleController {
 
       // Only disable a wheel pad when that wheel is actually over open water (NEVER on dry land!)
       if (!wSample.inWater) {
-        const wy = terrainField.getHeight(wx, wz);
-        terrainField.getNormal(wx, wz, this.preStepNormalThree);
+        const wy = bank ? terrainField.getBankHeight(wx,wz) : terrainField.getHeight(wx,wz);
+        terrainField.getNormal(wx, wz, this.preStepNormalThree, bank);
         this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
         pad.quaternion.setFromVectors(this.cannonUp, this.preStepNormalCannon);
         // Offset center by -normal * 1.0 so the top face of the 2m-thick pad touches (wx, wy, wz) exactly on ANY slope!
@@ -323,7 +324,7 @@ export class VehicleController {
     }
 
     if (dryWheels === 4 && !centerSample.inWater) {
-      terrainField.getNormal(cx, cz, this.preStepNormalThree);
+      terrainField.getNormal(cx, cz, this.preStepNormalThree, bank);
       this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
       // Align longitudinal 1.84m x 3.80m pad with BOTH chassis yaw AND terrain slope normal!
       this.chassisBody.quaternion.vmult(this.cannonForward, this.preStepForward);
@@ -513,7 +514,7 @@ export class VehicleController {
     return this.inWater;
   }
 
-  getLastSafePose(): { x: number; z: number; yaw: number } | null {
+  getLastSafePose(): { x: number; z: number; yaw: number; y: number } | null {
     return this.lastSafePose;
   }
 
@@ -547,13 +548,13 @@ export class VehicleController {
     this.headlightMat.emissiveIntensity = intensity > 0.5 ? 2.6 : 0.65;
   }
 
-  teleport(x: number, z: number, yaw: number): void {
-    const groundY = terrainField.getHeight(x, z);
+  teleport(x: number, z: number, yaw: number, fromY = Infinity): void {
+    const groundY = terrainField.getSupportHeight(x, z, fromY);
     this.chassisBody.position.set(x, groundY + 0.88, z);
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);
     // Align chassis pitch/roll smoothly with local driveable road/bridge slope normal + heading yaw
-    terrainField.getNormal(x, z, this.preStepNormalThree);
+    terrainField.getNormal(x, z, this.preStepNormalThree, terrainField.onBankRoad(x,z,fromY));
     this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
     this.preStepSlopeQuat.setFromVectors(this.cannonUp, this.preStepNormalCannon);
     this.preStepYawQuat.setFromAxisAngle(this.cannonUp, yaw);
@@ -571,7 +572,7 @@ export class VehicleController {
     this.lastColliderX = Number.NaN;
     this.updateDynamicGroundPads();
     if (!this.waterMap.sample(x, z).inWater) {
-      this.lastSafePose = { x, z, yaw };
+      this.lastSafePose = { x, z, yaw, y: groundY };
     }
     this.syncVisuals();
   }
@@ -625,7 +626,8 @@ export class VehicleController {
 
       const bGroundY = terrainField.getHeight(bx, bz);
       const aboveH = Math.min(bh, 14);
-      const skirt = 4.2;
+      // Deck rail and lamp proxies must end at the soffit, not in traffic below.
+      const skirt = bx >= -1106 && bx <= -926 && terrainField.isOnBridge(bx,bz) ? .72 : 4.2;
       const colH = aboveH + skirt;
       const body = new CANNON.Body({
         mass: 0,
@@ -986,7 +988,7 @@ export class VehicleController {
     }
 
     // Record last safe dry-land pose periodically so pressing R after falling in the river puts you right back on the shore/bridge!
-    const safeGroundY = terrainField.getHeight(this.chassisBody.position.x, this.chassisBody.position.z);
+    const safeGroundY = terrainField.getSupportHeight(this.chassisBody.position.x, this.chassisBody.position.z, this.chassisBody.position.y);
     if (!this.inWater && groundedWheels === 4 && this.chassisBody.position.y > safeGroundY + 0.35) {
       this.safePoseTimer += clampedDt;
       if (this.safePoseTimer >= 0.45) {
@@ -1000,7 +1002,7 @@ export class VehicleController {
           !this.waterMap.sample(px, pz + 2.5).inWater &&
           !this.waterMap.sample(px, pz - 2.5).inWater
         ) {
-          this.lastSafePose = { x: px, z: pz, yaw: this.tempEuler.y };
+          this.lastSafePose = { x: px, z: pz, yaw: this.tempEuler.y, y: safeGroundY };
         }
       }
     }

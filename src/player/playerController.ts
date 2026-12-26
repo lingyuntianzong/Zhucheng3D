@@ -524,7 +524,7 @@ export class PlayerController {
     let floorY = 0;
 
     {
-      const terrainFloorY = terrainField.getWalkableHeight(this.x, this.z);
+      const terrainFloorY = terrainField.getWalkableHeight(this.x, this.z, this.y);
       const localRiverbedY = Math.max(
         waterSample.waterSurfaceY - RIVERBED_DEPTH,
         terrainField.getTerrainMeshHeight(this.x, this.z),
@@ -765,7 +765,7 @@ export class PlayerController {
     // Check if player swam cleanly onto dry land or shallow sloped shore
     const postWater = this.waterMap.sample(this.x, this.z);
     if (!postWater.inWater) {
-      const dryTerrainY = terrainField.getWalkableHeight(this.x, this.z);
+      const dryTerrainY = terrainField.getWalkableHeight(this.x, this.z, this.y);
       const shoreGround = this.collision.sampleGround(this.x, dryTerrainY + 0.45, this.z, 0.85, PLAYER_RADIUS);
       const shoreY = shoreGround.hit && shoreGround.walkable ? Math.max(shoreGround.y, dryTerrainY) : dryTerrainY;
       if (shoreY - this.y <= 1.55) {
@@ -1020,7 +1020,7 @@ export class PlayerController {
         return;
       }
 
-      const dryBaseY = terrainField.getWalkableHeight(this.x, this.z);
+      const dryBaseY = terrainField.getWalkableHeight(this.x, this.z, this.y);
       const floorY = hasSolid ? ground.y : !ws.inWater ? dryBaseY : -Infinity;
       if (this.y <= floorY + 0.12) {
         this.y = floorY;

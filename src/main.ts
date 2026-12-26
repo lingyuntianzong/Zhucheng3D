@@ -359,7 +359,7 @@ async function bootstrap() {
       }
       const safe = vehicle.getLastSafePose();
       if (playerSystem?.getControlMode() === 'vehicle' && vehicle.isInWater() && safe) {
-        vehicle.teleport(safe.x, safe.z, safe.yaw);
+        vehicle.teleport(safe.x, safe.z, safe.yaw, safe.y);
         hud?.showToast('🛟 已将超跑从河中打捞至最近安全道路！');
       } else {
         teleportToAnchor(currentAnchor);

@@ -163,6 +163,7 @@ export class VehicleSummonManager {
     let bestX = playerX + fx * 6.0;
     let bestZ = playerZ + fz * 6.0;
     let found = false;
+    let fromY = playerY;
 
     for (const [ox, oz] of candidateOffsets) {
       const cx = playerX + ox;
@@ -178,6 +179,7 @@ export class VehicleSummonManager {
     if (!found) {
       const safe = vehicle.getLastSafePose();
       if (safe) {
+        fromY = safe.y;
         bestX = safe.x;
         bestZ = safe.z;
         found = true;
@@ -195,19 +197,19 @@ export class VehicleSummonManager {
     const canGlideFromBehind = this.isSpotClearForCar(startX, startZ, waterMap, nearbyBuildings, collision);
 
     if (canGlideFromBehind) {
-      this.glideStart.set(startX, 0.88, startZ);
+      this.glideStart.set(startX, fromY, startZ);
       this.glideEnd.set(bestX, 0.88, bestZ);
       this.glideYaw = targetYaw;
       this.gliding = true;
       this.glideTime = 0;
-      vehicle.teleport(startX, startZ, targetYaw);
+      vehicle.teleport(startX, startZ, targetYaw, fromY);
     } else {
       this.gliding = false;
-      vehicle.teleport(bestX, bestZ, targetYaw);
+      vehicle.teleport(bestX, bestZ, targetYaw, fromY);
     }
 
     // Activate glowing summon landing pad beacon
-    const beaconY = terrainField.getHeight(bestX, bestZ) + 0.08;
+    const beaconY = terrainField.getSupportHeight(bestX, bestZ, fromY) + 0.08;
     this.fxGroup.position.set(bestX, beaconY, bestZ);
     this.fxGroup.visible = true;
     this.beaconTimer = this.beaconDuration;
@@ -249,7 +251,7 @@ export class VehicleSummonManager {
       const movedDist = Math.hypot(res.x - vehicleState.x, res.z - vehicleState.z);
       if (movedDist >= 1.55) {
         const ws = waterMap.sample(res.x, res.z);
-        const dryY = terrainField.getWalkableHeight(res.x, res.z);
+        const dryY = terrainField.getWalkableHeight(res.x, res.z, vehicleState.y);
         const g = collision.sampleGround(res.x, Math.max(dryY + 0.2, vehicleState.y), res.z, 0.6, 0.3);
         const exitY = g.hit && g.walkable ? g.y : ws.inWater ? ws.waterSurfaceY - 1.15 : dryY;
         return { x: res.x, y: exitY, z: res.z, yaw: vehicleState.yaw };
@@ -261,7 +263,7 @@ export class VehicleSummonManager {
     const fbZ = vehicleState.z - rz * 2.1;
     return {
       x: fbX,
-      y: Math.max(terrainField.getWalkableHeight(fbX, fbZ), vehicleState.y - 0.5),
+      y: Math.max(terrainField.getWalkableHeight(fbX, fbZ, vehicleState.y), vehicleState.y - 0.5),
       z: fbZ,
       yaw: vehicleState.yaw,
     };
@@ -277,7 +279,7 @@ export class VehicleSummonManager {
       const ease = 1 - Math.pow(1 - rawT, 3);
       const curX = THREE.MathUtils.lerp(this.glideStart.x, this.glideEnd.x, ease);
       const curZ = THREE.MathUtils.lerp(this.glideStart.z, this.glideEnd.z, ease);
-      vehicle.teleport(curX, curZ, this.glideYaw);
+      vehicle.teleport(curX, curZ, this.glideYaw, this.glideStart.y);
       if (rawT >= 1) {
         this.gliding = false;
       }

@@ -320,7 +320,7 @@ export class PlayerCamera {
         this.tmpDesiredPos.y = minCamY;
       }
     } else {
-      const localGroundY = terrainField.getHeight(this.tmpDesiredPos.x, this.tmpDesiredPos.z);
+      const localGroundY = terrainField.getSupportHeight(this.tmpDesiredPos.x, this.tmpDesiredPos.z, state.y);
       const minCamY = localGroundY + 0.45;
       if (this.tmpDesiredPos.y < minCamY) {
         this.tmpDesiredPos.y = minCamY;

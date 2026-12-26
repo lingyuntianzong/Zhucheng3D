@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bankCut, bankOffset } from './fuqiPassage';
 import { WorldManifest } from '../types/world';
 
 export interface ElevationGridData {
@@ -66,6 +67,7 @@ declare global {
       isLoaded: () => boolean;
       getHeight: (x: number, z: number) => number;
       getLandHeight: (x: number, z: number) => number;
+      getBankHeight: (x: number, z: number) => number;
       getTerrainMeshHeight: (x: number, z: number) => number;
       getWaterSurfaceY: (x: number, z: number) => number;
       getWalkableHeight: (x: number, z: number) => number;
@@ -534,6 +536,22 @@ export class TerrainElevationField {
     return h;
   }
 
+  /** The two lower roads run in a local cutting, not in the river basin. */
+  getBankHeight(x: number, z: number): number {
+    return this.getLandHeight(x,z) - bankCut(x,z);
+  }
+
+  // Use the incoming foot/chassis elevation only where there are two decks.
+  // On the ramp the lower road is the only surface, even at the lip of the cut.
+  onBankRoad(x: number, z: number, y: number): boolean {
+    if (bankOffset(x,z) >= 8.5 || bankCut(x,z) <= 0) return false;
+    return Math.abs(z-(x < -1000 ? 522 : 526)) > 22 || y < this.getHeight(x,z)-1.15;
+  }
+
+  getSupportHeight(x: number, z: number, y: number): number {
+    return this.onBankRoad(x,z,y) ? this.getBankHeight(x,z) : this.getHeight(x,z);
+  }
+
   /** Solid dry-land peninsulas & islands located inside water polygons (excluded from riverbed carving) */
   isOnSolidWaterIsland(x: number, z: number): boolean {
     // 1. Weihe Park circular stone-revetted peninsula + west causeway
@@ -632,7 +650,7 @@ export class TerrainElevationField {
    * carved smoothly down -2.25m below their water surface so ZERO green terrain ever covers water!
    */
   getTerrainMeshHeight(x: number, z: number): number {
-    const landH = this.getLandHeight(x, z);
+    const landH = this.getLandHeight(x, z) - bankCut(x,z,true);
     if (!this.data) return landH;
 
     // 1. Cangwan Lake carved sunken basin (-2.40m bed)
@@ -702,7 +720,8 @@ export class TerrainElevationField {
    * Nine-Turn Carved Marble Bridge (-0.10m + shore ramp to 0.00m), West cantilevered boardwalk (0.00m),
    * and NE/East curved 4-step amphitheater shoreline terraces!
    */
-  getWalkableHeight(x: number, z: number): number {
+  getWalkableHeight(x: number, z: number, footY?: number): number {
+    if (footY !== undefined && this.onBankRoad(x,z,footY)) return this.getBankHeight(x,z);
     if (x >= -322 && x <= -248 && z >= 778 && z <= 864) {
       const dxPav = x - -276.6;
       const dzPav = z - 827.9;
@@ -762,8 +781,13 @@ export class TerrainElevationField {
   }
 
   /** Central-difference smooth driveable surface unit normal at (x, z) */
-  getNormal(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
+  getNormal(x: number, z: number, out = new THREE.Vector3(), bank = false): THREE.Vector3 {
     const eps = 2.5;
+    if (bank) {
+      const dx = this.getBankHeight(x-eps,z) - this.getBankHeight(x+eps,z);
+      const dz = this.getBankHeight(x,z-eps) - this.getBankHeight(x,z+eps);
+      return out.set(dx, 2*eps, dz).normalize();
+    }
     const hL = this.getHeight(x - eps, z);
     const hR = this.getHeight(x + eps, z);
     const hD = this.getHeight(x, z - eps);
@@ -776,6 +800,7 @@ export class TerrainElevationField {
   cellNeedsWaterSubdivision(x0: number, z0: number, step = 20): boolean {
     const x1 = x0 + step;
     const z1 = z0 + step;
+    if (x1 >= -1100 && x0 <= -906 && z1 >= 438 && z0 <= 610) return true;
     // Cangwan Lake cutout window
     if (x1 >= -322 && x0 <= -250 && z1 >= 776 && z0 <= 862) return true;
 
@@ -1080,6 +1105,7 @@ export class TerrainElevationField {
       isLoaded: () => this.isLoaded(),
       getHeight: (x, z) => this.getHeight(x, z),
       getLandHeight: (x, z) => this.getLandHeight(x, z),
+      getBankHeight: (x, z) => this.getBankHeight(x, z),
       getTerrainMeshHeight: (x, z) => this.getTerrainMeshHeight(x, z),
       getWaterSurfaceY: (x, z) => this.getWaterSurfaceY(x, z),
       getWalkableHeight: (x, z) => this.getWalkableHeight(x, z),

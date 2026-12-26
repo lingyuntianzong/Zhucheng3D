@@ -476,7 +476,7 @@ export class PlayerSystem {
     if (!vState) return false;
     const pos = this.controller.getPosition();
     const dist = Math.hypot(vState.x - pos.x, vState.z - pos.z);
-    if (!forceEvenIfFar && dist > 5.4) {
+    if (!forceEvenIfFar && (dist > 5.4 || Math.abs(vState.y - pos.y) > 2.4)) {
       this.deps.showToast(`🏎 超跑距离 ${Math.round(dist)}m · 按 B 一键召唤至身旁`);
       return false;
     }

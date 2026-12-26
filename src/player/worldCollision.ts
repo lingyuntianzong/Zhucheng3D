@@ -609,7 +609,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       this.raycastCachedMeshes(this.tmpOrigin, this.tmpDir, maxRayDist, (_dist, pt, norm, name) => {
         if (pt.y > maxAcceptY) return;
         // Double-guard against base ground or submerged lakebeds when outdoors
-        const localTerrainBase = terrainField.getHeight(pt.x, pt.z) - 0.105;
+        const localTerrainBase = terrainField.getSupportHeight(pt.x, pt.z, footY) - 0.105;
         if (pt.y <= localTerrainBase && norm.y > 0.98) return;
 
         const ny = THREE.MathUtils.clamp(norm.y, -1, 1);

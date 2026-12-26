@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
 import { terrainField } from './terrain';
-import { trafficRoads } from './renminRoad';
+import { trafficRoads, underFuqi } from './renminRoad';
 
 interface RoadPath {
   pts: [number, number][];
@@ -9,6 +9,7 @@ interface RoadPath {
   total: number;
   isMajor: boolean;
   oneWay: boolean;
+  bank: boolean;
 }
 
 type VehicleKind = 'sedan' | 'suv' | 'bus' | 'truck';
@@ -104,7 +105,8 @@ export class TrafficSystem {
         cum.push(total);
       }
       if (total >= minLen) {
-        paths.push({ pts: r.pts, cum, total, isMajor, oneWay:r.oneWay });
+        paths.push({ pts: r.pts, cum, total, isMajor, oneWay:r.oneWay,
+          bank: r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z)) });
         totalRoadMeters += total;
       }
     }
@@ -322,10 +324,11 @@ export class TrafficSystem {
     const lane = p.oneWay ? (v.kind === 'sedan' ? -3.6 : .35) : LANE_OFFSET;
     const px = x1 + dx * t + rx * lane;
     const pz = z1 + dz * t + rz * lane;
-    const py = terrainField.getHeight(px, pz);
-    const pyAhead = terrainField.getHeight(px + fx * 3.0, pz + fz * 3.0);
-    const pyRight = terrainField.getHeight(px + rx * 1.6, pz + rz * 1.6);
-    const pyLeft = terrainField.getHeight(px - rx * 1.6, pz - rz * 1.6);
+    const surface = p.bank ? terrainField.getBankHeight : terrainField.getHeight;
+    const py = surface.call(terrainField,px,pz);
+    const pyAhead = surface.call(terrainField,px + fx * 3.0, pz + fz * 3.0);
+    const pyRight = surface.call(terrainField,px + rx * 1.6, pz + rz * 1.6);
+    const pyLeft = surface.call(terrainField,px - rx * 1.6, pz - rz * 1.6);
     const pitch = Math.atan2(pyAhead - py, 3.0);
     const roll = Math.atan2(pyLeft - pyRight, 3.2);
     const yaw = Math.atan2(-fx, -fz);

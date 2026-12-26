@@ -1298,7 +1298,7 @@ export function buildChunkMesh(
   if (divided.length) addRoad(buildRibbonGeometry(divided,.024,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
   if (gx === -1 && gz === 0) addRoad(buildRibbonGeometry([medianBed()],.016,10),materials.intersections.secondary,'renmin_median_bed');
   if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,.014,14,false,false,
-    (x,z) => terrainField.getLandHeight(x,z),5),materials.roads.collector,'fuqi_towpath');
+    (x,z) => terrainField.getBankHeight(x,z),2),materials.roads.collector,'fuqi_towpath');
   (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
     const list = roadsByTier[tier];
     if (list.length === 0) return;

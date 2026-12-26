@@ -402,8 +402,9 @@ export class CameraController {
     const back = vehicle.forwardDir.clone().multiplyScalar(-11.5);
     const sx = vehicle.x + back.x;
     const sz = vehicle.z + back.z;
-    const minSnapY = terrainField.getHeight(sx, sz) + 1.6;
-    this.smoothedPos.set(sx, Math.max(minSnapY, vehicle.y + 5.2), sz);
+    const minSnapY = terrainField.getSupportHeight(sx, sz, vehicle.y) + 1.6;
+    const lift = terrainField.onBankRoad(vehicle.x,vehicle.z,vehicle.y) ? 1.65 : 5.2;
+    this.smoothedPos.set(sx, Math.max(minSnapY, vehicle.y + lift), sz);
     this.smoothedLook.set(vehicle.x + vehicle.forwardDir.x * 6, vehicle.y + 1.5, vehicle.z + vehicle.forwardDir.z * 6);
     this.camera.position.copy(this.smoothedPos);
     this.camera.lookAt(this.smoothedLook);
@@ -518,10 +519,11 @@ export class CameraController {
 
       const camX = vehicle.x + Math.sin(totalYaw) * dist;
       const camZ = vehicle.z + Math.cos(totalYaw) * dist;
-      const minCamY = terrainField.getHeight(camX, camZ) + 1.8;
+      const bank = terrainField.onBankRoad(vehicle.x,vehicle.z,vehicle.y) || terrainField.onBankRoad(camX,camZ,vehicle.y);
+      const minCamY = terrainField.getSupportHeight(camX, camZ, vehicle.y) + 1.8;
       const desiredPos = new THREE.Vector3(
         camX,
-        Math.max(minCamY, vehicle.y + height),
+        Math.max(minCamY, vehicle.y + (bank ? Math.min(height,1.65) : height)),
         camZ,
       );
       const desiredLook = new THREE.Vector3(
@@ -537,7 +539,7 @@ export class CameraController {
       this.smoothedPos.lerp(desiredPos, posAlpha);
       this.smoothedLook.lerp(desiredLook, lookAlpha);
 
-      const smoothedMinY = terrainField.getHeight(this.smoothedPos.x, this.smoothedPos.z) + 1.6;
+      const smoothedMinY = terrainField.getSupportHeight(this.smoothedPos.x, this.smoothedPos.z, vehicle.y) + 1.6;
       if (this.smoothedPos.y < smoothedMinY) {
         this.smoothedPos.y = smoothedMinY;
       }

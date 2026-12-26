@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
+import { addHallFrame, addHallSteps, DOOR_HEIGHT, DOOR_WIDTH, HALL_LAYOUTS, hallShell } from './hallEntrances';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { addFoundationSkirt, buildConformingBoxStrip, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
@@ -337,30 +338,39 @@ export const dinosaurParkLandmark: LandmarkModule = {
     };
 
     // ---------------- Museum (anchor-local offset from OSM museum coordinates) ----------------
-    const mx = 79.7;
-    const mz = 169.7;
+    const entry = HALL_LAYOUTS.dinosaur;
+    const { originX: mx, originZ: mz } = entry;
     const museum = new THREE.Group();
-    museum.position.set(mx, landY(mx, mz), mz);
-    // Front (+Z local) faces back toward the park anchor
-    museum.rotation.y = Math.atan2(-mx, -mz);
+    // The DEM rises ~0.2m under the rear of the hall but is level at the foot of
+    // the stairs. Use the park datum for both; the existing skirts absorb the grade.
+    museum.position.set(mx, 0, mz);
+    museum.rotation.y = entry.rotation;
 
     const foundMat = new THREE.MeshStandardMaterial({ color: 0xc8c3b8, roughness: 0.88 });
     addFoundationSkirt(museum, 0, 0, 46.4, 42.4, 2.8, foundMat, 0.05);
     addFoundationSkirt(museum, 0, 24.4, 17.5, 8.8, 2.8, foundMat, 0.05);
     addFoundationSkirt(museum, 0, 29.6, 21.0, 3.4, 2.4, foundMat, 0.02);
 
-    const tier1F = addFacade('#f6f8fa', '#6fa8d6', 2, 14);
-    const tier1S = addFacade('#f6f8fa', '#6fa8d6', 2, 4);
-    const tier2F = addFacade('#f3f6f9', '#6fa8d6', 2, 10);
-    const tier2S = addFacade('#f3f6f9', '#6fa8d6', 2, 4);
+    // Move one window row from tier 2 to tier 1 so the setback and its roof
+    // clear the two-level fossil gallery. Keep total height and pyramid unchanged.
+    const tier1H = entry.y + entry.height + 0.36;
+    const tier2H = 17 - tier1H;
+    const tier1F = addFacade('#f6f8fa', '#6fa8d6', 3, 14);
+    const tier1S = addFacade('#f6f8fa', '#6fa8d6', 3, 4);
+    const tier2F = addFacade('#f3f6f9', '#6fa8d6', 1, 10);
+    const tier2S = addFacade('#f3f6f9', '#6fa8d6', 1, 4);
     const tier3F = addFacade('#eff4f8', '#6fa8d6', 2, 7);
     const tier3S = addFacade('#eff4f8', '#6fa8d6', 2, 3);
 
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(46, 9, 42), [tier1S, tier1S, roofMat, roofMat, tier1F, tier1F]);
-    t1.position.y = 4.5;
+    const lintelY = entry.y + DOOR_HEIGHT;
+    const t1 = new THREE.Mesh(
+      hallShell(46, tier1H, 2 * entry.z, DOOR_WIDTH, lintelY),
+      [tier1S, tier1S, roofMat, roofMat, tier1F, tier1F],
+    );
+    t1.position.y = tier1H / 2;
     museum.add(t1);
-    const t2 = new THREE.Mesh(new THREE.BoxGeometry(35, 8, 31), [tier2S, tier2S, roofMat, roofMat, tier2F, tier2F]);
-    t2.position.y = 13;
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(35, tier2H, 31), [tier2S, tier2S, roofMat, roofMat, tier2F, tier2F]);
+    t2.position.y = tier1H + tier2H / 2;
     museum.add(t2);
     const t3 = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 21), [tier3S, tier3S, roofMat, roofMat, tier3F, tier3F]);
     t3.position.y = 20.5;
@@ -394,28 +404,31 @@ export const dinosaurParkLandmark: LandmarkModule = {
 
     // Vertical architectural curtain-wall mullions on the main entrance facade (Wuhan style!)
     for (let mxPos = -18; mxPos <= 18; mxPos += 4.5) {
-      const m1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 9.0, 0.28), steelMat);
-      m1.position.set(mxPos, 4.5, 21.12);
+      const base = mxPos === 0 ? lintelY : 0;
+      const m1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, tier1H - base, 0.28), steelMat);
+      m1.position.set(mxPos, (tier1H + base) / 2, entry.z + 0.14);
       museum.add(m1);
     }
     for (let mxPos = -14; mxPos <= 14; mxPos += 4.6) {
-      const m2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 8.0, 0.26), steelMat);
-      m2.position.set(mxPos, 13.0, 15.6);
+      const m2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, tier2H, 0.26), steelMat);
+      m2.position.set(mxPos, t2.position.y, 15.6);
       museum.add(m2);
     }
 
     // Entrance porch, wide stone steps, steel-truss rooftop signboard
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(16, 5.4, 7.5), wallMat);
-    porch.position.set(0, 2.7, 24.2);
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(16, entry.y, 7.1), wallMat);
+    porch.position.set(0, entry.y / 2 - 0.015, entry.z + 3.5);
     museum.add(porch);
-    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.65, 9.2), roofMat);
-    porchRoof.position.set(0, 5.65, 24.4);
-    museum.add(porchRoof);
-    for (let s = 0; s < 4; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(17.5 + s * 1.1, 0.28, 0.85), roofMat);
-      step.position.set(0, 0.14 + (3 - s) * 0.24, 28.4 + s * 0.72);
-      museum.add(step);
+    for (const side of [-1, 1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.5, 0.95), wallMat);
+      pier.position.set(side * 7.25, 3.2, 27.4);
+      museum.add(pier);
     }
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.65, 8), roofMat);
+    porchRoof.position.set(0, 5.65, entry.z + 4);
+    museum.add(porchRoof);
+    addHallFrame(museum, entry, steelMat);
+    addHallSteps(museum, roofMat, entry.y - 0.04, entry.z + 7, 17.5, 5, 0.65, 0.8);
 
     // Steel truss legs elevating the museum rooftop title sign above tier 2
     for (const lx of [-6.2, -2.0, 2.0, 6.2]) {

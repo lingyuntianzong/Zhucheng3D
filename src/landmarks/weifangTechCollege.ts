@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
+import { addHallFrame, DOOR_HEIGHT, DOOR_WIDTH, HALL_LAYOUTS, hallShell } from './hallEntrances';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
@@ -251,9 +252,8 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
 
     // Local +Z faces WEST toward 和平街 (road centerline at local z ≈ +43 m)
     // Local -X is NORTH (left when facing gate), Local +X is SOUTH (right when facing gate)
-    const dirX = anchor.spawn.x - anchor.x;
-    const dirZ = anchor.spawn.z - anchor.z;
-    const rotY = Math.atan2(dirX, dirZ);
+    const entry = HALL_LAYOUTS.tech;
+    const rotY = entry.rotation;
     root.rotation.y = rotY;
 
     const anchorY = terrainField.getHeight(anchor.x, anchor.z);
@@ -408,17 +408,16 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     guardWindow.position.set(-17.8, 2.1, -0.6);
     gateGroup.add(guardWindow);
 
-    // Wide stainless steel electric accordion folding gate across driveway
-    const railTop = new THREE.Mesh(new THREE.BoxGeometry(21.5, 0.12, 0.18), cableMat);
-    railTop.position.set(0.5, 1.65, -0.4);
-    gateGroup.add(railTop);
-    const railBot = new THREE.Mesh(new THREE.BoxGeometry(21.5, 0.12, 0.18), cableMat);
-    railBot.position.set(0.5, 0.35, -0.4);
-    gateGroup.add(railBot);
+    // Fold the gate toward the plaque wall so the drive stays open to pedestrians.
+    for (const y of [0.35, 1.65]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.12, 0.18), cableMat);
+      rail.position.set(8.35, y, -0.4);
+      gateGroup.add(rail);
+    }
     const barInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 1.35, 0.12), cableMat, 26);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 26; i++) {
-      dummy.position.set(-10.0 + i * 0.84, 1.0, -0.4);
+      dummy.position.set(5.725 + i * 0.21, 1.0, -0.4);
       dummy.rotation.set(0, 0, i % 2 === 0 ? 0.22 : -0.22);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -492,14 +491,16 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
 
     // ---------------- 3. Iconic 5-Story "H / 工"-Shaped Red-Tile Main Academic Hall ----------------
     const mainH = 17.5; // 5 floors
-    const hallZ = -28;
+    const hallZ = entry.z - 9;
     const spineFacadeW = addFacade('#eff2f5', '#7ea3be', 5, 18);
     const wingFacadeL = addFacade('#eff2f5', '#7ea3be', 5, 11);
     const wingFacadeEnd = addFacade('#eff2f5', '#7ea3be', 5, 4);
 
-    // Central N-S main bar (along X: 68 m long, 14 m deep) + -1.8m foundation skirt
+    // The atrium projects 2 m beyond the original facade. The opening in the
+    // spine must clear the full room, not just the door in the glass out front.
+    const atriumW = entry.width + 0.8;
     const spineBody = new THREE.Mesh(
-      new THREE.BoxGeometry(68, mainH, 14),
+      hallShell(68, mainH, 14, atriumW - 0.2, entry.y + entry.height + 0.2),
       [wingFacadeEnd, wingFacadeEnd, paleWallMat, paleWallMat, spineFacadeW, spineFacadeW],
     );
     spineBody.position.set(0, mainH * 0.5, hallZ);
@@ -515,19 +516,25 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     root.add(spineRoof);
 
     // Central blue-green glass curtain wall atrium + white mullions + triangular pediment
-    const atriumW = 16;
     const atriumH = 19.2;
-    const atrium = new THREE.Mesh(new THREE.BoxGeometry(atriumW, atriumH, 3.6), curtainGlassMat);
-    atrium.position.set(0, atriumH * 0.5, hallZ + 7.2);
+    const lintelY = entry.y + DOOR_HEIGHT;
+    const atrium = new THREE.Mesh(hallShell(atriumW, atriumH, 3.6, DOOR_WIDTH, lintelY, 'front'), curtainGlassMat);
+    atrium.position.set(0, atriumH * 0.5, entry.z - 1.8);
     atrium.castShadow = true;
     root.add(atrium);
+    addHallFrame(root, entry, mullionMat);
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(7, 0.25, 3.2), paleWallMat);
+    landing.position.set(0, entry.y - 0.14, entry.z + 1.55);
+    landing.receiveShadow = true;
+    root.add(landing);
     // Crisp white vertical aluminum mullions on atrium curtain wall
-    for (let i = -3; i <= 3; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, atriumH, 0.22), mullionMat);
-      m.position.set(i * 2.25, atriumH * 0.5, hallZ + 9.05);
+    for (let i = -4; i <= 4; i++) {
+      const base = i === 0 ? lintelY : 0;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, atriumH - base, 0.22), mullionMat);
+      m.position.set(i * 2.25, (atriumH + base) / 2, entry.z + 0.11);
       root.add(m);
     }
-    const pediment = new THREE.Mesh(createHippedRoofGeometry(17.5, 6.2, 0.6, 3.8, 3.4), redRoofMat);
+    const pediment = new THREE.Mesh(createHippedRoofGeometry(atriumW + 1.5, 6.2, 0.6, 3.8, 3.4), redRoofMat);
     pediment.position.set(0, atriumH, hallZ + 6.4);
     pediment.castShadow = true;
     root.add(pediment);

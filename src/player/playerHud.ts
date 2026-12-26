@@ -8,7 +8,6 @@ export interface PlayerHudCallbacks {
   onToggleFreeCam: () => void;
   onCycleCapStyle: () => void;
   onInteractClick: () => void;
-  onExitInterior: () => void;
   onTogglePointerLock: () => void;
 }
 
@@ -58,10 +57,8 @@ export class PlayerHud {
 
   private readonly crosshairEl: HTMLDivElement;
   private readonly underwaterEl: HTMLDivElement;
-  private readonly fadeEl: HTMLDivElement;
   private readonly interiorBannerEl: HTMLDivElement;
   private readonly interiorTitleEl: HTMLSpanElement;
-  private readonly interiorExitBtn: HTMLButtonElement;
 
   constructor(callbacks: PlayerHudCallbacks) {
     const app = document.getElementById('app') ?? document.body;
@@ -159,7 +156,7 @@ export class PlayerHud {
     this.oxygenRowEl = this.vitalsCardEl.querySelector('#pl-oxygen-row') as HTMLDivElement;
     this.oxygenFillEl = this.vitalsCardEl.querySelector('#pl-oxygen-fill') as HTMLDivElement;
 
-    // 4. First-Person Crosshair, Underwater Vignette, Transition Overlay, Interior Banner
+    // 4. First-Person Crosshair, Underwater Vignette, Interior Banner
     this.crosshairEl = document.createElement('div');
     this.crosshairEl.className = 'fp-crosshair hidden';
     app.appendChild(this.crosshairEl);
@@ -168,24 +165,15 @@ export class PlayerHud {
     this.underwaterEl.className = 'underwater-overlay';
     app.appendChild(this.underwaterEl);
 
-    this.fadeEl = document.createElement('div');
-    this.fadeEl.className = 'interior-fade-overlay';
-    app.appendChild(this.fadeEl);
-
     this.interiorBannerEl = document.createElement('div');
     this.interiorBannerEl.className = 'interior-banner hidden';
     this.interiorBannerEl.innerHTML = `
       <span id="pl-int-banner-title">🏛 室内探索</span>
-      <button class="player-dock-btn interior-exit" id="pl-btn-exit-interior">🚪 离开建筑 (F)</button>
+      <span>从门口步行出入 · 室内示意</span>
     `;
     app.appendChild(this.interiorBannerEl);
 
     this.interiorTitleEl = this.interiorBannerEl.querySelector('#pl-int-banner-title') as HTMLSpanElement;
-    this.interiorExitBtn = this.interiorBannerEl.querySelector('#pl-btn-exit-interior') as HTMLButtonElement;
-    this.interiorExitBtn.addEventListener('click', () => {
-      callbacks.onExitInterior();
-      this.interiorExitBtn.blur();
-    });
   }
 
   setCapStyle(style: CapStyle): void {
@@ -199,13 +187,6 @@ export class PlayerHud {
 
   setFreeCamActive(isFreeOrTour: boolean): void {
     this.freeCamBtn.classList.toggle('active', isFreeOrTour);
-  }
-
-  flashTransition(durationMs = 240): void {
-    this.fadeEl.classList.add('active');
-    window.setTimeout(() => {
-      this.fadeEl.classList.remove('active');
-    }, durationMs);
   }
 
   update(state: PlayerState, isFreeOrTour: boolean): void {
@@ -248,7 +229,7 @@ export class PlayerHud {
     this.underwaterEl.classList.toggle('active', onFoot && state.headUnderwater && !isFreeOrTour);
 
     // Interior banner
-    const inInterior = Boolean(state.activeInteriorId);
+    const inInterior = !isFreeOrTour && Boolean(state.activeInteriorId);
     this.interiorBannerEl.classList.toggle('hidden', !inInterior);
     if (inInterior && state.activeInteriorName) {
       this.interiorTitleEl.textContent = `🏛 当前室内：${state.activeInteriorName}`;

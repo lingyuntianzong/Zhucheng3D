@@ -154,9 +154,6 @@ async function bootstrap() {
   };
 
   const toggleTourMode = () => {
-    if (playerSystem?.isInsideInterior()) {
-      playerSystem.exitInterior(true);
-    }
     if (camCtrl.getMode() === 'tour') {
       camCtrl.stopTour(lastVehicleState);
       hud?.setCameraModeLabel(camCtrl.getMode());
@@ -169,9 +166,6 @@ async function bootstrap() {
   };
 
   const cycleCuratedRefView = () => {
-    if (playerSystem?.isInsideInterior()) {
-      playerSystem.exitInterior(true);
-    }
     const focus = playerSystem?.getShadowAndStreamFocus(lastVehicleState);
     const nearest = world.findNearestAnchor(
       focus ? focus.x : camCtrl.camera.position.x,
@@ -234,7 +228,6 @@ async function bootstrap() {
     canvas,
     manifest,
     world,
-    traffic,
     waterPhysics,
     vehicle,
     camCtrl,
@@ -334,7 +327,7 @@ async function bootstrap() {
       cycleCuratedRefView();
     } else if (e.code === 'KeyR') {
       if (playerSystem?.isInsideInterior()) {
-        playerSystem.exitInterior();
+        hud?.showToast('从门厅走回街道，不需要按复位键');
         return;
       }
       const safe = vehicle.getLastSafePose();
@@ -409,7 +402,6 @@ async function bootstrap() {
 
     const drivingActive = playerSystem ? playerSystem.isDrivingActive() : true;
     const onFootActive = playerSystem ? playerSystem.isOnFootActive() : false;
-    const inInterior = playerSystem ? playerSystem.isInsideInterior() : false;
 
     vehicle.setCockpitVisible(drivingActive && camCtrl.getMode() === 'cockpit');
     lastVehicleState = vehicle.step(dt, input, drivingActive);
@@ -425,13 +417,11 @@ async function bootstrap() {
     const playerState = playerSystem!.update(dt, elapsedSec, lastVehicleState);
     const focus = playerSystem!.getShadowAndStreamFocus(lastVehicleState);
 
-    if (!inInterior) {
-      // Stream chunks with forward velocity lookahead so 1000 km/h cruising loads ahead smoothly
-      world.updateStreaming(focus.x, focus.z);
-      traffic.update(dt);
-      vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r, true));
-      world.updateTime(elapsedSec);
-    }
+    const inInterior = onFootActive && !!playerState.activeInteriorId;
+    world.updateStreaming(focus.x, focus.z);
+    traffic.update(dt);
+    vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r, true));
+    world.updateTime(elapsedSec);
     lighting.updateTime(elapsedSec);
 
     if (!onFootActive) {
@@ -473,7 +463,7 @@ async function bootstrap() {
         telemetryX,
         telemetryZ,
         inInterior ? (playerState.activeInteriorName ?? '建筑室内') : roadInfo.roadName,
-        inInterior ? '室内参观模式' : roadInfo.district,
+        inInterior ? '室内 · 步行探索' : roadInfo.district,
         nearest.anchor.name,
         nearest.distance,
         fpsValue,
@@ -484,7 +474,7 @@ async function bootstrap() {
         onFootActive ? playerState.z : lastVehicleState.z,
         onFootActive ? playerState.yaw : lastVehicleState.yaw,
         lighting.getPreset(),
-        onFootActive && !inInterior ? { x: lastVehicleState.x, z: lastVehicleState.z } : null,
+        onFootActive ? { x: lastVehicleState.x, z: lastVehicleState.z } : null,
       );
     }
   }

@@ -39,7 +39,6 @@ const MAX_WALKABLE_SLOPE_RAD = (50 * Math.PI) / 180;
 const MIN_WALKABLE_NORMAL_Y = Math.cos(MAX_WALKABLE_SLOPE_RAD); // ~0.6428
 const MAX_CLIMB_ABS_NORMAL_Y = 0.48;
 const REFRESH_RADIUS = 65;
-const INTERIOR_REFRESH_RADIUS = 120;
 const REFRESH_MOVE_SQ = 16 * 16;
 const REFRESH_INTERVAL_MS = 1500;
 const EMPTY_GEOMETRY = new THREE.BufferGeometry();
@@ -80,12 +79,11 @@ function isNonSolidMaterial(material: THREE.Material | THREE.Material[]): boolea
  * - All 14 handcrafted Zhucheng landmarks (city walls, ramps, terraces, bridges, stairs, roofs)
  * - All 6,002+ OSM & procedural city buildings (analytic OBB walls + walkable rooftops)
  * - Additive exterior stairs/ramps/bridges (`additiveWalkablesRoot`)
- * - Isolated enterable building interiors (`setInteriorOverride`)
+ * - In-place interior meshes (same additive root as their entrance steps)
  */
 export class WorldCollisionEngine implements IWorldCollision {
   private readonly world: WorldManager;
   private readonly additiveWalkablesRoot: THREE.Object3D;
-  private interiorOverrideRoot: THREE.Object3D | null = null;
 
   private readonly cachedMeshes: CachedMeshCollider[] = [];
   private readonly cachedInstances: CachedInstanceCollider[] = [];
@@ -125,25 +123,9 @@ export class WorldCollisionEngine implements IWorldCollision {
     this.cacheDirty = true;
   }
 
-  /** Returns true when colliding strictly against an isolated interior scene root */
-  isInteriorOverrideActive(): boolean {
-    return this.interiorOverrideRoot !== null;
-  }
-
-  setInteriorOverride(root: THREE.Object3D | null): void {
-    if (this.interiorOverrideRoot === root) return;
-    this.interiorOverrideRoot = root;
-    this.cachedMeshes.length = 0;
-    this.cachedInstances.length = 0;
-    this.cachedBuildings.length = 0;
-    this.scratchMesh.geometry = EMPTY_GEOMETRY;
-    this.cacheDirty = true;
-  }
-
   updateFocus(x: number, y: number, z: number, force = false): void {
     const now = performance.now();
-    const isInterior = this.interiorOverrideRoot !== null;
-    const chunkCount = isInterior ? -1 : this.world.getLoadedChunkCount();
+    const chunkCount = this.world.getLoadedChunkCount();
 
     const movedFar =
       Number.isNaN(this.lastRefreshX) ||
@@ -153,7 +135,6 @@ export class WorldCollisionEngine implements IWorldCollision {
       Math.abs(y - this.lastRefreshY) > 22;
 
     const chunksStreamed =
-      !isInterior &&
       ((chunkCount !== this.lastChunkCount && now - this.lastRefreshTime >= 250) ||
         now - this.lastRefreshTime >= REFRESH_INTERVAL_MS);
 
@@ -183,22 +164,15 @@ export class WorldCollisionEngine implements IWorldCollision {
     this.cachedBuildings.length = 0;
     this.scratchMesh.geometry = EMPTY_GEOMETRY;
 
-    const isInterior = this.interiorOverrideRoot !== null;
-    const rad = isInterior ? INTERIOR_REFRESH_RADIUS : REFRESH_RADIUS;
+    const rad = REFRESH_RADIUS;
     this.focusBox.min.set(cx - rad, cy - 45, cz - rad);
     this.focusBox.max.set(cx + rad, cy + 95, cz + rad);
-
-    if (isInterior && this.interiorOverrideRoot) {
-      this.interiorOverrideRoot.updateMatrixWorld(true);
-      this.collectFromObject(this.interiorOverrideRoot, true);
-      return;
-    }
 
     this.world.root.updateMatrixWorld(false);
     this.additiveWalkablesRoot.updateMatrixWorld(true);
 
-    this.collectFromObject(this.world.root, false);
-    this.collectFromObject(this.additiveWalkablesRoot, false);
+    this.collectFromObject(this.world.root);
+    this.collectFromObject(this.additiveWalkablesRoot);
 
     // Cache nearby OSM / procedural city buildings as analytic OBBs
     const nearby: BuildingTuple[] = this.world.getNearbyBuildings(cx, cz, REFRESH_RADIUS);
@@ -229,9 +203,9 @@ export class WorldCollisionEngine implements IWorldCollision {
     }
   }
 
-  private collectFromObject(obj: THREE.Object3D, isInterior: boolean): void {
+  private collectFromObject(obj: THREE.Object3D): void {
     if (!obj.visible) return;
-    if (obj.userData?.nonCollidable === true || obj.userData?.isPortalMarker === true) return;
+    if (obj.userData?.nonCollidable === true) return;
 
     const name = obj.name;
     if (
@@ -247,16 +221,16 @@ export class WorldCollisionEngine implements IWorldCollision {
 
     const maybeMesh = obj as THREE.Mesh;
     if (maybeMesh.isMesh && maybeMesh.geometry && maybeMesh.material) {
-      this.tryAddMeshCollider(maybeMesh, isInterior);
+      this.tryAddMeshCollider(maybeMesh);
     }
 
     const children = obj.children;
     for (let i = 0; i < children.length; i++) {
-      this.collectFromObject(children[i], isInterior);
+      this.collectFromObject(children[i]);
     }
   }
 
-  private tryAddMeshCollider(mesh: THREE.Mesh, isInterior: boolean): void {
+  private tryAddMeshCollider(mesh: THREE.Mesh): void {
     const geom = mesh.geometry;
     const posAttr = geom.getAttribute('position');
     if (!posAttr || posAttr.count === 0) return;
@@ -270,7 +244,7 @@ export class WorldCollisionEngine implements IWorldCollision {
 
     const maybeInst = mesh as THREE.InstancedMesh;
     if (maybeInst.isInstancedMesh) {
-      this.tryAddInstancedCollider(maybeInst, localBox, isInterior);
+      this.tryAddInstancedCollider(maybeInst, localBox);
       return;
     }
 
@@ -281,7 +255,7 @@ export class WorldCollisionEngine implements IWorldCollision {
     const maxDim = Math.max(this.tmpSize.x, this.tmpSize.y, this.tmpSize.z);
     if (maxDim < 0.22) return;
 
-    if (!isInterior) {
+    {
       const cx = (this.tmpBox.min.x + this.tmpBox.max.x) * 0.5;
       const cz = (this.tmpBox.min.z + this.tmpBox.max.z) * 0.5;
       const refY = terrainField.getHeight(cx, cz);
@@ -304,7 +278,6 @@ export class WorldCollisionEngine implements IWorldCollision {
   private tryAddInstancedCollider(
     inst: THREE.InstancedMesh,
     localBox: THREE.Box3,
-    isInterior: boolean,
   ): void {
     const count = inst.count;
     if (count <= 0) return;
@@ -317,7 +290,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       if (!this.tmpBox.intersectsBox(this.focusBox)) return;
 
       this.tmpBox.getSize(this.tmpSize);
-      if (!isInterior) {
+      {
         const cx = (this.tmpBox.min.x + this.tmpBox.max.x) * 0.5;
         const cz = (this.tmpBox.min.z + this.tmpBox.max.z) * 0.5;
         const refY = terrainField.getHeight(cx, cz);
@@ -353,7 +326,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       const maxDim = Math.max(this.tmpSize.x, this.tmpSize.y, this.tmpSize.z);
       if (maxDim < 0.22) continue;
 
-      if (!isInterior) {
+      {
         const cx = (this.tmpBox.min.x + this.tmpBox.max.x) * 0.5;
         const cz = (this.tmpBox.min.z + this.tmpBox.max.z) * 0.5;
         const refY = terrainField.getHeight(cx, cz);
@@ -612,7 +585,6 @@ export class WorldCollisionEngine implements IWorldCollision {
     const maxRayDist = maxStepUp + 8.0;
     const maxAcceptY = startY + 0.005;
     const sampleSpread = radius * 0.72;
-    const isInterior = this.interiorOverrideRoot !== null;
 
     let bestWalkableHit = false;
     let bestWalkableY = -Infinity;
@@ -637,8 +609,8 @@ export class WorldCollisionEngine implements IWorldCollision {
       this.raycastCachedMeshes(this.tmpOrigin, this.tmpDir, maxRayDist, (_dist, pt, norm, name) => {
         if (pt.y > maxAcceptY) return;
         // Double-guard against base ground or submerged lakebeds when outdoors
-        const localTerrainBase = isInterior ? -9999 : terrainField.getHeight(pt.x, pt.z) - 0.105;
-        if (!isInterior && pt.y <= localTerrainBase && norm.y > 0.98) return;
+        const localTerrainBase = terrainField.getHeight(pt.x, pt.z) - 0.105;
+        if (pt.y <= localTerrainBase && norm.y > 0.98) return;
 
         const ny = THREE.MathUtils.clamp(norm.y, -1, 1);
         const slopeRad = Math.acos(ny);
@@ -665,7 +637,7 @@ export class WorldCollisionEngine implements IWorldCollision {
     }
 
     // 2. Check nearby OSM / procedural city building flat rooftops (y = topY)
-    if (!isInterior) {
+    {
       for (let i = 0; i < this.cachedBuildings.length; i++) {
         const b = this.cachedBuildings[i];
         if (footY + maxStepUp < b.topY || footY < b.topY - 1.2) continue;
@@ -756,11 +728,9 @@ export class WorldCollisionEngine implements IWorldCollision {
     const probeY1 = footY + Math.min(0.62, height * 0.42);
     const probeY2 = footY + Math.min(1.38, height * 0.82);
     const probeYs = [probeY1, probeY2];
-    const isInterior = this.interiorOverrideRoot !== null;
 
     // Helper: analytic circle-vs-OBB push-out against cached city buildings
     const resolveBuildingOBBs = () => {
-      if (isInterior) return;
       for (let iter = 0; iter < 2; iter++) {
         for (let i = 0; i < this.cachedBuildings.length; i++) {
           const b = this.cachedBuildings[i];
@@ -971,7 +941,6 @@ export class WorldCollisionEngine implements IWorldCollision {
     this.tmpDir.set(ux, 0, uz);
 
     const probeHeights = [footY + 1.05, footY + 1.48];
-    const isInterior = this.interiorOverrideRoot !== null;
 
     let bestDist = Infinity;
     let found = false;
@@ -997,7 +966,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       });
 
       // 2. Nearby city building exterior walls
-      if (!isInterior) {
+      {
         for (let i = 0; i < this.cachedBuildings.length; i++) {
           const b = this.cachedBuildings[i];
           if (py < b.baseY - 0.1 || py > b.topY) continue;
@@ -1074,7 +1043,6 @@ export class WorldCollisionEngine implements IWorldCollision {
 
     const ux = dirX / len;
     const uz = dirZ / len;
-    const isInterior = this.interiorOverrideRoot !== null;
 
     // Test primary forward offset (0.72m) and secondary offset (0.98m) to cleanly clear thick parapets/battlements
     const probeOffsets = [0.72, 0.98];
@@ -1105,7 +1073,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       });
 
       // 2. Check nearby city building flat rooftops
-      if (!isInterior) {
+      {
         for (let i = 0; i < this.cachedBuildings.length; i++) {
           const b = this.cachedBuildings[i];
           if (b.topY < minLandingY || b.topY > maxLandingY) continue;
@@ -1124,14 +1092,14 @@ export class WorldCollisionEngine implements IWorldCollision {
       if (!foundLanding) continue;
 
       // 3. Verify headroom (>= 1.65m clear above landing spot) and clear pull-up path
-      if (!this.hasHeadroomAt(lx, bestY, lz, 1.65, isInterior)) continue;
+      if (!this.hasHeadroomAt(lx, bestY, lz, 1.65)) continue;
 
       // Ensure landing point is not buried inside a taller building OBB
-      if (!isInterior && this.isPointInsideBuilding(lx, bestY + 0.75, lz, 0.24)) continue;
+      if (this.isPointInsideBuilding(lx, bestY + 0.75, lz, 0.24)) continue;
 
       // Ensure no solid ceiling right above player's current head blocks rising to the ledge
       const riseClearDist = bestY + 0.45 - (footY + 1.45);
-      if (riseClearDist > 0.15 && !this.isSegmentClear(x, footY + 1.45, z, 0, 1, 0, riseClearDist, isInterior)) {
+      if (riseClearDist > 0.15 && !this.isSegmentClear(x, footY + 1.45, z, 0, 1, 0, riseClearDist)) {
         continue;
       }
 
@@ -1145,10 +1113,10 @@ export class WorldCollisionEngine implements IWorldCollision {
     return { hit: false, landingPos: new THREE.Vector3(), ledgeHeight: 0 };
   }
 
-  private hasHeadroomAt(x: number, surfaceY: number, z: number, requiredHeight: number, isInterior: boolean): boolean {
+  private hasHeadroomAt(x: number, surfaceY: number, z: number, requiredHeight: number): boolean {
     const startY = surfaceY + 0.12;
     const checkDist = Math.max(0.2, requiredHeight - 0.12);
-    return this.isSegmentClear(x, startY, z, 0, 1, 0, checkDist, isInterior);
+    return this.isSegmentClear(x, startY, z, 0, 1, 0, checkDist);
   }
 
   private isSegmentClear(
@@ -1159,7 +1127,6 @@ export class WorldCollisionEngine implements IWorldCollision {
     dy: number,
     dz: number,
     maxDist: number,
-    isInterior: boolean,
   ): boolean {
     this.tmpOrigin.set(ox, oy, oz);
     this.tmpDir.set(dx, dy, dz);
@@ -1172,7 +1139,7 @@ export class WorldCollisionEngine implements IWorldCollision {
     });
     if (blocked) return false;
 
-    if (!isInterior) {
+    {
       for (let i = 0; i < this.cachedBuildings.length; i++) {
         const b = this.cachedBuildings[i];
         if (ox + maxDist < b.minX || ox - maxDist > b.maxX || oz + maxDist < b.minZ || oz - maxDist > b.maxZ) {
@@ -1227,7 +1194,7 @@ export class WorldCollisionEngine implements IWorldCollision {
     });
 
     // 2. Test nearby city building OBBs
-    if (!this.interiorOverrideRoot) {
+    {
       const endX = origin.x + this.tmpDir.x * maxDist;
       const endZ = origin.z + this.tmpDir.z * maxDist;
       const segMinX = Math.min(origin.x, endX) - 0.1;

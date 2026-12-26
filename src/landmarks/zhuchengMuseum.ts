@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
+import { addHallFrame, addHallSteps, DOOR_HEIGHT, DOOR_WIDTH, HALL_LAYOUTS, hallShell } from './hallEntrances';
 import { createSignboard } from './signage';
 import { addFoundationSkirt, buildConformingBoxStrip, evalPitchAlongX, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
@@ -183,7 +184,8 @@ export const zhuchengMuseumLandmark: LandmarkModule = {
     // ---------------- 1. Monumental Zhucheng Museum Main Hall (aligned to exact OSM 107m×84m footprint!) ----------------
     const hall = new THREE.Group();
     // Exact OSM building orientation (-7.2° so north facade faces Weihe River & Heping Bridge!)
-    hall.rotation.y = 0.126;
+    const entry = HALL_LAYOUTS.museum;
+    hall.rotation.y = entry.rotation;
 
     // Wide ceremonial granite plinth deepened to 1.8m skirt (top strictly at -0.06 so local roads stay crisp!)
     const apron = new THREE.Mesh(new THREE.BoxGeometry(108, 1.8, 86), graniteMat);
@@ -198,33 +200,41 @@ export const zhuchengMuseumLandmark: LandmarkModule = {
     podium.receiveShadow = true;
     hall.add(podium);
 
-    for (let s = 0; s < 5; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(42 + s * 1.6, 0.3, 1.1), paleStoneMat);
-      step.position.set(0, 0.15 + (4 - s) * 0.28, -34.5 - s * 1.0);
-      step.receiveShadow = true;
-      hall.add(step);
-    }
+    const northSteps = new THREE.Group();
+    northSteps.rotation.y = entry.yaw;
+    addHallSteps(northSteps, paleStoneMat, 1.48, 34, 42, 8, 0.65, 1);
+    hall.add(northSteps);
 
     // Main stone-and-glass exhibition body (84m × 12.8m × 56m)
     const bodyW = 84;
     const bodyH = 12.8;
-    const bodyD = 56;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyD), paleStoneMat);
+    const bodyD = -2 * entry.z;
+    const lintelY = entry.y + DOOR_HEIGHT;
+    const body = new THREE.Mesh(hallShell(bodyW, bodyH, bodyD, DOOR_WIDTH, lintelY - 1.5), paleStoneMat);
+    body.rotation.y = entry.yaw;
     body.position.y = 1.5 + bodyH * 0.5;
     body.castShadow = true;
     body.receiveShadow = true;
     hall.add(body);
+    addHallFrame(hall, entry, warmBronzeMat);
 
     // Recessed dark-glass central atrium bays on North (riverfront) & South (entry) facades
     for (const sz of [-1, 1]) {
-      const glassBay = new THREE.Mesh(new THREE.BoxGeometry(46, 10.6, 0.6), curtainGlassMat);
+      const north = sz < 0;
+      const glassGeo = north
+        ? hallShell(46, 10.6, 0.6, DOOR_WIDTH, lintelY - 1.9, 'front')
+        : new THREE.BoxGeometry(46, 10.6, 0.6);
+      const glassBay = new THREE.Mesh(glassGeo, curtainGlassMat);
+      if (north) glassBay.rotation.y = entry.yaw;
       glassBay.position.set(0, 7.2, sz * (bodyD * 0.5 + 0.05));
       hall.add(glassBay);
 
       // Rhythmic vertical limestone colonnade fins (classical bronze-ding architectural rhythm!)
       for (let i = -9; i <= 9; i++) {
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.92, bodyH + 0.6, 1.5), paleStoneMat);
-        fin.position.set(i * 4.3, 1.5 + bodyH * 0.5, sz * (bodyD * 0.5 + 0.45));
+        const base = north && i === 0 ? lintelY : 1.2;
+        const top = 1.8 + bodyH;
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.92, top - base, 1.2), paleStoneMat);
+        fin.position.set(i * 4.3, (base + top) / 2, sz * (bodyD * 0.5 + 0.6));
         fin.castShadow = true;
         hall.add(fin);
       }

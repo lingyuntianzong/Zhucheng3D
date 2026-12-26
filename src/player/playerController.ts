@@ -76,13 +76,6 @@ const CLIMB_STRAFE_SPEED = 2.6;
 const CLIMB_WALL_OFFSET = 0.38;
 const MANTLE_DURATION = 0.32;
 
-const DRY_WATER_SAMPLE: WaterSample = {
-  inWater: false,
-  waterSurfaceY: -0.086,
-  flowX: 0,
-  flowZ: 0,
-};
-
 function shortestAngleDelta(from: number, to: number): number {
   let diff = (to - from) % (Math.PI * 2);
   if (diff > Math.PI) diff -= Math.PI * 2;
@@ -187,8 +180,7 @@ export class PlayerController {
     this.staminaExhausted = false;
     this.oxygen = 100;
 
-    const interior = this.isInteriorMode();
-    if (!interior) {
+    {
       const ws = this.waterMap.sample(x, z);
       const ground = this.collision.sampleGround(x, y, z, STEP_UP_HEIGHT, PLAYER_RADIUS);
       const hasSolidAboveWater = ground.hit && ground.walkable && ground.y >= ws.waterSurfaceY - 0.04;
@@ -237,11 +229,6 @@ export class PlayerController {
       climbNormalX: this.climbNormalX,
       climbNormalZ: this.climbNormalZ,
     };
-  }
-
-  private isInteriorMode(): boolean {
-    const ext = this.collision as IWorldCollision & { isInteriorOverrideActive?: () => boolean };
-    return typeof ext.isInteriorOverrideActive === 'function' ? ext.isInteriorOverrideActive() : false;
   }
 
   private clampToBounds(): void {
@@ -326,7 +313,6 @@ export class PlayerController {
     perspective: PerspectiveMode,
   ): PlayerControllerSnapshot {
     const clampedDt = Math.min(Math.max(dt, 0.0001), 0.05);
-    const interior = this.isInteriorMode();
 
     // Keep collision spatial cache centered around player
     this.collision.updateFocus(this.x, this.y, this.z);
@@ -369,7 +355,7 @@ export class PlayerController {
     // 2. Active Wall Climbing
     // ------------------------------------------------------------------
     if (this.locomotion === 'climb') {
-      this.stepClimb(clampedDt, input, interior);
+      this.stepClimb(clampedDt, input);
       return this.getStateSnapshot();
     }
 
@@ -381,7 +367,7 @@ export class PlayerController {
     // ------------------------------------------------------------------
     // 3. Swimming & Underwater Diving
     // ------------------------------------------------------------------
-    if (this.inWater && !interior) {
+    if (this.inWater) {
       this.stepSwim(clampedDt, input, moveDirX, moveDirZ, moveMag, probeX, probeZ, cameraYaw, perspective);
       return this.getStateSnapshot();
     }
@@ -480,7 +466,7 @@ export class PlayerController {
       let nextX = this.x + this.vx * subDt;
       let nextZ = this.z + this.vz * subDt;
 
-      if (!interior) {
+      {
         nextX = THREE.MathUtils.clamp(nextX, this.bounds.minX + 2, this.bounds.maxX - 2);
         nextZ = THREE.MathUtils.clamp(nextZ, this.bounds.minZ + 2, this.bounds.maxZ - 2);
       }
@@ -531,16 +517,13 @@ export class PlayerController {
     const nextY = this.y + this.vy * clampedDt;
     const queryY = this.grounded ? this.y : Math.min(this.y, nextY);
     const ground = this.collision.sampleGround(this.x, queryY, this.z, STEP_UP_HEIGHT, PLAYER_RADIUS);
-    const waterSample = interior ? DRY_WATER_SAMPLE : this.waterMap.sample(this.x, this.z);
+    const waterSample = this.waterMap.sample(this.x, this.z);
 
     // Determine effective solid floor beneath player
     let hasFloor = false;
     let floorY = 0;
 
-    if (interior) {
-      hasFloor = ground.hit && ground.walkable;
-      floorY = ground.y;
-    } else {
+    {
       const terrainFloorY = terrainField.getWalkableHeight(this.x, this.z);
       const localRiverbedY = Math.max(
         waterSample.waterSurfaceY - RIVERBED_DEPTH,
@@ -584,15 +567,11 @@ export class PlayerController {
         }
       } else {
         this.y = nextY;
-        if (interior && this.y < -40) {
-          this.y = -40;
-          this.vy = 0;
-        }
       }
     }
 
     // Check water entry transition (when over open water without solid deck above water)
-    if (!interior && waterSample.inWater) {
+    if (waterSample.inWater) {
       const solidBridge = ground.hit && ground.walkable && ground.y >= waterSample.waterSurfaceY - 0.04;
       if (!solidBridge) {
         const depth = Math.max(0, waterSample.waterSurfaceY - this.y);
@@ -872,7 +851,7 @@ export class PlayerController {
     }
   }
 
-  private stepClimb(dt: number, input: PlayerInput, interior: boolean): void {
+  private stepClimb(dt: number, input: PlayerInput): void {
     const intoWallX = -this.climbNormalX;
     const intoWallZ = -this.climbNormalZ;
 
@@ -999,7 +978,7 @@ export class PlayerController {
       this.x = wall.point.x + wall.normal.x * CLIMB_WALL_OFFSET;
       this.z = wall.point.z + wall.normal.z * CLIMB_WALL_OFFSET;
       this.y = nextY;
-      if (!interior) this.clampToBounds();
+      this.clampToBounds();
 
       // Always face directly into the wall: forward = -normal => yaw = atan2(nx, nz)
       const wallFaceYaw = Math.atan2(this.climbNormalX, this.climbNormalZ);
@@ -1031,18 +1010,18 @@ export class PlayerController {
     // 6. Smoothly exit climbing back to grounded walk if climbing down onto ground
     if (climbVert < 0) {
       const ground = this.collision.sampleGround(this.x, this.y, this.z, 0.2, PLAYER_RADIUS);
-      const ws = interior ? DRY_WATER_SAMPLE : this.waterMap.sample(this.x, this.z);
+      const ws = this.waterMap.sample(this.x, this.z);
       const hasSolid = ground.hit && ground.walkable && (!ws.inWater || ground.y >= ws.waterSurfaceY - 0.04);
 
-      if (!interior && ws.inWater && !hasSolid && this.y < ws.waterSurfaceY - SWIM_ENTER_DEPTH) {
+      if (ws.inWater && !hasSolid && this.y < ws.waterSurfaceY - SWIM_ENTER_DEPTH) {
         this.climbNormalX = 0;
         this.climbNormalZ = 0;
         this.enterWater(ws);
         return;
       }
 
-      const dryBaseY = interior ? -Infinity : terrainField.getWalkableHeight(this.x, this.z);
-      const floorY = hasSolid ? ground.y : !interior && !ws.inWater ? dryBaseY : -Infinity;
+      const dryBaseY = terrainField.getWalkableHeight(this.x, this.z);
+      const floorY = hasSolid ? ground.y : !ws.inWater ? dryBaseY : -Infinity;
       if (this.y <= floorY + 0.12) {
         this.y = floorY;
         this.vy = 0;

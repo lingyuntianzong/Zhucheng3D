@@ -1,78 +1,31 @@
 import * as THREE from 'three';
-import { AnchorSpec, BuildingTuple, LightingPreset, WorldManifest } from '../types/world';
+import { AnchorSpec, LightingPreset, WorldManifest } from '../types/world';
 import { terrainField } from '../world/terrain';
-import { BuildingDoorPortal, InteriorExitReturn } from './types';
+import { BuildingDoorPortal } from './types';
+import { HALL_ENTRANCES } from '../landmarks/hallEntrances';
+import { cafeDoor } from '../landmarks/renmin/blocks';
 
-type InteriorTheme = BuildingDoorPortal['theme'];
-
-interface ActiveInteriorInfo {
-  id: string;
-  name: string;
-  subtitle: string;
-  theme: InteriorTheme;
-}
-
-interface PortalMarkerAnim {
-  ring: THREE.Mesh;
-  diamond: THREE.Mesh;
-  baseY: number;
-  phase: number;
-  ringMat: THREE.MeshBasicMaterial;
-  diamondMat: THREE.MeshStandardMaterial;
+interface Site {
+  door: BuildingDoorPortal;
+  room: BuiltInterior;
+  width: number;
+  depth: number;
+  height: number;
 }
 
 interface BuiltInterior {
   group: THREE.Group;
-  ambientLight: THREE.HemisphereLight;
   pointLights: { light: THREE.PointLight; dayIntensity: number; duskIntensity: number; nightIntensity: number }[];
   windowMats: { mat: THREE.MeshStandardMaterial; dayEmissive: number; duskEmissive: number; nightEmissive: number }[];
   animatedLanterns: { obj: THREE.Object3D; phase: number; amp: number }[];
   animatedAccents: { mat: THREE.MeshStandardMaterial; base: number; amp: number; speed: number; phase: number }[];
-  exitMatGlow: THREE.MeshBasicMaterial;
-  exitPos: { x: number; y: number; z: number };
-  spawn: { x: number; y: number; z: number; yaw: number };
-}
-
-/** Convert anchor-local (lx, ly, lz) into world coordinates for a Three.js Group at (ax, 0, az) with rotation.y = rotY */
-function localToWorld(
-  ax: number,
-  az: number,
-  rotY: number,
-  lx: number,
-  ly: number,
-  lz: number,
-): { x: number; y: number; z: number } {
-  const c = Math.cos(rotY);
-  const s = Math.sin(rotY);
-  return {
-    x: ax + lx * c + lz * s,
-    y: ly,
-    z: az - lx * s + lz * c,
-  };
-}
-
-/** Convert a local XZ direction vector into world XZ direction for a Group with rotation.y = rotY */
-function localDirToWorld(rotY: number, ldx: number, ldz: number): { x: number; z: number } {
-  const c = Math.cos(rotY);
-  const s = Math.sin(rotY);
-  return {
-    x: ldx * c + ldz * s,
-    z: -ldx * s + ldz * c,
-  };
-}
-
-/** Convert world outward facing vector (dx, dz) into PlayerState yaw (0 = -Z, +yaw CCW around +Y) */
-function dirToYaw(dx: number, dz: number): number {
-  return Math.atan2(-dx, -dz);
 }
 
 /** Recursively flag an Object3D and all descendant meshes as non-collidable */
-function markNonCollidable(obj: THREE.Object3D, isPortalMarker = false): void {
+function markNonCollidable(obj: THREE.Object3D): void {
   obj.userData.nonCollidable = true;
-  if (isPortalMarker) obj.userData.isPortalMarker = true;
   obj.traverse((child) => {
     child.userData.nonCollidable = true;
-    if (isPortalMarker) child.userData.isPortalMarker = true;
   });
 }
 
@@ -418,97 +371,25 @@ function addBalustradeRun(
   parent.add(g);
 }
 
-/** Add a glowing clearly-marked interior exit doorway on the south wall (z = wallZ, centered at x = 0) */
-function addExitDoorway(
-  parent: THREE.Group,
-  wallZ: number,
-  frameColor: number,
-  doorColor: number,
-): THREE.MeshBasicMaterial {
-  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.55, metalness: 0.2 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.5, metalness: 0.15 });
-  const handleMat = new THREE.MeshStandardMaterial({ color: 0xe6c878, roughness: 0.3, metalness: 0.78 });
-
-  // Double door leaves recessed slightly against the south interior wall
-  const doorLeft = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.75, 0.14), doorMat);
-  doorLeft.position.set(-0.62, 1.38, wallZ - 0.18);
-  const doorRight = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.75, 0.14), doorMat);
-  doorRight.position.set(0.62, 1.38, wallZ - 0.18);
-  parent.add(doorLeft, doorRight);
-
-  // Door jambs & header lintel
-  const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.95, 0.28), frameMat);
-  jambL.position.set(-1.3, 1.48, wallZ - 0.18);
-  const jambR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.95, 0.28), frameMat);
-  jambR.position.set(1.3, 1.48, wallZ - 0.18);
-  const header = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.22, 0.32), frameMat);
-  header.position.set(0, 2.98, wallZ - 0.18);
-  parent.add(jambL, jambR, header);
-
-  for (const hx of [-0.14, 0.14]) {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), handleMat);
-    handle.position.set(hx, 1.28, wallZ - 0.32);
-    parent.add(handle);
+/** Hinges are on the jambs. No closed panel or collision plane across the 3 m opening. */
+function addOpenDoor(parent: THREE.Group, wallZ: number, frameColor: number, doorColor: number) {
+  const frame = new THREE.MeshStandardMaterial({color: frameColor});
+  const wood = new THREE.MeshStandardMaterial({color: doorColor});
+  const brass = new THREE.MeshStandardMaterial({color: 0xd4ae68, metalness: .6});
+  for (const side of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(.16, 3.14, .7), frame);
+    jamb.position.set(1.57 * side, 1.57, wallZ + .14);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.94, 1.46), wood);
+    leaf.position.set(1.53 * side, 1.49, wallZ - .76);
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(.08, .56, .065), brass);
+    pull.position.set(1.45 * side, 1.14, wallZ - 1.31);
+    parent.add(jamb, leaf, pull);
   }
-
-  // Illuminated green/gold EXIT sign above the door
-  const signTex = makeCanvasTex(256, 80, (ctx, w, h) => {
-    ctx.fillStyle = '#145a3a';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#9ef5c2';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
-    ctx.fillStyle = '#e8fff0';
-    ctx.font = '900 32px "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('出口 · EXIT [F]', w / 2, h / 2);
-  });
-  const signMat = new THREE.MeshStandardMaterial({
-    map: signTex,
-    emissive: new THREE.Color(0x52e08e),
-    emissiveMap: signTex,
-    emissiveIntensity: 0.72,
-    roughness: 0.35,
-  });
-  const exitSign = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.44, 0.08), signMat);
-  exitSign.position.set(0, 3.36, wallZ - 0.24);
-  markNonCollidable(exitSign);
-  parent.add(exitSign);
-
-  // Glowing floor welcome/exit mat directly in front of the door (non-collidable!)
-  const matTex = makeCanvasTex(256, 160, (ctx, w, h) => {
-    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.52);
-    g.addColorStop(0, 'rgba(255, 224, 128, 0.85)');
-    g.addColorStop(0.65, 'rgba(245, 190, 82, 0.42)');
-    g.addColorStop(1, 'rgba(245, 190, 82, 0.0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(255, 240, 184, 0.92)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(18, 18, w - 36, h - 36);
-    ctx.fillStyle = '#fff9e6';
-    ctx.font = '800 28px "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('按 F 返回户外', w / 2, h / 2);
-  });
-  const exitMatGlow = new THREE.MeshBasicMaterial({
-    map: matTex,
-    transparent: true,
-    opacity: 0.86,
-    depthWrite: false,
-  });
-  const floorMatMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), exitMatGlow);
-  floorMatMesh.rotation.x = -Math.PI * 0.5;
-  floorMatMesh.position.set(0, 0.022, wallZ - 0.85);
-  markNonCollidable(floorMatMesh);
-  parent.add(floorMatMesh);
-
-  return exitMatGlow;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.38, .17, .74), frame);
+  lintel.position.set(0, 3.08, wallZ + .14);
+  parent.add(lintel);
 }
 
-/** Add a closed 4-wall + floor + ceiling architectural shell (floor top cleanly at y = 0) */
 function addRoomShell(
   parent: THREE.Group,
   minX: number,
@@ -542,53 +423,54 @@ function addRoomShell(
   const north = new THREE.Mesh(new THREE.BoxGeometry(w + thick * 2, height, thick), wallMat);
   north.position.set(cx, height * 0.5, minZ - thick * 0.5);
   north.receiveShadow = true;
-  const south = new THREE.Mesh(new THREE.BoxGeometry(w + thick * 2, height, thick), wallMat);
-  south.position.set(cx, height * 0.5, maxZ + thick * 0.5);
-  south.receiveShadow = true;
+  const wing = (w + thick * 2 - 3) / 2;
+  for (const side of [-1, 1]) {
+    const south = new THREE.Mesh(new THREE.BoxGeometry(wing, height, thick), wallMat);
+    south.position.set(side * (1.5 + wing / 2), height / 2, maxZ + thick / 2);
+    south.receiveShadow = true;
+    parent.add(south);
+    if (trimMat) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(wing - thick, .22, .08), trimMat);
+      base.position.set(side * (1.5 + (wing - thick) / 2), .11, maxZ - .04);
+      parent.add(base);
+    }
+  }
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(3, height - 3, thick), wallMat);
+  transom.position.set(0, (height + 3) / 2, maxZ + thick / 2);
+  parent.add(transom);
   const west = new THREE.Mesh(new THREE.BoxGeometry(thick, height, d), wallMat);
   west.position.set(minX - thick * 0.5, height * 0.5, cz);
   west.receiveShadow = true;
   const east = new THREE.Mesh(new THREE.BoxGeometry(thick, height, d), wallMat);
   east.position.set(maxX + thick * 0.5, height * 0.5, cz);
   east.receiveShadow = true;
-  parent.add(north, south, west, east);
+  parent.add(north, west, east);
 
   if (trimMat) {
-    // Baseboard trim along walls
+    // The skirting ends at each jamb.
     const baseN = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, 0.08), trimMat);
     baseN.position.set(cx, 0.11, minZ + 0.04);
-    const baseS = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, 0.08), trimMat);
-    baseS.position.set(cx, 0.11, maxZ - 0.04);
     const baseW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, d), trimMat);
     baseW.position.set(minX + 0.04, 0.11, cz);
     const baseE = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, d), trimMat);
     baseE.position.set(maxX - 0.04, 0.11, cz);
-    parent.add(baseN, baseS, baseW, baseE);
+    parent.add(baseN, baseW, baseE);
   }
 }
 
-/**
- * Manages open-world additive walkable architecture (Chaoran Tai granite stairs + over-parapet bridge,
- * waterfront swim steps, doorway portal markers) AND 6 richly modeled, fully walkable 3D building interiors.
- */
+/** Architectural additions, permanently mounted in the same space as terrain and traffic. */
 export class EnterableBuildingsManager {
   readonly exteriorAdditionsGroup = new THREE.Group();
-  readonly interiorGroup = new THREE.Group();
-
-  private readonly portals: BuildingDoorPortal[] = [];
-  private readonly portalMarkers: PortalMarkerAnim[] = [];
+  private readonly sites: Site[] = [];
   private readonly exteriorLanternMats: THREE.MeshStandardMaterial[] = [];
-  private readonly interiorCache = new Map<InteriorTheme, BuiltInterior>();
-
-  private activeInterior: ActiveInteriorInfo | null = null;
-  private activeBuilt: BuiltInterior | null = null;
-  private activeReturnPose: InteriorExitReturn | null = null;
+  private readonly lights = [new THREE.PointLight(0xffffff, 0), new THREE.PointLight(0xffffff, 0)];
   private currentPreset: LightingPreset = 'sunny';
+  private active: Site | null = null;
+  private nearest: Site | null = null;
 
   constructor(manifest: WorldManifest) {
     this.exteriorAdditionsGroup.name = 'enterable_exterior_additions';
-    this.interiorGroup.name = 'enterable_building_interior';
-
+    this.exteriorAdditionsGroup.add(...this.lights);
     const anchors = manifest.anchors;
     const findAnchor = (id: string): AnchorSpec | undefined => anchors.find((a) => a.id === id);
 
@@ -606,191 +488,100 @@ export class EnterableBuildingsManager {
       this.buildWeiheWaterfrontSteps(weihe);
     }
 
-    // 2. Register curated landmark doorway portals & glowing architectural indicators
-    this.registerCuratedPortals(findAnchor);
+    for (const e of HALL_ENTRANCES) {
+      const anchor = findAnchor(e.anchorId);
+      if (!anchor) continue;
+      const { id, yaw, width, depth, height } = e;
+      const x = anchor.x + e.x, z = anchor.z + e.z;
+      const y = terrainField.getHeight(anchor.x, anchor.z) + e.y;
+      const theme = id.startsWith('school_hall_') ? 'school_hall' : id;
+      let room: BuiltInterior;
+      switch (theme) {
+        case 'chaoran_hall': room = this.buildChaoranHallInterior(); break;
+        case 'museum_hall': room = this.buildMuseumHallInterior(); break;
+        case 'dinosaur_hall': room = this.buildDinosaurHallInterior(); break;
+        case 'school_hall': room = this.buildSchoolHallInterior(); break;
+        default: throw new Error(`Missing hall geometry: ${id}`);
+      }
+      this.mount({ id, x, y, z, yaw, theme, name: anchor.name, subtitle: '沿门厅步入 · 室内为推演布置' },
+        room, width, depth, height);
+    }
+    const { x, y, z, yaw } = cafeDoor;
+    this.mount({ id: 'heping_cafe', x, y: terrainField.getHeight(x, z) + y, z, yaw,
+      name: '老城书咖', theme: 'heping_cafe', subtitle: '沿街书咖 · 示意店址与布置' },
+      this.buildHepingCafeInterior(), 15, 13, 5.24);
     this.applyLighting('sunny');
   }
 
+  private mount(door: BuildingDoorPortal, room: BuiltInterior, width: number, depth: number, height: number) {
+    // All five distinct plans end at z=7 with 0.5 m of masonry. Recess the
+    // outer skin by 2 cm, within the overlap of the threshold and landing.
+    room.group.rotation.y = door.yaw;
+    room.group.position.set(door.x - 7.52 * Math.sin(door.yaw), door.y, door.z - 7.52 * Math.cos(door.yaw));
+    room.group.name = `interior_${door.id}`;
+    this.exteriorAdditionsGroup.add(room.group);
+    this.sites.push({door, room, width, depth, height});
+  }
+
   getPortals(): readonly BuildingDoorPortal[] {
-    return this.portals;
+    return this.sites.map(({door}) => ({...door}));
   }
 
-  getActiveInterior(): { id: string; name: string; subtitle: string; theme: BuildingDoorPortal['theme'] } | null {
-    return this.activeInterior ? { ...this.activeInterior } : null;
-  }
+  getActiveInterior() { return this.active?.door ?? null; }
 
-  findNearbyDoorPortal(
-    x: number,
-    y: number,
-    z: number,
-    nearbyBuildings: BuildingTuple[],
-  ): BuildingDoorPortal | null {
-    // 1. Curated landmark portals first
-    let bestPortal: BuildingDoorPortal | null = null;
-    let bestDistSq = Infinity;
-    for (let i = 0; i < this.portals.length; i++) {
-      const p = this.portals[i];
-      if (Math.abs(y - p.y) > 2.6) continue;
-      const dx = x - p.x;
-      const dz = z - p.z;
-      const dSq = dx * dx + dz * dz;
-      if (dSq <= p.radius * p.radius && dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestPortal = p;
+  /** The only result of passing a threshold is a location label. No controller writes. */
+  locate(x: number, y: number, z: number): BuildingDoorPortal | null {
+    this.active = null;
+    let near: BuildingDoorPortal | null = null;
+    for (const site of this.sites) {
+      const d = site.door, dx = x - d.x, dz = z - d.z, dy = y - d.y;
+      const u = dx * Math.cos(d.yaw) - dz * Math.sin(d.yaw);
+      const v = dx * Math.sin(d.yaw) + dz * Math.cos(d.yaw);
+      if (Math.abs(u) < site.width / 2 && v < -.02 && v > -site.depth && dy > -.25 && dy < site.height - .44) {
+        this.active = site;
+        return null;
       }
+      if (Math.abs(u) < 2.3 && v >= 0 && v < 4 && Math.abs(dy) < 1.3) near = d;
     }
-    if (bestPortal) return bestPortal;
+    return near;
+  }
 
-    // 2. Dynamic city building entry for modeled urban buildings when standing beside their facade
-    const localGroundY = terrainField.getHeight(x, z);
-    if (Math.abs(y - localGroundY) < 2.2 && nearbyBuildings.length > 0) {
-      let bestDyn: BuildingDoorPortal | null = null;
-      let bestOutside = 1.81;
-
-      for (let i = 0; i < nearbyBuildings.length; i++) {
-        const b = nearbyBuildings[i];
-        const cx = b[0];
-        const cz = b[1];
-        const w = b[2];
-        const d = b[3];
-        const h = b[4];
-        const rotY = b[5];
-
-        if (w < 6 || d < 6 || h < 4) continue;
-
-        // Fast broad-phase bounding sphere rejection
-        const maxHalf = Math.hypot(w * 0.5, d * 0.5) + 2.2;
-        const dx = x - cx;
-        const dz = z - cz;
-        if (dx * dx + dz * dz > maxHalf * maxHalf) continue;
-
-        // Transform world position into building-local coordinates (rotation by -rotY)
-        const cos = Math.cos(rotY);
-        const sin = Math.sin(rotY);
-        const lx = dx * cos - dz * sin;
-        const lz = dx * sin + dz * cos;
-        const hw = w * 0.5;
-        const hd = d * 0.5;
-
-        const ox = Math.max(0, Math.abs(lx) - hw);
-        const oz = Math.max(0, Math.abs(lz) - hd);
-        const distOutside = Math.hypot(ox, oz);
-
-        if (distOutside > 1.8 || distOutside >= bestOutside) continue;
-        // Skip if buried deep inside the building footprint
-        if (Math.abs(lx) < hw - 0.7 && Math.abs(lz) < hd - 0.7) continue;
-
-        const penX = hw - Math.abs(lx);
-        const penZ = hd - Math.abs(lz);
-        let outLocalX = 0;
-        let outLocalZ = 0;
-        let doorLocalX = lx;
-        let doorLocalZ = lz;
-
-        if (ox > oz || (ox === 0 && oz === 0 && penX < penZ)) {
-          outLocalX = lx >= 0 ? 1 : -1;
-          doorLocalX = outLocalX * (hw + 1.0);
-          doorLocalZ = Math.max(-hd + 0.8, Math.min(hd - 0.8, lz));
-        } else {
-          outLocalZ = lz >= 0 ? 1 : -1;
-          doorLocalX = Math.max(-hw + 0.8, Math.min(hw - 0.8, lx));
-          doorLocalZ = outLocalZ * (hd + 1.0);
-        }
-
-        const worldDoor = localToWorld(cx, cz, rotY, doorLocalX, 0, doorLocalZ);
-        const doorGroundY = terrainField.getHeight(worldDoor.x, worldDoor.z);
-        const worldOut = localDirToWorld(rotY, outLocalX, outLocalZ);
-
-        bestOutside = distOutside;
-        bestDyn = {
-          id: `city_bldg_${Math.round(cx)}_${Math.round(cz)}`,
-          name: h > 16 ? '诸城现代公寓大厅' : '诸城临街商铺室内',
-          subtitle: '点击 F 进入室内参观 · 亦可沿外墙攀爬屋顶',
-          theme: 'city_shop',
-          x: worldDoor.x,
-          y: doorGroundY,
-          z: worldDoor.z,
-          exitYaw: dirToYaw(worldOut.x, worldOut.z),
-          radius: 2.2,
-        };
-      }
-      if (bestDyn) return bestDyn;
+  // Two light slots follow the closest hall. Adding six hemispheres or all the
+  // local fixtures to the scene would brighten the entire city and recompile shaders.
+  private updateLights() {
+    for (const [i, light] of this.lights.entries()) {
+      const room = this.nearest?.room;
+      if (!room) { light.intensity = 0; continue; }
+      const source = room.pointLights[i];
+      light.copy(source.light);
+      light.position.applyQuaternion(room.group.quaternion).add(room.group.position);
+      light.intensity = 3 * (this.currentPreset === 'sunny' ? source.dayIntensity :
+        this.currentPreset === 'dusk' ? source.duskIntensity : source.nightIntensity);
     }
-
-    return null;
   }
 
-  isNearActiveExit(x: number, y: number, z: number): boolean {
-    if (!this.activeBuilt) return false;
-    const ep = this.activeBuilt.exitPos;
-    if (Math.abs(y - ep.y) > 1.65) return false;
-    const dx = x - ep.x;
-    const dz = z - ep.z;
-    return dx * dx + dz * dz <= 1.85 * 1.85;
-  }
-
-  enterBuilding(
-    portal: BuildingDoorPortal,
-    returnPose: InteriorExitReturn,
-  ): { spawnX: number; spawnY: number; spawnZ: number; spawnYaw: number } {
-    const built = this.getOrBuildInterior(portal.theme);
-    this.interiorGroup.clear();
-    this.interiorGroup.add(built.group);
-
-    this.activeBuilt = built;
-    this.activeInterior = {
-      id: portal.id,
-      name: portal.name,
-      subtitle: portal.subtitle,
-      theme: portal.theme,
-    };
-    this.activeReturnPose = { ...returnPose };
-    this.applyLightingToInterior(built, this.currentPreset);
-
-    return {
-      spawnX: built.spawn.x,
-      spawnY: built.spawn.y,
-      spawnZ: built.spawn.z,
-      spawnYaw: built.spawn.yaw,
-    };
-  }
-
-  exitBuilding(): InteriorExitReturn | null {
-    if (!this.activeReturnPose) return null;
-    const ret = { ...this.activeReturnPose };
-    this.interiorGroup.clear();
-    this.activeInterior = null;
-    this.activeBuilt = null;
-    this.activeReturnPose = null;
-    return ret;
-  }
-
-  updateTime(elapsedSec: number): void {
-    // Animate subtle exterior doorway portal rings & floating architectural diamonds
-    for (let i = 0; i < this.portalMarkers.length; i++) {
-      const m = this.portalMarkers[i];
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 2.4 + m.phase);
-      m.diamond.position.y = m.baseY + Math.sin(elapsedSec * 2.1 + m.phase) * 0.14;
-      m.diamond.rotation.y = elapsedSec * 1.15 + m.phase;
-      const s = 0.94 + pulse * 0.1;
-      m.ring.scale.set(s, s, 1);
-      m.ringMat.opacity = (this.currentPreset === 'night' ? 0.62 : 0.42) + pulse * 0.22;
+  updateTime(elapsedSec: number, camera: THREE.Vector3) {
+    let closest: Site | null = null, best = 65 * 65;
+    for (const site of this.sites) {
+      const dist = site.room.group.position.distanceToSquared(camera);
+      if (dist < best) { closest = site; best = dist; }
     }
-
-    // Animate active interior lanterns, glowing exhibit accents & exit welcome mat
-    if (this.activeBuilt) {
-      const lanterns = this.activeBuilt.animatedLanterns;
+    if (closest !== this.nearest) {
+      this.nearest = closest;
+      this.updateLights();
+    }
+    if (closest) {
+      const lanterns = closest.room.animatedLanterns;
       for (let i = 0; i < lanterns.length; i++) {
         const l = lanterns[i];
         l.obj.rotation.z = Math.sin(elapsedSec * 1.25 + l.phase) * l.amp;
         l.obj.rotation.x = Math.cos(elapsedSec * 0.95 + l.phase) * l.amp * 0.6;
       }
-      const accents = this.activeBuilt.animatedAccents;
+      const accents = closest.room.animatedAccents;
       for (let i = 0; i < accents.length; i++) {
         const a = accents[i];
         a.mat.emissiveIntensity = a.base + Math.sin(elapsedSec * a.speed + a.phase) * a.amp;
       }
-      this.activeBuilt.exitMatGlow.opacity = 0.72 + 0.18 * Math.sin(elapsedSec * 2.6);
     }
   }
 
@@ -803,39 +594,13 @@ export class EnterableBuildingsManager {
       m.emissiveIntensity = lanternEm;
     }
 
-    // Portal indicator markers glow softly brighter at dusk/night
-    const diaEm = preset === 'night' ? 1.15 : preset === 'dusk' ? 0.75 : 0.45;
-    for (const pm of this.portalMarkers) {
-      pm.diamondMat.emissiveIntensity = diaEm;
-    }
-
-    if (this.activeBuilt) {
-      this.applyLightingToInterior(this.activeBuilt, preset);
+    this.updateLights();
+    for (const { room } of this.sites) {
+      for (const wm of room.windowMats) {
+        wm.mat.emissiveIntensity = preset === 'sunny' ? wm.dayEmissive : preset === 'dusk' ? wm.duskEmissive : wm.nightEmissive;
+      }
     }
   }
-
-  private applyLightingToInterior(built: BuiltInterior, preset: LightingPreset): void {
-    if (preset === 'sunny') {
-      built.ambientLight.intensity = 1.05;
-    } else if (preset === 'dusk') {
-      built.ambientLight.intensity = 0.88;
-    } else {
-      built.ambientLight.intensity = 0.74;
-    }
-
-    for (const pl of built.pointLights) {
-      pl.light.intensity =
-        preset === 'sunny' ? pl.dayIntensity : preset === 'dusk' ? pl.duskIntensity : pl.nightIntensity;
-    }
-    for (const wm of built.windowMats) {
-      wm.mat.emissiveIntensity =
-        preset === 'sunny' ? wm.dayEmissive : preset === 'dusk' ? wm.duskEmissive : wm.nightEmissive;
-    }
-  }
-
-  // ============================================================================
-  // PART A — OPEN-WORLD ADDITIVE WALKABLE STAIRS, ACCESS BRIDGES & PORTAL MARKERS
-  // ============================================================================
 
   /**
    * 1. Chaoran Tai City Wall Granite Staircase, Over-Parapet Arch-Step Bridge & Hall Porch Steps
@@ -995,12 +760,8 @@ export class EnterableBuildingsManager {
       railMat: railStoneMat,
       railLeft: true,
       railRight: false,
-      solidUnder: false,
+      solidUnder: true,
     });
-    // Solid support block under the 6-step flight
-    const flightSup = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.65, 2.45), masonryMat);
-    flightSup.position.set(20.85, 10.95, 14.85);
-    group.add(flightSup);
 
     // Upper Over-Parapet Arch-Bridge Deck (x ∈ [18.45, 22.15], z ∈ [16.00, 18.50], top y = 12.52m)
     // Cleanly clears the x = 19.2 battlement merlons (top 12.40m) with zero clipping!
@@ -1227,272 +988,6 @@ export class EnterableBuildingsManager {
   }
 
   /**
-   * 3. Register all 6 curated enterable landmark portals & place sleek architectural doorway markers
-   */
-  private registerCuratedPortals(findAnchor: (id: string) => AnchorSpec | undefined): void {
-    const addPortal = (portal: BuildingDoorPortal, accentHex: number) => {
-      this.portals.push(portal);
-      this.addDoorwayIndicator(portal, accentHex, this.portals.length * 1.13);
-    };
-
-    // (1) Chaoran Tai Main Hall (on 10.9m terrace right at top of our new front porch steps!)
-    const chaoran = findAnchor('chaoran_tai');
-    if (chaoran) {
-      const baseY = terrainField.getHeight(chaoran.x, chaoran.z);
-      const rotY = Math.atan2(chaoran.spawn.x - chaoran.x, chaoran.spawn.z - chaoran.z);
-      const pos = localToWorld(chaoran.x, chaoran.z, rotY, 0, baseY + 11.28, 12.45);
-      const out = localDirToWorld(rotY, 0, 1);
-      addPortal(
-        {
-          id: 'chaoran_hall',
-          name: '超然台正阁 · 东坡诗词阁',
-          subtitle: '登临超然台正殿 · 赏苏轼《水调歌头》与二层观景木廊',
-          theme: 'chaoran_hall',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.4,
-        },
-        0xffc857,
-      );
-    }
-
-    // (2) Heping Street Old-Town Book Cafe (right outside storefront double doors on Renmin East Rd north sidewalk!)
-    const heping = findAnchor('heping_street');
-    if (heping) {
-      const baseY = terrainField.getHeight(heping.x, heping.z);
-      const yaw = heping.spawn.yaw;
-      const fx = -Math.sin(yaw);
-      const fz = -Math.cos(yaw);
-      const rotY = Math.atan2(-fz, fx); // matches hepingStreetShops.ts line 293!
-      const pos = localToWorld(heping.x, heping.z, rotY, 23.25, baseY, -10.15);
-      const out = localDirToWorld(rotY, 0, 1);
-      addPortal(
-        {
-          id: 'heping_cafe',
-          name: '和平街 · 老城书咖',
-          subtitle: '步入临街暖光书咖 · 手冲咖啡与满墙书架',
-          theme: 'heping_cafe',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.2,
-        },
-        0xffae52,
-      );
-    }
-
-    // (3) Zhucheng Museum Main Hall (top of grand north ceremonial entrance steps facing Weihe River!)
-    const museum = findAnchor('zhucheng_museum');
-    if (museum) {
-      const baseY = terrainField.getHeight(museum.x, museum.z);
-      const rotY = 0.126; // matches zhuchengMuseum.ts line 175!
-      const pos = localToWorld(museum.x, museum.z, rotY, 0, baseY + 1.5, -31.2);
-      const out = localDirToWorld(rotY, 0, -1);
-      addPortal(
-        {
-          id: 'museum_hall',
-          name: '诸城博物馆 · 齐鲁青铜展厅',
-          subtitle: '参观商周青铜大鼎、龙山黑陶与二层大理石回廊',
-          theme: 'museum_hall',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.6,
-        },
-        0xf2c96b,
-      );
-    }
-
-    // (4) Zhucheng Dinosaur Museum (top of pyramid museum entrance porch steps!)
-    const dino = findAnchor('dinosaur_park');
-    if (dino) {
-      const baseY = terrainField.getHeight(dino.x, dino.z);
-      const mx = 79.7;
-      const mz = 169.7;
-      const rotY = Math.atan2(-mx, -mz); // matches dinosaurPark.ts line 336!
-      const pos = localToWorld(dino.x + mx, dino.z + mz, rotY, 0, baseY + 0.85, 29.0);
-      const out = localDirToWorld(rotY, 0, 1);
-      addPortal(
-        {
-          id: 'dinosaur_hall',
-          name: '诸城恐龙博物馆 · 山东龙巨型骨架大厅',
-          subtitle: '零距离仰望巨型山东龙化石骨架与二层凌空观龙廊道',
-          theme: 'dinosaur_hall',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.8,
-        },
-        0x56d8ff,
-      );
-    }
-
-    // (5) Fanhua High School Teaching Hall (inner teaching wing facing central ceremonial courtyard!)
-    const fanhua = findAnchor('fanhua_high_school');
-    if (fanhua) {
-      const baseY = terrainField.getHeight(fanhua.x, fanhua.z);
-      const rotY = Math.atan2(fanhua.spawn.x - fanhua.x, fanhua.spawn.z - fanhua.z);
-      const pos = localToWorld(fanhua.x, fanhua.z, rotY, 26.1, baseY, -48.0);
-      const out = localDirToWorld(rotY, -1, 0);
-      addPortal(
-        {
-          id: 'school_hall_fanhua',
-          name: '繁华高中 · 教学大厅与阶梯教室',
-          subtitle: '走进校园阶梯教室 · 感受书声琅琅的青春课堂',
-          theme: 'school_hall',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.5,
-        },
-        0x66e3a8,
-      );
-    }
-
-    // (6) Weifang Engineering Technician College Main Hall (central blue-glass atrium entrance!)
-    const tech = findAnchor('weifang_tech_college');
-    if (tech) {
-      const baseY = terrainField.getHeight(tech.x, tech.z);
-      const rotY = Math.atan2(tech.spawn.x - tech.x, tech.spawn.z - tech.z);
-      const pos = localToWorld(tech.x, tech.z, rotY, 0, baseY, -17.5);
-      const out = localDirToWorld(rotY, 0, 1);
-      addPortal(
-        {
-          id: 'school_hall_tech',
-          name: '潍坊工程技师学院 · 实训教学大厅',
-          subtitle: '步入主教学楼玻璃中庭与多媒体阶梯报告厅',
-          theme: 'school_hall',
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          exitYaw: dirToYaw(out.x, out.z),
-          radius: 3.6,
-        },
-        0x5ce0d8,
-      );
-    }
-  }
-
-  /** Place a sleek glowing ground welcome ring + floating architectural diamond at an enterable doorway */
-  private addDoorwayIndicator(portal: BuildingDoorPortal, accentHex: number, phase: number): void {
-    const markerGroup = new THREE.Group();
-    markerGroup.name = `portal_marker_${portal.id}`;
-    markerGroup.position.set(portal.x, portal.y, portal.z);
-
-    // Subtle concentric glowing welcome ring on the ground
-    const ringTex = makeCanvasTex(256, 256, (ctx, w, h) => {
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const col = new THREE.Color(accentHex);
-      const r = Math.round(col.r * 255);
-      const g = Math.round(col.g * 255);
-      const b = Math.round(col.b * 255);
-
-      const grad = ctx.createRadialGradient(cx, cy, 42, cx, cy, 122);
-      grad.addColorStop(0, `rgba(${r},${g},${b},0.06)`);
-      grad.addColorStop(0.68, `rgba(${r},${g},${b},0.22)`);
-      grad.addColorStop(0.84, `rgba(${r},${g},${b},0.85)`);
-      grad.addColorStop(0.94, `rgba(255,255,255,0.92)`);
-      grad.addColorStop(1, `rgba(${r},${g},${b},0.0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-    });
-
-    const ringMat = new THREE.MeshBasicMaterial({
-      map: ringTex,
-      transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), ringMat);
-    ring.rotation.x = -Math.PI * 0.5;
-    ring.position.y = 0.045;
-    markerGroup.add(ring);
-
-    // Floating architectural diamond marker (octahedron) above the doorway welcome ring
-    const diamondMat = new THREE.MeshStandardMaterial({
-      color: accentHex,
-      emissive: new THREE.Color(accentHex),
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
-      metalness: 0.45,
-      transparent: true,
-      opacity: 0.88,
-    });
-    const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), diamondMat);
-    diamond.scale.set(0.85, 1.45, 0.85);
-    diamond.position.y = 2.15;
-    markerGroup.add(diamond);
-
-    // Crisp slim halo ring around the diamond
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.022, 8, 24),
-      new THREE.MeshBasicMaterial({
-        color: accentHex,
-        transparent: true,
-        opacity: 0.55,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    halo.rotation.x = Math.PI * 0.5;
-    diamond.add(halo);
-
-    markNonCollidable(markerGroup, true);
-    this.exteriorAdditionsGroup.add(markerGroup);
-    this.portalMarkers.push({
-      ring,
-      diamond,
-      baseY: 2.15,
-      phase,
-      ringMat,
-      diamondMat,
-    });
-  }
-
-  // ============================================================================
-  // PART C — 6 RICHLY MODELED, FULLY WALKABLE 3D BUILDING INTERIORS
-  // ============================================================================
-
-  private getOrBuildInterior(theme: InteriorTheme): BuiltInterior {
-    const existing = this.interiorCache.get(theme);
-    if (existing) return existing;
-
-    let built: BuiltInterior;
-    switch (theme) {
-      case 'chaoran_hall':
-        built = this.buildChaoranHallInterior();
-        break;
-      case 'heping_cafe':
-        built = this.buildHepingCafeInterior();
-        break;
-      case 'museum_hall':
-        built = this.buildMuseumHallInterior();
-        break;
-      case 'dinosaur_hall':
-        built = this.buildDinosaurHallInterior();
-        break;
-      case 'school_hall':
-        built = this.buildSchoolHallInterior();
-        break;
-      case 'city_shop':
-        built = this.buildCityShopInterior();
-        break;
-    }
-
-    this.interiorCache.set(theme, built);
-    return built;
-  }
-
-  /**
    * Interior 1: 超然台正阁 · 东坡诗词阁 (18m × 14m × 7.6m, x ∈ [-9, 9], z ∈ [-7, 7])
    */
   private buildChaoranHallInterior(): BuiltInterior {
@@ -1522,7 +1017,7 @@ export class EnterableBuildingsManager {
     });
 
     addRoomShell(group, -9, 9, -7, 7, 7.6, floorMat, wallMat, ceilingMat, darkWoodMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x4b1814, 0x6a201b);
+    addOpenDoor(group, 7.0, 0x4b1814, 0x6a201b);
 
     // Woven crimson-gold auspicious cloud central runner carpet (non-collidable)
     const rugTex = makeCanvasTex(256, 512, (ctx, w, h) => {
@@ -1880,30 +1375,20 @@ export class EnterableBuildingsManager {
     });
 
     // Warm Classical Interior Lighting
-    const ambientLight = new THREE.HemisphereLight(0xffe7c2, 0x5c3e2a, 1.0);
-    group.add(ambientLight);
     const p1 = new THREE.PointLight(0xffcb82, 2.2, 24, 1.3);
     p1.position.set(0, 5.8, -2.2);
     const p2 = new THREE.PointLight(0xffb866, 1.8, 22, 1.4);
     p2.position.set(0, 5.6, 3.2);
-    const p3 = new THREE.PointLight(0xffe0a8, 1.3, 16, 1.5);
-    p3.position.set(-5.8, 4.6, 0);
-    group.add(p1, p2, p3);
 
     return {
       group,
-      ambientLight,
       pointLights: [
         { light: p1, dayIntensity: 2.1, duskIntensity: 2.5, nightIntensity: 2.8 },
         { light: p2, dayIntensity: 1.7, duskIntensity: 2.1, nightIntensity: 2.4 },
-        { light: p3, dayIntensity: 1.2, duskIntensity: 1.5, nightIntensity: 1.8 },
       ],
       windowMats: [{ mat: windowMat, dayEmissive: 0.62, duskEmissive: 0.32, nightEmissive: 0.12 }],
       animatedLanterns,
       animatedAccents: [],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
     };
   }
 
@@ -1942,7 +1427,7 @@ export class EnterableBuildingsManager {
     });
 
     addRoomShell(group, -7, 7, -5, 7, 4.8, floorMat, wallMat, ceilingMat, walnutMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x3b2a1e, 0x5c3e28);
+    addOpenDoor(group, 7.0, 0x3b2a1e, 0x5c3e28);
 
     // Wide Floor-to-Ceiling Glass Storefront Windows flanking the South Door
     for (const sx of [-4.25, 4.25]) {
@@ -2178,30 +1663,20 @@ export class EnterableBuildingsManager {
     }
 
     // Warm Café Lighting
-    const ambientLight = new THREE.HemisphereLight(0xfff0d4, 0x70533c, 1.05);
-    group.add(ambientLight);
     const p1 = new THREE.PointLight(0xffd28e, 2.0, 18, 1.3);
     p1.position.set(0, 3.7, -1.8);
     const p2 = new THREE.PointLight(0xffca7a, 1.8, 18, 1.35);
     p2.position.set(-2.5, 3.6, 2.8);
-    const p3 = new THREE.PointLight(0xffca7a, 1.8, 18, 1.35);
-    p3.position.set(2.5, 3.6, 2.8);
-    group.add(p1, p2, p3);
 
     return {
       group,
-      ambientLight,
       pointLights: [
         { light: p1, dayIntensity: 1.9, duskIntensity: 2.3, nightIntensity: 2.6 },
         { light: p2, dayIntensity: 1.6, duskIntensity: 2.0, nightIntensity: 2.3 },
-        { light: p3, dayIntensity: 1.6, duskIntensity: 2.0, nightIntensity: 2.3 },
       ],
       windowMats: [{ mat: storefrontGlowMat, dayEmissive: 0.78, duskEmissive: 0.42, nightEmissive: 0.16 }],
       animatedLanterns: [],
       animatedAccents: [],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
     };
   }
 
@@ -2237,7 +1712,7 @@ export class EnterableBuildingsManager {
     });
 
     addRoomShell(group, -11, 11, -11, 7, 8.6, floorMat, wallMat, ceilingMat, bronzeTrimMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x6f5934, 0x3b352c);
+    addOpenDoor(group, 7.0, 0x6f5934, 0x3b352c);
 
     // Overhead Recessed Architectural Skylight Panels
     for (const sz of [-5.5, 0.5]) {
@@ -2453,30 +1928,20 @@ export class EnterableBuildingsManager {
     addBalustradeRun(group, -8.15, -6.88, 8.15, -6.88, 3.8, 1.02, bronzeTrimMat, glassMat);
 
     // Bright Grand Museum Lighting
-    const ambientLight = new THREE.HemisphereLight(0xfff6e5, 0x877b68, 1.15);
-    group.add(ambientLight);
     const p1 = new THREE.PointLight(0xfff1d6, 2.3, 28, 1.2);
     p1.position.set(0, 7.2, -2.2);
     const p2 = new THREE.PointLight(0xffe7ba, 1.8, 24, 1.3);
     p2.position.set(0, 6.8, 3.8);
-    const p3 = new THREE.PointLight(0xffdfb0, 1.6, 22, 1.3);
-    p3.position.set(0, 6.6, -8.4);
-    group.add(p1, p2, p3);
 
     return {
       group,
-      ambientLight,
       pointLights: [
         { light: p1, dayIntensity: 2.2, duskIntensity: 2.5, nightIntensity: 2.8 },
         { light: p2, dayIntensity: 1.7, duskIntensity: 2.0, nightIntensity: 2.3 },
-        { light: p3, dayIntensity: 1.5, duskIntensity: 1.9, nightIntensity: 2.2 },
       ],
       windowMats: [{ mat: skylightMat, dayEmissive: 0.85, duskEmissive: 0.55, nightEmissive: 0.32 }],
       animatedLanterns: [],
       animatedAccents: [],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
     };
   }
 
@@ -2518,7 +1983,7 @@ export class EnterableBuildingsManager {
     });
 
     addRoomShell(group, -12, 12, -11, 7, 10.6, floorMat, wallMat, ceilingMat, steelMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x3b4858, 0x242c38);
+    addOpenDoor(group, 7.0, 0x3b4858, 0x242c38);
 
     // Architectural Recessed Blue & Gold Exhibition Uplight Strips along walls
     for (const sx of [-11.88, 11.88]) {
@@ -2808,26 +2273,16 @@ export class EnterableBuildingsManager {
     addBalustradeRun(group, 6.35, -6.08, 9.45, -6.08, 4.02, 1.05, steelMat, glassMat);
 
     // Dramatic Exhibition Lighting (warm amber spotlight on fossil + cool museum blue ambient!)
-    const ambientLight = new THREE.HemisphereLight(0x9ec8f2, 0x3b3328, 0.92);
-    group.add(ambientLight);
     const p1 = new THREE.PointLight(0xffe1a8, 2.8, 28, 1.15);
     p1.position.set(1.2, 8.6, -1.6);
     const p2 = new THREE.PointLight(0x66c2ff, 1.8, 26, 1.3);
     p2.position.set(-7.5, 7.2, -3.5);
-    const p3 = new THREE.PointLight(0xffcb78, 1.8, 24, 1.3);
-    p3.position.set(6.5, 6.8, -5.5);
-    const p4 = new THREE.PointLight(0xffe8c2, 1.5, 22, 1.35);
-    p4.position.set(0, 5.5, 4.2);
-    group.add(p1, p2, p3, p4);
 
     return {
       group,
-      ambientLight,
       pointLights: [
         { light: p1, dayIntensity: 2.6, duskIntensity: 2.9, nightIntensity: 3.2 },
         { light: p2, dayIntensity: 1.5, duskIntensity: 1.9, nightIntensity: 2.3 },
-        { light: p3, dayIntensity: 1.6, duskIntensity: 2.0, nightIntensity: 2.3 },
-        { light: p4, dayIntensity: 1.4, duskIntensity: 1.7, nightIntensity: 2.0 },
       ],
       windowMats: [],
       animatedLanterns: [],
@@ -2835,9 +2290,6 @@ export class EnterableBuildingsManager {
         { mat: blueGlowMat, base: 0.92, amp: 0.22, speed: 1.8, phase: 0 },
         { mat: amberGlowMat, base: 0.85, amp: 0.18, speed: 2.2, phase: 1.2 },
       ],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
     };
   }
 
@@ -2874,7 +2326,7 @@ export class EnterableBuildingsManager {
     });
 
     addRoomShell(group, -9, 9, -7, 7, 5.4, floorMat, wallMat, ceilingMat, dadoMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x5c3e26, 0x8b623c);
+    addOpenDoor(group, 7.0, 0x5c3e26, 0x8b623c);
 
     // Raised Wooden Teacher Podium Platform on North Wall (z ∈ [-7.0, -4.4], y = 0.28m — walkable 1-step!)
     const podium = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.28, 2.55), oakMat);
@@ -3065,17 +2517,13 @@ export class EnterableBuildingsManager {
     }
 
     // Bright Crisp Classroom Lighting
-    const ambientLight = new THREE.HemisphereLight(0xf6faff, 0xa8a69d, 1.22);
-    group.add(ambientLight);
     const p1 = new THREE.PointLight(0xf7fbff, 1.9, 24, 1.2);
     p1.position.set(0, 4.7, -3.2);
     const p2 = new THREE.PointLight(0xf7fbff, 1.8, 24, 1.2);
     p2.position.set(0, 4.7, 2.5);
-    group.add(p1, p2);
 
     return {
       group,
-      ambientLight,
       pointLights: [
         { light: p1, dayIntensity: 1.8, duskIntensity: 2.1, nightIntensity: 2.4 },
         { light: p2, dayIntensity: 1.7, duskIntensity: 2.0, nightIntensity: 2.3 },
@@ -3086,265 +2534,6 @@ export class EnterableBuildingsManager {
       ],
       animatedLanterns: [],
       animatedAccents: [],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
-    };
-  }
-
-  /**
-   * Interior 6: 诸城临街精品客厅 / 商铺 (12m × 11m × 4.8m, x ∈ [-6, 6], z ∈ [-4, 7])
-   */
-  private buildCityShopInterior(): BuiltInterior {
-    const group = new THREE.Group();
-    group.name = 'interior_city_shop';
-
-    const woodTex = createWoodPlankTexture('#c29868', '#8d663e', 5, 5);
-    const floorMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.84 });
-    const accentWallMat = new THREE.MeshStandardMaterial({ color: 0xe2dbd0, roughness: 0.82 });
-    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.88 });
-    const oakMat = new THREE.MeshStandardMaterial({ color: 0x9e7145, roughness: 0.6 });
-    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x523722, roughness: 0.58 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.4, metalness: 0.62 });
-    const sofaMat = new THREE.MeshStandardMaterial({ color: 0xd9cfc1, roughness: 0.92 });
-    const pillowTerracotta = new THREE.MeshStandardMaterial({ color: 0xc26748, roughness: 0.88 });
-    const pillowSage = new THREE.MeshStandardMaterial({ color: 0x6f8f79, roughness: 0.88 });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xd8eef8,
-      roughness: 0.14,
-      metalness: 0.2,
-      transparent: true,
-      opacity: 0.28,
-    });
-    const winGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xdaf0ff,
-      emissive: new THREE.Color(0xfff4dd),
-      emissiveIntensity: 0.72,
-      roughness: 0.2,
-    });
-
-    addRoomShell(group, -6, 6, -4, 7, 4.8, floorMat, wallMat, ceilingMat, oakMat);
-    const exitMatGlow = addExitDoorway(group, 7.0, 0x3b2c20, 0x61442c);
-
-    // Wide Modern South Storefront / Balcony Windows
-    for (const sx of [-3.6, 3.6]) {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.4), winGlowMat);
-      win.rotation.y = Math.PI;
-      win.position.set(sx, 2.0, 6.94);
-      markNonCollidable(win);
-      group.add(win);
-    }
-
-    // Woven Soft Cream Area Rug (non-collidable)
-    const rug = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 3.4),
-      new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.96 }),
-    );
-    rug.rotation.x = -Math.PI * 0.5;
-    rug.position.set(0.8, 0.015, 0.6);
-    markNonCollidable(rug);
-    group.add(rug);
-
-    // Modern L-Shaped Lounge Sofa + Throw Pillows + Walnut Coffee Table
-    const sofaGroup = new THREE.Group();
-    sofaGroup.position.set(0.8, 0, -1.2);
-    const mainSeat = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.42, 0.96), sofaMat);
-    mainSeat.position.set(0, 0.25, 0);
-    mainSeat.castShadow = true;
-    const mainBack = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.56, 0.24), sofaMat);
-    mainBack.position.set(0, 0.68, -0.38);
-    const chaise = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.42, 1.92), sofaMat);
-    chaise.position.set(-1.07, 0.25, 0.72);
-    chaise.castShadow = true;
-    const p1m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.16), pillowTerracotta);
-    p1m.position.set(-1.0, 0.62, -0.18);
-    p1m.rotation.z = 0.12;
-    const p2m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.16), pillowSage);
-    p2m.position.set(0.95, 0.62, -0.18);
-    p2m.rotation.z = -0.14;
-    sofaGroup.add(mainSeat, mainBack, chaise, p1m, p2m);
-    group.add(sofaGroup);
-
-    // Walnut Coffee Table with Tea Tray
-    const cTable = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.85), walnutMat);
-    cTable.position.set(1.1, 0.44, 0.65);
-    cTable.castShadow = true;
-    for (const sx of [-0.65, 0.65]) {
-      for (const sz of [-0.32, 0.32]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.42, 8), steelMat);
-        leg.position.set(1.1 + sx, 0.21, 0.65 + sz);
-        group.add(leg);
-      }
-    }
-    const vase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.1, 0.22, 10),
-      new THREE.MeshStandardMaterial({ color: 0xe8e2d8, roughness: 0.3 }),
-    );
-    vase.position.set(1.3, 0.59, 0.62);
-    group.add(cTable, vase);
-
-    // Framed Zhucheng Landscape Artwork on North Feature Wall (Chaoran Tai & Weihe Sunset CanvasTexture!)
-    const artTex = makeCanvasTex(512, 288, (ctx, w, h) => {
-      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
-      sky.addColorStop(0, '#446894');
-      sky.addColorStop(0.55, '#d98a5b');
-      sky.addColorStop(1, '#f7cf86');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-      // Warm sun disc
-      ctx.fillStyle = '#fff1c2';
-      ctx.beginPath();
-      ctx.arc(365, 92, 34, 0, Math.PI * 2);
-      ctx.fill();
-      // Distant hills & Chaoran Tai silhouette
-      ctx.fillStyle = '#4e5563';
-      ctx.beginPath();
-      ctx.moveTo(0, 192);
-      ctx.quadraticCurveTo(140, 145, 290, 180);
-      ctx.quadraticCurveTo(410, 155, w, 195);
-      ctx.lineTo(w, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fill();
-      // Chaoran Tai bastion & pavilion silhouette
-      ctx.fillStyle = '#2a2d36';
-      ctx.fillRect(150, 138, 128, 48);
-      ctx.beginPath();
-      ctx.moveTo(166, 138);
-      ctx.lineTo(214, 104);
-      ctx.lineTo(262, 138);
-      ctx.closePath();
-      ctx.fill();
-      // Shimmering Weihe River water foreground
-      const river = ctx.createLinearGradient(0, 195, 0, h);
-      river.addColorStop(0, '#d89a66');
-      river.addColorStop(1, '#3b5878');
-      ctx.fillStyle = river;
-      ctx.fillRect(0, 195, w, h - 195);
-    });
-    const artFrame = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.72, 0.08), walnutMat);
-    artFrame.position.set(1.2, 2.35, -3.93);
-    const artCanvas = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.78, 1.5),
-      new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.65 }),
-    );
-    artCanvas.position.set(1.2, 2.35, -3.88);
-    group.add(artFrame, artCanvas);
-
-    // East Wall Boutique Display Shelving & Decorative Goods
-    const shelfUnit = new THREE.Group();
-    shelfUnit.position.set(5.45, 0, 0.6);
-    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.82, 5.4), accentWallMat);
-    cabinet.position.y = 0.41;
-    cabinet.castShadow = true;
-    shelfUnit.add(cabinet);
-    for (let s = 0; s < 3; s++) {
-      const sy = 1.45 + s * 0.72;
-      const sh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 5.2), oakMat);
-      sh.position.set(0.16, sy, 0);
-      shelfUnit.add(sh);
-      for (let k = -2; k <= 2; k++) {
-        const item = new THREE.Mesh(
-          k % 2 === 0 ? new THREE.CylinderGeometry(0.09, 0.12, 0.28, 10) : new THREE.BoxGeometry(0.24, 0.24, 0.24),
-          k % 2 === 0 ? pillowSage : pillowTerracotta,
-        );
-        item.position.set(0.14, sy + 0.17, k * 0.95);
-        shelfUnit.add(item);
-      }
-    }
-    group.add(shelfUnit);
-
-    // Warm Tripod Floor Lamp & Potted Indoor Olive Plant
-    const lampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0cc,
-      emissive: new THREE.Color(0xffbe66),
-      emissiveIntensity: 1.05,
-      roughness: 0.4,
-    });
-    const fLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.72, 8), steelMat);
-    fLampPole.position.set(3.25, 0.86, -1.5);
-    const fLampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.36, 12), lampShadeMat);
-    fLampShade.position.set(3.25, 1.78, -1.5);
-    group.add(fLampPole, fLampShade);
-
-    const potMat = new THREE.MeshStandardMaterial({ color: 0xdcd6cb, roughness: 0.78 });
-    const plantLeafMat = new THREE.MeshStandardMaterial({ color: 0x457d4d, roughness: 0.76 });
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.52, 10), potMat);
-    pot.position.set(4.5, 0.26, -2.9);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 6), walnutMat);
-    trunk.position.set(4.5, 0.9, -2.9);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), plantLeafMat);
-    crown.position.set(4.5, 1.55, -2.9);
-    group.add(pot, trunk, crown);
-
-    // WALKABLE LOFT STAIRCASE along West Wall (x = -4.95, climbing NORTH z = +3.3 -> -1.1, y = 0 -> 2.40m)
-    addWalkableStaircase(group, {
-      startX: -4.95,
-      startY: 0.0,
-      startZ: 3.3,
-      dirX: 0,
-      dirZ: -1,
-      length: 4.4,
-      height: 2.4,
-      width: 1.7,
-      stepCount: 10, // rise 0.24m, tread 0.44m
-      treadMat: oakMat,
-      riserMat: steelMat,
-      railMat: steelMat,
-      railLeft: false,
-      railRight: true,
-      solidUnder: false,
-    });
-
-    // Cozy 2nd-Level Reading Loft Deck (y = 2.40m, x ∈ [-6.0, -1.6], z ∈ [-4.0, -1.1])
-    // Full 2.40m headroom beneath the 4.80m ceiling!
-    const loftSlab = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 2.9), floorMat);
-    loftSlab.position.set(-3.8, 2.29, -2.55);
-    loftSlab.castShadow = true;
-    loftSlab.receiveShadow = true;
-    group.add(loftSlab);
-    // Corner support column under loft
-    const loftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 0.16), steelMat);
-    loftPost.position.set(-1.72, 1.1, -1.22);
-    group.add(loftPost);
-
-    // Sleek Glass-and-Steel Loft Balustrades
-    addBalustradeRun(group, -1.68, -3.92, -1.68, -1.18, 2.4, 0.94, steelMat, glassMat);
-    addBalustradeRun(group, -4.05, -1.18, -1.68, -1.18, 2.4, 0.94, steelMat, glassMat);
-
-    // Loft Cozy Reading Nook (armchair + mini bookshelf + warm lamp)
-    const loftChair = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.46, 0.85), pillowTerracotta);
-    loftChair.position.set(-2.6, 2.63, -3.1);
-    const loftShelf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 0.36), oakMat);
-    loftShelf.position.set(-4.6, 2.82, -3.72);
-    group.add(loftChair, loftShelf);
-
-    // Warm Modern Townhouse Lighting
-    const ambientLight = new THREE.HemisphereLight(0xfff4e2, 0x826f5a, 1.08);
-    group.add(ambientLight);
-    const p1 = new THREE.PointLight(0xffdfb0, 1.9, 18, 1.3);
-    p1.position.set(1.2, 4.1, 0.4);
-    const p2 = new THREE.PointLight(0xffcfa0, 1.5, 14, 1.4);
-    p2.position.set(-3.4, 4.1, -2.2);
-    const p3 = new THREE.PointLight(0xffe6c4, 1.4, 16, 1.4);
-    p3.position.set(0, 3.8, 4.5);
-    group.add(p1, p2, p3);
-
-    return {
-      group,
-      ambientLight,
-      pointLights: [
-        { light: p1, dayIntensity: 1.8, duskIntensity: 2.2, nightIntensity: 2.5 },
-        { light: p2, dayIntensity: 1.4, duskIntensity: 1.8, nightIntensity: 2.1 },
-        { light: p3, dayIntensity: 1.3, duskIntensity: 1.7, nightIntensity: 2.0 },
-      ],
-      windowMats: [{ mat: winGlowMat, dayEmissive: 0.78, duskEmissive: 0.38, nightEmissive: 0.14 }],
-      animatedLanterns: [],
-      animatedAccents: [],
-      exitMatGlow,
-      exitPos: { x: 0, y: 0, z: 6.85 },
-      spawn: { x: 0, y: 0, z: 3.6, yaw: 0 },
     };
   }
 }

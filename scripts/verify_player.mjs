@@ -3,6 +3,7 @@
  * Strictly uses ONE Chrome CDP instance on isolated ports (preview 4181, CDP 9335)
  * so it never collides with scripts/verify_views.mjs.
  */
+import { walkThreshold } from './walk_thresholds.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -190,31 +191,19 @@ const SHOTS = [
   {
     name: '08_interior_chaoran_hall',
     url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=walk_tp&lighting=sunny`,
-    evalJs: `(() => {
-      const p = window.__ZHUCHENG_PLAYER__;
-      p.enterPortal('chaoran_hall');
-      p.setLookAngles(0.18, -0.05);
-    })()`,
+    evalJs: `(${walkThreshold.toString()})(window.__ZHUCHENG_PLAYER__.getPortals().find(d=>d.id==='chaoran_hall'), false)`,
     waitMs: 850,
   },
   {
     name: '09_interior_dinosaur_hall',
     url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=walk_tp&lighting=sunny`,
-    evalJs: `(() => {
-      const p = window.__ZHUCHENG_PLAYER__;
-      p.enterPortal('dinosaur_hall');
-      p.setLookAngles(-0.22, 0.06);
-    })()`,
+    evalJs: `(${walkThreshold.toString()})(window.__ZHUCHENG_PLAYER__.getPortals().find(d=>d.id==='dinosaur_hall'), false)`,
     waitMs: 850,
   },
   {
     name: '10_interior_heping_cafe',
     url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=walk_tp&lighting=dusk`,
-    evalJs: `(() => {
-      const p = window.__ZHUCHENG_PLAYER__;
-      p.enterPortal('heping_cafe');
-      p.setLookAngles(0.28, -0.06);
-    })()`,
+    evalJs: `(${walkThreshold.toString()})(window.__ZHUCHENG_PLAYER__.getPortals().find(d=>d.id==='heping_cafe'), false)`,
     waitMs: 850,
   },
   {
@@ -358,7 +347,8 @@ async function main() {
       await sleep(2400);
 
       if (shot.evalJs) {
-        await cdp.send('Runtime.evaluate', { expression: shot.evalJs });
+        const check = await cdp.send('Runtime.evaluate', { expression: shot.evalJs, awaitPromise: true });
+        if (check.exceptionDetails) throw new Error(`${shot.name}: ${check.exceptionDetails.exception?.description ?? check.exceptionDetails.text}`);
         await sleep(shot.waitMs ?? 700);
       }
 

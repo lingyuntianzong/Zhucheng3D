@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
+import { addHallFrame, DOOR_HEIGHT, DOOR_WIDTH, HALL_LAYOUTS, hallShell } from './hallEntrances';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
@@ -260,9 +261,8 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
 
     // Local +Z faces EAST toward S220 龙华街 (road centerline at local z ≈ +7.6 m)
     // Local -Z goes WEST into campus; Local +X is NORTH (繁华路); Local -X is SOUTH (南湖)
-    const dirX = anchor.spawn.x - anchor.x;
-    const dirZ = anchor.spawn.z - anchor.z;
-    const rotY = Math.atan2(dirX, dirZ);
+    const entry = HALL_LAYOUTS.fanhua;
+    const rotY = entry.rotation;
     root.rotation.y = rotY;
 
     const anchorY = terrainField.getHeight(anchor.x, anchor.z);
@@ -455,11 +455,11 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
       addBox(56, 4.0, 0.65, warmStoneMat, sx * 79, fy + 0.2, gz);
     }
 
-    // Stainless steel accordion folding gate across central opening + yellow-black forecourt roadblocks
+    // Retract the accordion to the south pier; keep the two pedestrian arches open.
     const dummy = new THREE.Object3D();
     const gateBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 1.5, 0.14), foldSteelMat, 22);
     for (let i = 0; i < 22; i++) {
-      dummy.position.set(-7.6 + i * 0.72, 0.76, gz + 0.8);
+      dummy.position.set(-7.3 + i * 0.18, 0.76, gz + 0.8);
       dummy.rotation.set(0, 0, i % 2 === 0 ? 0.2 : -0.2);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -468,9 +468,9 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     gateBars.instanceMatrix.needsUpdate = true;
     root.add(gateBars);
 
-    for (const bx of [-3.6, 3.6]) {
-      addBox(5.6, 0.95, 0.25, yellowBarrierMat, bx, 0.58, gz + 6.5);
-      addBox(5.6, 0.18, 0.3, blackBarrierMat, bx, 0.15, gz + 6.5);
+    for (const bx of [-4.4, 4.4]) {
+      addBox(4.0, 0.95, 0.25, yellowBarrierMat, bx, 0.58, gz + 6.5);
+      addBox(4.0, 0.18, 0.3, blackBarrierMat, bx, 0.15, gz + 6.5);
     }
 
     // Signature long row of pale granite sphere bollards across the entire S220 forecourt plaza!
@@ -549,12 +549,28 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
       wideMat: THREE.Material,
       narrowMat: THREE.Material,
       ridgeAlongX: boolean,
+      teachingHall = false,
     ) => {
       const by = landY(cx, cz);
       const mats = ridgeAlongX
         ? [narrowMat, narrowMat, flatRoofMat, flatRoofMat, wideMat, wideMat]
         : [wideMat, wideMat, flatRoofMat, flatRoofMat, narrowMat, narrowMat];
-      addBox(w, h, d, mats, cx, by + h * 0.5, cz);
+      if (teachingHall) {
+        // Orient the open face toward the plaza (−X), swapping the long/short
+        // facade materials with the axes so the original window rhythm survives.
+        const wing = new THREE.Mesh(
+          hallShell(d, h, w, DOOR_WIDTH, entry.y + DOOR_HEIGHT),
+          [narrowMat, narrowMat, flatRoofMat, flatRoofMat, wideMat, wideMat],
+        );
+        wing.position.set(cx, by + h / 2, cz);
+        wing.rotation.y = entry.yaw;
+        wing.castShadow = wing.receiveShadow = true;
+        root.add(wing);
+        addHallFrame(root, entry, warmStoneMat);
+        addBox(3.2, 0.25, 7, creamWallMat, entry.x - 1.55, entry.y - 0.14, entry.z);
+      } else {
+        addBox(w, h, d, mats, cx, by + h * 0.5, cz);
+      }
       addFoundationSkirt(root, cx, cz, w + 0.4, d + 0.4, 1.8, warmStoneMat, by + 0.04);
       const roof = new THREE.Mesh(
         createHippedRoof(w + 1.4, d + 1.4, ridgeAlongX ? w - 6 : 0.6, ridgeAlongX ? 0.6 : d - 6, 3.2),
@@ -567,7 +583,14 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
 
     for (const sx of [-1, 1]) {
       // Inner teaching wing lining the ceremonial central plaza
-      addPitchedBuilding(sx * 34, -56, 13.5, 58, teachH, teachLong, teachShort, false);
+      if (sx > 0) {
+        // Deepen only the court side of this wing; keep both transverse corridors
+        // clear of the rear corners of the room and align the door between trees.
+        const depth = entry.depth + 0.6;
+        addPitchedBuilding(entry.x + depth / 2, entry.z, depth, 58, teachH, teachLong, teachShort, false, true);
+      } else {
+        addPitchedBuilding(-34, -56, 13.5, 58, teachH, teachLong, teachShort, false);
+      }
       // Outer parallel teaching wing creating a formal courtyard
       addPitchedBuilding(sx * 64, -58, 13.5, 52, teachH, teachLong, teachShort, false);
       // Connecting east & west transverse corridor wings completing the U/courtyard cluster

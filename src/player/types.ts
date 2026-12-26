@@ -29,7 +29,7 @@ export interface PlayerInput {
 }
 
 export interface InteractPrompt {
-  kind: 'vehicle' | 'enter_building' | 'exit_building' | 'climb';
+  kind: 'vehicle' | 'enter_building' | 'climb';
   key: string;
   label: string;
   sublabel?: string;
@@ -97,26 +97,17 @@ export interface HorizontalResolveResult {
   normalZ: number;
 }
 
-export interface InteriorExitReturn {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-}
-
 export interface BuildingDoorPortal {
   id: string;
   name: string;
   subtitle: string;
-  theme: 'chaoran_hall' | 'heping_cafe' | 'museum_hall' | 'dinosaur_hall' | 'school_hall' | 'city_shop';
-  /** World position of the doorway trigger */
+  theme: 'chaoran_hall' | 'heping_cafe' | 'museum_hall' | 'dinosaur_hall' | 'school_hall';
+  /** World position of the physical threshold */
   x: number;
   y: number;
   z: number;
-  /** Outward facing yaw when exiting back outside */
-  exitYaw: number;
-  /** Trigger radius in meters */
-  radius: number;
+  /** Facing inward: walk along (-sin(yaw), -cos(yaw)) to enter. */
+  yaw: number;
 }
 
 /** Shared minimal interface for the collision world consumed by PlayerController & PlayerCamera */
@@ -156,6 +147,5 @@ export interface IWorldCollision {
   ): LedgeHit;
   /** Raycast for third-person camera spring-arm collision pullback */
   raycastCamera(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): number;
-  /** Set an override collision root (e.g., when inside an enterable building interior) */
-  setInteriorOverride(root: THREE.Object3D | null): void;
+
 }

@@ -78,18 +78,13 @@ body.theme-night .player-dock-btn.summon {
   color: #fff;
 }
 
-.player-dock-btn.interior-exit {
-  background: linear-gradient(135deg, #27a88b, #1d8a72);
-  color: #fff;
-}
-
 .player-dock-sep {
   width: 1px;
   height: 20px;
   background: rgba(120, 140, 160, 0.28);
 }
 
-/* Contextual Bottom-Center Interaction Pill ([F] 上车 / [F] 进入建筑 / [E] 攀爬) */
+/* Contextual Bottom-Center Interaction Pill ([F] 上车 / 步行进门 / [E] 攀爬) */
 .player-interact-pill {
   position: fixed;
   bottom: 84px;
@@ -300,21 +295,6 @@ body.theme-night .vitals-bar-track {
 
 .underwater-overlay.active {
   opacity: 1;
-}
-
-/* Smooth Doorway Transition Flash when entering/exiting modeled buildings */
-.interior-fade-overlay {
-  position: fixed;
-  inset: 0;
-  background: #0d1522;
-  pointer-events: none;
-  z-index: 30;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.interior-fade-overlay.active {
-  opacity: 0.92;
 }
 
 /* Interior Room Location Banner */

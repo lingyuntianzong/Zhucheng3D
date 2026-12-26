@@ -3,7 +3,6 @@ import { AnchorSpec, LightingPreset, WorldManifest } from '../types/world';
 import { WorldManager } from '../world/worldManager';
 import { WaterPhysicsMap } from '../world/waterPhysics';
 import { terrainField } from '../world/terrain';
-import { TrafficSystem } from '../world/traffic';
 import { VehicleController, VehicleState } from '../vehicle/vehicleController';
 import { CameraController } from '../camera/cameraController';
 import { CharacterModel } from './characterModel';
@@ -29,7 +28,6 @@ export interface PlayerSystemDeps {
   canvas: HTMLCanvasElement;
   manifest: WorldManifest;
   world: WorldManager;
-  traffic: TrafficSystem;
   waterPhysics: WaterPhysicsMap;
   vehicle: VehicleController;
   camCtrl: CameraController;
@@ -48,8 +46,6 @@ declare global {
       summonVehicle: () => void;
       enterVehicle: () => boolean;
       exitVehicle: () => boolean;
-      enterPortal: (portalId: string) => boolean;
-      exitInterior: () => boolean;
       setSimulatedInput: (partial: Partial<PlayerInput> | null) => void;
       getState: () => PlayerState;
       getPortals: () => readonly BuildingDoorPortal[];
@@ -87,7 +83,6 @@ export class PlayerSystem {
   private simulatedInput: Partial<PlayerInput> | null = null;
 
   private nearbyPortal: BuildingDoorPortal | null = null;
-  private portalScanTimer = 0;
   private hudSyncTimer = 0;
 
   constructor(deps: PlayerSystemDeps) {
@@ -124,7 +119,6 @@ export class PlayerSystem {
       onToggleFreeCam: () => this.toggleFreeCam(),
       onCycleCapStyle: () => this.cycleCapStyle(),
       onInteractClick: () => this.triggerInteract(),
-      onExitInterior: () => this.exitInterior(),
       onTogglePointerLock: () => {
         if (this.playerCamera.isPointerLocked()) {
           this.playerCamera.exitPointerLock();
@@ -138,7 +132,6 @@ export class PlayerSystem {
     deps.scene.add(this.character.root);
     deps.scene.add(this.effects.group);
     deps.scene.add(this.buildings.exteriorAdditionsGroup);
-    deps.scene.add(this.buildings.interiorGroup);
     deps.scene.add(this.summonMgr.fxGroup);
 
     const snap = this.controller.getStateSnapshot();
@@ -238,13 +231,6 @@ export class PlayerSystem {
       summonVehicle: () => this.summonVehicle(),
       enterVehicle: () => this.enterVehicle(true),
       exitVehicle: () => (this.lastVehicleState ? this.exitVehicle(this.lastVehicleState) : false),
-      enterPortal: (portalId: string) => {
-        const portal = this.buildings.getPortals().find((p) => p.id === portalId);
-        if (!portal) return false;
-        this.enterBuilding(portal);
-        return true;
-      },
-      exitInterior: () => this.exitInterior(),
       setSimulatedInput: (partial) => {
         this.simulatedInput = partial;
       },
@@ -308,9 +294,6 @@ export class PlayerSystem {
 
   /** Spawn player standing neatly beside the supercar facing the landmark */
   spawnOnFootNearAnchor(anchor: AnchorSpec): void {
-    if (this.buildings.getActiveInterior()) {
-      this.exitInterior(true);
-    }
 
     const sx = anchor.spawn.x;
     const sz = anchor.spawn.z;
@@ -352,9 +335,6 @@ export class PlayerSystem {
   }
 
   onAnchorTeleport(anchor: AnchorSpec): void {
-    if (this.buildings.getActiveInterior()) {
-      this.exitInterior(true);
-    }
     if (this.controlMode === 'foot') {
       this.spawnOnFootNearAnchor(anchor);
     }
@@ -453,10 +433,6 @@ export class PlayerSystem {
   }
 
   toggleFreeCam(): void {
-    if (this.isInsideInterior()) {
-      this.deps.showToast('🏛 室内探索不支持高空自由航拍，请先按 F 离开建筑');
-      return;
-    }
     if (this.deps.camCtrl.getMode() === 'free') {
       this.setPerspective(this.perspective, true);
     } else {
@@ -473,7 +449,7 @@ export class PlayerSystem {
       return;
     }
     if (this.controlMode === 'vehicle') {
-      this.deps.showToast('🏎 您已经在驾驶超跑中（按 F 下车，按 G 切换车型）');
+      this.deps.showToast('🏎 你已在车内（按 F 下车，按 G 切换车型）');
       return;
     }
     const pos = this.controller.getPosition();
@@ -557,7 +533,7 @@ export class PlayerSystem {
       return;
     }
     if (this.isInsideInterior()) {
-      this.exitInterior();
+      this.deps.showToast('沿门厅走回室外再上车');
       return;
     }
     const vState = this.lastVehicleState;
@@ -568,62 +544,7 @@ export class PlayerSystem {
     this.enterVehicle(true);
   }
 
-  private enterBuilding(portal: BuildingDoorPortal): void {
-    const pos = this.controller.getPosition();
-    const returnPose = {
-      x: pos.x,
-      y: pos.y,
-      z: pos.z,
-      yaw: this.playerCamera.getYaw(),
-    };
-
-    this.playerHud.flashTransition(260);
-    const spawn = this.buildings.enterBuilding(portal, returnPose);
-
-    // Hide exterior city layers so interior lighting & shadow maps are 100% crisp and glitch-free
-    this.deps.world.root.visible = false;
-    this.deps.traffic.group.visible = false;
-    this.deps.vehicle.setAllVisible(false);
-    this.buildings.exteriorAdditionsGroup.visible = false;
-    this.summonMgr.fxGroup.visible = false;
-    this.buildings.interiorGroup.visible = true;
-
-    this.collision.setInteriorOverride(this.buildings.interiorGroup);
-    this.collision.updateFocus(spawn.spawnX, spawn.spawnY, spawn.spawnZ, true);
-    this.controller.teleport(spawn.spawnX, spawn.spawnY, spawn.spawnZ, spawn.spawnYaw);
-    this.playerCamera.snapToPlayer(spawn.spawnX, spawn.spawnY, spawn.spawnZ, spawn.spawnYaw, -0.1);
-    this.syncCharacterImmediate();
-
-    this.deps.showToast(`🏛 已进入【${portal.name}】· 可上下室内楼梯参观，回到门口按 F 离开`);
-  }
-
-  exitInterior(silent = false): boolean {
-    const ret = this.buildings.exitBuilding();
-    if (!ret) return false;
-
-    if (!silent) this.playerHud.flashTransition(240);
-
-    // Restore exterior city layers
-    this.buildings.interiorGroup.visible = false;
-    this.deps.world.root.visible = true;
-    this.deps.traffic.group.visible = true;
-    this.deps.vehicle.setAllVisible(true);
-    this.buildings.exteriorAdditionsGroup.visible = true;
-
-    this.collision.setInteriorOverride(null);
-    this.deps.world.updateStreaming(ret.x, ret.z, true);
-    this.collision.updateFocus(ret.x, ret.y, ret.z, true);
-    this.controller.teleport(ret.x, ret.y, ret.z, ret.yaw);
-    this.playerCamera.snapToPlayer(ret.x, ret.y, ret.z, ret.yaw, -0.14);
-    this.syncCharacterImmediate();
-
-    if (!silent) {
-      this.deps.showToast('🚪 已走出建筑回到诸城街景');
-    }
-    return true;
-  }
-
-  /** Context-sensitive `F` key interaction: exit vehicle / enter or exit building / enter vehicle */
+  /** F is for the car. Walking through a doorway never needs an action. */
   triggerInteract(): void {
     if (this.isFreeOrTourCamera()) return;
 
@@ -634,33 +555,22 @@ export class PlayerSystem {
       return;
     }
 
-    // On foot inside an enterable building interior
     if (this.isInsideInterior()) {
-      const pos = this.controller.getPosition();
-      if (this.buildings.isNearActiveExit(pos.x, pos.y, pos.z)) {
-        this.exitInterior();
-      } else {
-        this.deps.showToast('🚪 走到发光出口地垫处按 F，或点击顶部「离开建筑」按钮返回室外');
-      }
+      this.deps.showToast('从门口直接走回街道');
       return;
     }
-
-    // On foot outdoors: compare vehicle proximity vs nearby enterable door portal
     const pos = this.controller.getPosition();
     const vState = this.lastVehicleState;
     const vDist = vState ? Math.hypot(vState.x - pos.x, vState.z - pos.z) : Infinity;
     const vVertDiff = vState ? Math.abs(vState.y - pos.y) : Infinity;
     const canBoardCar = vDist <= 5.0 && vVertDiff <= 2.6;
 
-    const portal = this.nearbyPortal;
-    const portalDist = portal ? Math.hypot(portal.x - pos.x, portal.z - pos.z) : Infinity;
-
-    if (canBoardCar && (!portal || vDist <= portalDist + 0.6)) {
+    if (canBoardCar) {
       this.enterVehicle(false);
-    } else if (portal) {
-      this.enterBuilding(portal);
+    } else if (this.nearbyPortal) {
+      this.deps.showToast('直接走进门厅即可');
     } else if (vState) {
-      this.deps.showToast(`🚗 超跑距离 ${Math.round(vDist)}m · 按 B 一键召唤至身旁，或走近建筑门口按 F 进入`);
+      this.deps.showToast(`🚗 超跑距离 ${Math.round(vDist)}m · 按 B 一键召唤至身旁，建筑可从敞开的门直接步入`);
     }
   }
 
@@ -668,13 +578,11 @@ export class PlayerSystem {
   update(dt: number, elapsedSec: number, vehicleState: VehicleState): PlayerState {
     this.lastVehicleState = vehicleState;
 
-    // Update animated summon glide & beacons, building doorway rings, and player particle pools
+    // Update animated summon glide & beacons, nearby room lights, and player particle pools
     this.summonMgr.update(dt, this.deps.vehicle);
-    this.buildings.updateTime(elapsedSec);
+    this.buildings.updateTime(elapsedSec, this.deps.camCtrl.camera.position);
     const pPos = this.controller.getPosition();
-    const localWaterY = this.isInsideInterior()
-      ? -100
-      : terrainField.getWaterSurfaceY(pPos.x, pPos.z);
+    const localWaterY = terrainField.getWaterSurfaceY(pPos.x, pPos.z);
     this.effects.update(dt, localWaterY);
 
     const freeOrTour = this.isFreeOrTourCamera();
@@ -710,39 +618,19 @@ export class PlayerSystem {
         if (this.simulatedInput.climbPressed) this.simulatedInput.climbPressed = false;
       }
 
-      // Scan nearby enterable doorways at ~10Hz
-      this.portalScanTimer += dt;
-      if (this.portalScanTimer >= 0.1) {
-        this.portalScanTimer = 0;
-        if (!this.isInsideInterior()) {
-          const nearbyBldgs = this.deps.world.getNearbyBuildings(snap.x, snap.z, 32);
-          this.nearbyPortal = this.buildings.findNearbyDoorPortal(snap.x, snap.y, snap.z, nearbyBldgs);
-        } else {
-          this.nearbyPortal = null;
-        }
-      }
-
+      this.nearbyPortal = this.buildings.locate(snap.x, snap.y, snap.z);
       const vDist = Math.hypot(vehicleState.x - snap.x, vehicleState.z - snap.z);
       const vVertDiff = Math.abs(vehicleState.y - snap.y);
       const activeInterior = this.buildings.getActiveInterior();
 
       let prompt: InteractPrompt | null = null;
-      if (activeInterior) {
-        if (this.buildings.isNearActiveExit(snap.x, snap.y, snap.z)) {
-          prompt = {
-            kind: 'exit_building',
-            key: 'F',
-            label: `离开 ${activeInterior.name}`,
-            sublabel: '返回诸城室外街景',
-          };
-        }
-      } else {
+      if (!activeInterior) {
         const canCar = vDist <= 5.0 && vVertDiff <= 2.6;
         const pDist = this.nearbyPortal
           ? Math.hypot(this.nearbyPortal.x - snap.x, this.nearbyPortal.z - snap.z)
           : Infinity;
 
-        if (canCar && (!this.nearbyPortal || vDist <= pDist + 0.6)) {
+        if (canCar) {
           const spec = this.deps.vehicle.getSupercarSpec();
           prompt = {
             kind: 'vehicle',
@@ -754,8 +642,8 @@ export class PlayerSystem {
         } else if (this.nearbyPortal) {
           prompt = {
             kind: 'enter_building',
-            key: 'F',
-            label: `进入 ${this.nearbyPortal.name}`,
+            key: '步行',
+            label: `直接走入 ${this.nearbyPortal.name}`,
             sublabel: this.nearbyPortal.subtitle,
             distance: pDist,
           };
@@ -838,9 +726,6 @@ export class PlayerSystem {
 
   /** World focus position for chunk streaming & directional shadow frustum tracking */
   getShadowAndStreamFocus(vehicleState: VehicleState): { x: number; z: number; yaw: number } {
-    if (this.isInsideInterior()) {
-      return { x: 0, z: 0, yaw: this.lastPlayerState.yaw };
-    }
     if (this.isOnFootActive()) {
       return { x: this.lastPlayerState.x, z: this.lastPlayerState.z, yaw: this.lastPlayerState.yaw };
     }

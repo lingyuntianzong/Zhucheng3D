@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
+import { addHallFrame, DOOR_HEIGHT, DOOR_WIDTH, HALL_LAYOUTS, hallShell } from './hallEntrances';
 import { createSignboard } from './signage';
 import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
@@ -205,6 +206,7 @@ function createClassicalHall(
   roofMat: THREE.Material,
   ridgeMat: THREE.Material,
   glowMat: THREE.Material,
+  main = false,
 ): THREE.Group {
   const g = new THREE.Group();
 
@@ -215,21 +217,37 @@ function createClassicalHall(
   g.add(step);
 
   // Inner dark-timber hall core + lattice window glow band
-  const core = new THREE.Mesh(new THREE.BoxGeometry(width - 1.4, wallH, depth - 1.4), wallMat);
+  const coreGeo = main
+    ? hallShell(width - 1.4, wallH, depth - 1.4, DOOR_WIDTH, DOOR_HEIGHT + 0.02)
+    : new THREE.BoxGeometry(width - 1.4, wallH, depth - 1.4);
+  const core = new THREE.Mesh(coreGeo, wallMat);
   core.position.y = 0.5 + wallH * 0.5;
   core.castShadow = true;
   core.receiveShadow = true;
   g.add(core);
 
-  const windowBand = new THREE.Mesh(new THREE.BoxGeometry(width - 1.1, wallH * 0.48, depth - 1.1), glowMat);
-  windowBand.position.y = 0.5 + wallH * 0.52;
-  g.add(windowBand);
+  if (main) {
+    // Each storey has its own lattice band. Neither wraps a horizontal slab
+    // through the gallery; the lower one stops at the entrance jambs.
+    for (const upper of [false, true]) {
+      const glazing = new THREE.Mesh(
+        hallShell(width - 1.1, 2.35, depth - 1.1, upper ? 0 : DOOR_WIDTH, 2.35, 'band'), glowMat,
+      );
+      glazing.position.y = upper ? 6.65 : 2.65;
+      g.add(glazing);
+    }
+  } else {
+    const windowBand = new THREE.Mesh(new THREE.BoxGeometry(width - 1.1, wallH * 0.48, depth - 1.1), glowMat);
+    windowBand.position.y = 0.5 + wallH * 0.52;
+    g.add(windowBand);
+  }
 
   // Perimeter dark timber columns
   const colsX = Math.max(4, Math.round(width / 3.4));
   for (let i = 0; i <= colsX; i++) {
     const cx = -width * 0.5 + 0.35 + (i / colsX) * (width - 0.7);
     for (const sz of [-1, 1]) {
+      if (main && sz > 0 && Math.abs(cx) < DOOR_WIDTH / 2 + 0.25) continue;
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, wallH, 8), timberMat);
       col.position.set(cx, 0.5 + wallH * 0.5, sz * (depth * 0.5 - 0.3));
       col.castShadow = true;
@@ -375,9 +393,8 @@ export const chaoranTaiLandmark: LandmarkModule = {
     root.position.set(anchor.x, 0, anchor.z);
 
     // Local +Z faces south toward 北关路 (road centerline at local z ≈ +55 m)
-    const dirX = anchor.spawn.x - anchor.x;
-    const dirZ = anchor.spawn.z - anchor.z;
-    const rotY = Math.atan2(dirX, dirZ);
+    const entry = HALL_LAYOUTS.chaoran;
+    const rotY = entry.rotation;
     root.rotation.y = rotY;
 
     const anchorY = terrainField.getHeight(anchor.x, anchor.z);
@@ -630,14 +647,23 @@ export const chaoranTaiLandmark: LandmarkModule = {
 
     // ---------------- 6. Rooftop Traditional Halls & East Corner Pavilion ----------------
     // Central main Xieshan hall (超然台正阁)
-    const mainHall = createClassicalHall(22, 12.5, 4.6, 4.8, timberMat, hallWallMat, roofTileMat, ridgeStoneMat, hallGlowMat);
-    mainHall.position.set(0, TER, 5.5);
+    // Grow northward, keeping the south wall and the last two granite steps
+    // fixed. Leave clearance for the full-height timber gallery and its ceiling.
+    const coreDepth = entry.depth + 0.6;
+    const mainHall = createClassicalHall(
+      22, coreDepth + 1.4, entry.height + 0.52, 4.8,
+      timberMat, hallWallMat, roofTileMat, ridgeStoneMat, hallGlowMat, true,
+    );
+    mainHall.position.set(entry.x, TER, entry.z - coreDepth / 2);
     root.add(mainHall);
+    addHallFrame(root, entry, timberMat);
 
     // Symmetric lower east & west side halls (东西配殿 — 3-peak classical silhouette)
     for (const sx of [-1, 1]) {
       const sideHall = createClassicalHall(9.8, 7.6, 3.1, 2.9, timberMat, hallWallMat, roofTileMat, ridgeStoneMat, hallGlowMat);
-      sideHall.position.set(sx * 15.8, TER, 7.5);
+      // Keep the side eaves beyond the main hall walls and the east podium
+      // behind the parapet, clear of the upper staircase and return landing.
+      sideHall.position.set(sx * 17.55, TER, 4.74);
       root.add(sideHall);
     }
 

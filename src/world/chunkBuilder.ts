@@ -870,6 +870,9 @@ function isConvexCWRing(ring: [number, number][]): boolean {
   return true;
 }
 
+const SPECIAL_USES = new Set(['amenity=place_of_worship','amenity=bicycle_parking','amenity=shelter',
+  'amenity=toilets','man_made=tower']);
+
 /**
  * Extrude real multi-vertex OSM building footprints (L-shapes, U-shapes, courtyards) into
  * 3 ultra-fast merged BufferGeometries:
@@ -936,10 +939,13 @@ function buildExtrudedBuildingsGeometry(
     computeCorridorBuildingTint(b.cx, b.cz, h, b.s, tmpColor);
     const source = facades && footprintSource(b);
     // No invented lobby in a garage, arena, or compound with missing inner rings.
-    const closed = source && (source.inner || source.type === 'garages' || source.type === 'stadium');
+    const closed = source && (source.inner || source.type === 'garages' || source.type === 'stadium' || SPECIAL_USES.has(source.use ?? ''));
     const ceiling = closed ? undefined : floors.add(ring, boxes[index], topY, tmpColor, true);
     const baseY = ceiling ?? minCornerY - 4.5;
     const wallH = topY - baseY;
+    // No entry does not mean no upper floors. Treat the skirt below that
+    // level as a separate untextured course, not as extra basement windows.
+    const upper = ceiling ?? maxCornerY + 3.31;
     // Subtle ground-contact ambient occlusion darkening at building base
     const rTop = tmpColor.r;
     const gTop = tmpColor.g;
@@ -952,9 +958,12 @@ function buildExtrudedBuildingsGeometry(
     let bestLen = 0;
     let ux = 1;
     let uz = 0;
-    for (let i = 0; i < ring.length; i++) {
-      const [x1, z1] = ring[i];
-      const [x2, z2] = ring[(i + 1) % ring.length];
+    // Positive XZ courtyard rings reverse the outward normal and close the
+    // cut all the way down to the terrain. No synthetic street connection.
+    const courts = source?.courts ?? [];
+    for (const loop of [ring, ...courts]) for (let i = 0; i < loop.length; i++) {
+      const [x1, z1] = loop[i];
+      const [x2, z2] = loop[(i + 1) % loop.length];
       const dx = x2 - x1;
       const dz = z2 - z1;
       const len = Math.hypot(dx, dz);
@@ -971,14 +980,17 @@ function buildExtrudedBuildingsGeometry(
       // Keep the cheap distant wall in the shadow/collision pass. Align its
       // six-by-four texture grid to the exact number of near bays so that the
       // LOD transition never cuts through the middle of a window or storey.
-      const grid = source && ceiling !== undefined && !source.shared?.includes(i)
-        ? facades?.wall(source, x1, z1, dx/len, dz/len, len, ceiling, topY, tmpColor) : undefined;
+      const exposed = source && (loop !== ring || !source.shared?.includes(i));
+      const grid = exposed ? facades?.wall(source, x1, z1, dx/len, dz/len, len, upper, topY, tmpColor) : undefined;
+      if (exposed) facades?.edge(x1,z1,dx/len,dz/len,len,maxCornerY,baseY,topY,tmpColor,ceiling===undefined,!!grid);
       const u1 = grid ? grid.cols/6 : facades ? 0 : len/TILE_W;
       const v1 = grid ? grid.rows/4 : facades ? 0 : wallH/TILE_H;
 
+      const split = grid && ceiling === undefined;
+      const sillY = split ? upper : baseY;
       wPos.push(
-        x1, baseY, z1,
-        x2, baseY, z2,
+        x1, sillY, z1,
+        x2, sillY, z2,
         x2, topY, z2,
         x1, topY, z1,
       );
@@ -987,12 +999,20 @@ function buildExtrudedBuildingsGeometry(
       wCol.push(rBot, gBot, bBot, rBot, gBot, bBot, rTop, gTop, bTop, rTop, gTop, bTop);
       wIdx.push(wVert, wVert + 1, wVert + 2, wVert, wVert + 2, wVert + 3);
       wVert += 4;
+      if (split) {
+        wPos.push(x1,baseY,z1, x2,baseY,z2, x2,sillY,z2, x1,sillY,z1);
+        for (let j=0;j<4;j++) {
+          wNorm.push(nx,0,nz); wUv.push(0,0); wCol.push(rBot,gBot,bBot);
+        }
+        wIdx.push(wVert,wVert+1,wVert+2,wVert,wVert+2,wVert+3);
+        wVert+=4;
+      }
     }
 
     // Attempt pitched hipped roof for mid-low-rise compact convex OSM buildings (eliminates flat matchbox skyline!)
     let builtPitched = false;
     // Without roof tags, only infer the familiar small residential hip roof.
-    if ((!source || source.type === 'residential') && h >= 7.5 && h <= 24.5 && isConvexCWRing(ring)) {
+    if (!courts.length && (!source || source.type === 'residential') && h >= 7.5 && h <= 24.5 && isConvexCWRing(ring)) {
       const vx = -uz;
       const vz = ux;
       let uMin = Infinity;
@@ -1095,6 +1115,9 @@ function buildExtrudedBuildingsGeometry(
         shape.lineTo(ring[i][0], -ring[i][1]);
       }
       shape.closePath();
+      for (const hole of courts) {
+        shape.holes.push(new THREE.Path(hole.map(([x,z]) => new THREE.Vector2(x,-z))));
+      }
 
       const sg = new THREE.ShapeGeometry(shape);
       const posAttr = sg.getAttribute('position');
@@ -1223,6 +1246,7 @@ export function buildOrdinaryBlock(
     if (roofs) {
       ownedGeoms.push(roofs);
       const roofMesh = new THREE.Mesh(roofs, materials.buildingRoof);
+      roofMesh.name = 'osm_flat_roofs';
       roofMesh.receiveShadow = true;
       group.add(roofMesh);
     }
@@ -1371,6 +1395,13 @@ export function buildOrdinaryBlock(
     }
   }
   const { footBuildings, disposeFloors } = floors.finish(group, ownedGeoms);
+  // The sealed outer and inward-facing walls already collide. A pedestrian
+  // box over them would add an invisible floor and block the open courtyard.
+  if (!legacy) for (let i=0; i<filteredPolys.length; i++) {
+    if (!footprintSource(filteredPolys[i])?.courts?.length) continue;
+    const j = footBuildings.indexOf(colliderBoxes[i]);
+    if (j >= 0) footBuildings.splice(j,1);
+  }
 
   const facadeBatches = facades?.finish(group) ?? [];
   return {

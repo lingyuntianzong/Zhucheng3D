@@ -2,7 +2,8 @@ import type { BuildingPolyFeature, BuildingTuple, ChunkData } from '../types/wor
 import records from './buildingSources.json';
 
 export type Source = {
-  osm: string; type: string; levels?: number; inner?: boolean; construction?: boolean;
+  osm: string; type: string; use?: string; levels?: number; inner?: boolean; construction?: boolean;
+  courts?: number[][][]; // positive XZ loops; only single-outer, resolved relations
   shared?: number[]; // zero-based edges, in the original negative-area ring
 };
 

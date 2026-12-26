@@ -1,5 +1,5 @@
 """Check the compact ordinary-building index against the original offline OSM cache.
-Never run the GIS writers. No geometry, addresses, personal tags or photos are copied.
+Never run the GIS writers. Only matched interior rings are added; no addresses, names or photos.
 Usage: py -I -B scripts/building_sources.py [--write] [--history]
 """
 import io
@@ -56,6 +56,18 @@ def match_osm():
             obb = (round(x, 2), round(z, 2), round(w, 2), round(d, 2), round(yaw, 3))
             kind = tags['building']
             record = {'osm': e['type'][0] + str(e['id']), 'type': kind if kind.isascii() and kind.isalpha() else 'other'}
+            # Retain a bounded set of non-identifying use hints, not names or tenants.
+            # A POI on another node must not leak onto the nearest polygon.
+            if kind == 'yes':
+                for tag, values in [('office', ('yes', 'government', 'company', 'quango')),
+                                    ('tourism', ('hotel', 'museum')),
+                                    ('amenity', ('bank', 'library', 'theatre', 'cinema', 'place_of_worship',
+                                                 'bicycle_parking', 'toilets', 'shelter', 'police', 'restaurant',
+                                                 'social_facility', 'events_venue')),
+                                    ('shop', ('mall', 'supermarket', 'yes', 'wine')), ('man_made', ('tower',))]:
+                    if tags.get(tag) in values:
+                        record['use'] = tag + '=' + tags[tag]
+                        break
             if tags.get('height') or tags.get('building:height'):
                 raise ValueError('New explicit metre height; review the audit classification before updating')
             if 'building:levels' in tags:
@@ -64,9 +76,24 @@ def match_osm():
                 record['construction'] = True
             if any(m.get('role') == 'inner' for m in members):
                 record['inner'] = True
+                # Only associate closed courtyards with a single, unambiguous outer.
+                # The offline mesh audit checks the final triangulated roof area.
+                inners = [m['ref'] for m in members if m['role'] == 'inner' and m['type'] == 'way']
+                if len(outers) == 1 and inners:
+                    holes = []
+                    for way in inners:
+                        chain = ways[way]
+                        if chain[0] != chain[-1]:
+                            raise ValueError(f'Incomplete inner way {way}')
+                        hole = simplify_ring([nodes[i] for i in chain])
+                        if len(hole) < 3:
+                            raise ValueError(f'Collapsed inner way {way}')
+                        holes.append(hole[::-1])  # positive signed XZ: normals face void
+                    record['courts'] = holes
             if ring in rings:
                 prev = rings[ring]
                 record = {**prev, **record, 'osm': prev['osm'] + '/' + record['osm'], 'type': 'ambiguous'}
+                record.pop('courts', None)  # the two sources disagree about the hole
             rings[ring] = record
             boxes[obb] = record
     return raw['osm3s']['timestamp_osm_base'], rings, boxes

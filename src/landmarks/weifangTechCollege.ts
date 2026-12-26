@@ -305,12 +305,17 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 15.5, 8), whiteSteelMat);
     pole.position.set(0, 7.75, 2.5);
     root.add(pole);
+    // Animated fluttering cloth flag (vertices wave along +X in updateTime!)
+    const flagGeo = new THREE.PlaneGeometry(3.6, 2.25, 10, 4);
+    flagGeo.translate(1.8, 0, 0);
     const flag = new THREE.Mesh(
-      new THREE.BoxGeometry(3.5, 2.2, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xd9362e, roughness: 0.7 }),
+      flagGeo,
+      new THREE.MeshStandardMaterial({ color: 0xd9362e, roughness: 0.68, side: THREE.DoubleSide }),
     );
-    flag.position.set(1.75, 14.3, 2.5);
+    flag.position.set(0, 14.3, 2.5);
+    flag.castShadow = true;
     root.add(flag);
+    root.userData.wavingFlagGeo = flagGeo;
 
     // ---------------- 2. Iconic Sweeping White Cantilevered Flying Arch West Gate ----------------
     const gateZ = 25.5;
@@ -690,5 +695,22 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.88 : preset === 'dusk' ? 0.42 : 0.12;
     });
+  },
+
+  updateTime(group: THREE.Group, elapsedSeconds: number): void {
+    const geo = group.userData.wavingFlagGeo as THREE.BufferGeometry | undefined;
+    if (!geo) return;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i); // 0 at pole -> 3.6 at free tip
+      const y = pos.getY(i);
+      const t = x / 3.6;
+      const wave =
+        Math.sin(x * 2.4 - elapsedSeconds * 5.2) * 0.24 * t +
+        Math.cos(y * 1.8 - elapsedSeconds * 3.8) * 0.06 * t;
+      pos.setZ(i, wave);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
   },
 };

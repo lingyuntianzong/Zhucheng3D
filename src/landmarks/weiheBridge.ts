@@ -245,13 +245,48 @@ export const weiheBridgeLandmark: LandmarkModule = {
     }
 
     // 3. Ornate 5-Globe Magnolia Bridge Lamps (symmetric pairs every 34m on both edges!)
+    // Plus warm additive glow pools painted on the deck sidewalks at dusk & night
+    const poolCanvas = document.createElement('canvas');
+    poolCanvas.width = 128;
+    poolCanvas.height = 128;
+    const pctx = poolCanvas.getContext('2d')!;
+    const pgrad = pctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    pgrad.addColorStop(0, 'rgba(255, 224, 148, 0.9)');
+    pgrad.addColorStop(0.45, 'rgba(255, 196, 102, 0.36)');
+    pgrad.addColorStop(1, 'rgba(255, 170, 72, 0.0)');
+    pctx.fillStyle = pgrad;
+    pctx.fillRect(0, 0, 128, 128);
+    const poolTex = new THREE.CanvasTexture(poolCanvas);
+    poolTex.colorSpace = THREE.SRGBColorSpace;
+    const bridgePoolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const poolPlane = new THREE.PlaneGeometry(13.5, 13.5);
+    poolPlane.rotateX(-Math.PI * 0.5);
+    const poolPositions: [number, number][] = [];
+
     for (let x = -170; x <= 170; x += 34) {
       for (const sz of [-1, 1]) {
         const lamp = createMagnoliaLamp(lampPoleMat, goldTrimMat, globeMat);
         lamp.position.set(x, 0.08, sz * (halfW - 0.85));
         root.add(lamp);
+        poolPositions.push([x, sz * (halfW - 2.6)]);
       }
     }
+    const bridgePools = new THREE.InstancedMesh(poolPlane, bridgePoolMat, poolPositions.length);
+    poolPositions.forEach(([px, pz], idx) => {
+      dummy.position.set(px, 0.11, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bridgePools.setMatrixAt(idx, dummy.matrix);
+    });
+    bridgePools.instanceMatrix.needsUpdate = true;
+    root.add(bridgePools);
 
     // Decorative classical stone flower urns lining the sidewalk between lamps (参考图/417_13!)
     const urnCoords: [number, number][] = [];
@@ -341,14 +376,17 @@ export const weiheBridgeLandmark: LandmarkModule = {
     }
 
     root.userData.globeMat = globeMat;
+    root.userData.bridgePoolMat = bridgePoolMat;
     root.userData.signMats = signMats;
     return root;
   },
 
   onLightingChange(group: THREE.Group, preset: LightingPreset): void {
     const globe = group.userData.globeMat as THREE.MeshStandardMaterial | undefined;
+    const pool = group.userData.bridgePoolMat as THREE.MeshBasicMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
     if (globe) globe.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 1.1 : 0.14;
+    if (pool) pool.opacity = preset === 'night' ? 0.65 : preset === 'dusk' ? 0.28 : 0.0;
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.85 : preset === 'dusk' ? 0.45 : 0.14;
     });

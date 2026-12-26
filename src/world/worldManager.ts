@@ -241,4 +241,57 @@ export class WorldManager {
     }
     return { anchor: best, distance: bestDist };
   }
+
+  /** Detect current Zhucheng road name & district corridor from loaded chunks near (x, z) */
+  findNearestRoadInfo(x: number, z: number): { roadName: string; district: string } {
+    const district =
+      z < -3700
+        ? '经济开发区'
+        : z < -2100
+          ? '潍河滨水带'
+          : x < -950 && z < -450
+            ? '城西恐龙文化区'
+            : z > 2000
+              ? '南湖生态区'
+              : z >= 250 && z <= 1450 && x >= -850 && x <= 950
+                ? '老城核心商圈'
+                : '密州主城区';
+
+    const cs = this.manifest.chunkSize;
+    const cgx = Math.floor(x / cs);
+    const cgz = Math.floor(z / cs);
+    let bestName = '';
+    let bestDistSq = 95 * 95;
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const built = this.loadedChunks.get(`${cgx + dx}_${cgz + dz}`);
+        if (!built) continue;
+        for (const r of built.roads) {
+          if (!r.name || r.pts.length < 2) continue;
+          const pts = r.pts;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const ax = pts[i][0];
+            const az = pts[i][1];
+            const bx = pts[i + 1][0];
+            const bz = pts[i + 1][1];
+            const vx = bx - ax;
+            const vz = bz - az;
+            const lenSq = vx * vx + vz * vz;
+            if (lenSq < 0.01) continue;
+            const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / lenSq));
+            const px = ax + vx * t;
+            const pz = az + vz * t;
+            const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestName = r.name;
+            }
+          }
+        }
+      }
+    }
+
+    return { roadName: bestName || '诸城城区道路', district };
+  }
 }

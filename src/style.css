@@ -81,7 +81,22 @@ body.theme-dusk .hud-panel {
   display: flex;
   align-items: center;
   gap: 6px;
-  opacity: 0.85;
+  opacity: 0.9;
+  flex-wrap: wrap;
+}
+
+.road-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(14, 87, 165, 0.14);
+  color: #0e57a5;
+}
+
+body.theme-night .road-pill {
+  background: rgba(88, 166, 255, 0.22);
+  color: #93cbff;
 }
 
 .meta-row .dot {
@@ -178,6 +193,17 @@ body.theme-night .action-btn {
 body.theme-night .action-btn.accent {
   background: rgba(39, 168, 139, 0.3);
   color: #79f0d4;
+}
+
+.action-btn.tour.active {
+  background: #e05a3a;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(224, 90, 58, 0.38);
+}
+
+.anchor-btn.selected {
+  border-color: #1b78d4;
+  box-shadow: inset 3px 0 0 #1b78d4;
 }
 
 .hud-anchors {
@@ -352,6 +378,63 @@ body.theme-night .mini-btn {
   border-radius: 10px;
   display: block;
   border: 1px solid rgba(120, 140, 160, 0.25);
+}
+
+.tour-banner {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(16, 28, 44, 0.86);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  z-index: 18;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.tour-banner.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 10px);
+}
+
+.tour-badge {
+  background: #e05a3a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.tour-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 170px;
+}
+
+.tour-title {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.tour-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.mini-btn.exit {
+  background: rgba(235, 88, 72, 0.25);
+  color: #ffb8b0;
 }
 
 .toast {

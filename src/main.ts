@@ -48,7 +48,13 @@ async function bootstrap() {
   const vehicle = new VehicleController(manifest.boundsLocal);
   vehicle.attachToScene(scene);
 
-  const camCtrl = new CameraController(canvas, manifest);
+  const camCtrl = new CameraController(canvas, manifest, (status) => {
+    hud?.setTourStatus(status);
+    hud?.setCameraModeLabel(camCtrl.getMode());
+    if (status?.anchor) {
+      world.updateStreaming(status.anchor.x, status.anchor.z, true);
+    }
+  });
   const minimap = new Minimap(document.getElementById('minimap-canvas') as HTMLCanvasElement, manifest);
 
   let currentAnchor: AnchorSpec = manifest.anchors[0];
@@ -63,6 +69,9 @@ async function bootstrap() {
 
   const teleportToAnchor = (anchor: AnchorSpec) => {
     currentAnchor = anchor;
+    if (camCtrl.getMode() === 'tour') {
+      camCtrl.stopTour();
+    }
     vehicle.teleport(anchor.spawn.x, anchor.spawn.z, anchor.spawn.yaw);
     world.updateStreaming(anchor.spawn.x, anchor.spawn.z, true);
     const dummyState = {
@@ -80,7 +89,37 @@ async function bootstrap() {
     } else {
       camCtrl.flyToAnchorPreset(anchor);
     }
+    hud?.setActiveAnchor(anchor.id);
+    hud?.setCameraModeLabel(camCtrl.getMode());
     hud?.showToast(`已传送至【${anchor.name}】· 已对齐 ${anchor.spawn.roadName}`);
+  };
+
+  const toggleTourMode = () => {
+    if (camCtrl.getMode() === 'tour') {
+      camCtrl.stopTour(lastVehicleState);
+      hud?.setCameraModeLabel(camCtrl.getMode());
+      hud?.showToast('已退出 8 地标巡游，恢复自由驾驶');
+    } else {
+      const start = camCtrl.startTour(currentAnchor.id);
+      hud?.setCameraModeLabel('tour');
+      hud?.showToast(`开始诸城 8 大地标巡游 · 首站【${start.name}】（按 N 下一站 / T 退出）`);
+    }
+  };
+
+  const cycleCuratedRefView = () => {
+    const nearest = world.findNearestAnchor(
+      camCtrl.getMode() === 'follow' ? lastVehicleState.x : camCtrl.camera.position.x,
+      camCtrl.getMode() === 'follow' ? lastVehicleState.z : camCtrl.camera.position.z,
+    );
+    const targetAnchor = nearest.distance < 350 ? nearest.anchor : currentAnchor;
+    const res = camCtrl.cycleRefView(targetAnchor.id);
+    if (res) {
+      currentAnchor = targetAnchor;
+      world.updateStreaming(targetAnchor.x, targetAnchor.z, true);
+      hud?.setActiveAnchor(targetAnchor.id);
+      hud?.setCameraModeLabel(camCtrl.getMode());
+      hud?.showToast(`实景核对机位 [${res.index}/${res.total}] · ${res.label}`);
+    }
   };
 
   hud = new HudController(manifest, {
@@ -91,6 +130,18 @@ async function bootstrap() {
       hud?.setCameraModeLabel(next);
       hud?.showToast(next === 'follow' ? '切换为第三人称跟随驾驶视角' : '切换为自由探索视角（WASD/QE 漫游，左键拖拽旋转）');
     },
+    onToggleTour: toggleTourMode,
+    onNextTourStop: () => {
+      const next = camCtrl.nextTourStop();
+      if (next) hud?.showToast(`巡游下一站：【${next.name}】`);
+    },
+    onCycleRefView: cycleCuratedRefView,
+    onCycleTraffic: () => {
+      const next = traffic.cycleDensity();
+      const label = next === 'low' ? '畅通 (35%)' : next === 'normal' ? '适中 (72%)' : '繁忙 (100%)';
+      hud?.showToast(`AI 车流密度已切换为：${label}`);
+      return next;
+    },
     onCaptureSnapshot: () => {
       const nearest = world.findNearestAnchor(camCtrl.camera.position.x, camCtrl.camera.position.z);
       const meta = camCtrl.captureComparisonSnapshot(renderer, scene, lighting.getPreset(), nearest.anchor.name);
@@ -100,7 +151,7 @@ async function bootstrap() {
   });
 
   // Initialize default lighting & spawn; URL params allow deep links for review:
-  //   ?anchor=<id>&view=fly|follow&lighting=sunny|dusk|night
+  //   ?anchor=<id>&view=fly|follow|tour&lighting=sunny|dusk|night
   const urlParams = new URLSearchParams(window.location.search);
   const urlAnchorId = urlParams.get('anchor');
   const urlAnchor = urlAnchorId ? manifest.anchors.find((a) => a.id === urlAnchorId) : undefined;
@@ -109,10 +160,14 @@ async function bootstrap() {
     urlLighting === 'dusk' || urlLighting === 'night' || urlLighting === 'sunny' ? urlLighting : 'sunny';
 
   applyLighting(initialPreset);
-  if (urlParams.get('view') === 'fly') {
+  const urlView = urlParams.get('view');
+  if (urlView === 'fly') {
     camCtrl.setMode('free');
   }
   teleportToAnchor(urlAnchor ?? currentAnchor);
+  if (urlView === 'tour') {
+    camCtrl.startTour((urlAnchor ?? currentAnchor).id);
+  }
 
   // Driving keyboard state
   const input: VehicleInput = {
@@ -142,6 +197,13 @@ async function bootstrap() {
       const next = camCtrl.toggleMode(lastVehicleState);
       hud?.setCameraModeLabel(next);
       hud?.showToast(next === 'follow' ? '第三人称跟随视角' : '自由探索视角');
+    } else if (e.code === 'KeyT') {
+      toggleTourMode();
+    } else if (e.code === 'KeyN' && camCtrl.getMode() === 'tour') {
+      const next = camCtrl.nextTourStop();
+      if (next) hud?.showToast(`巡游下一站：【${next.name}】`);
+    } else if (e.code === 'KeyV') {
+      cycleCuratedRefView();
     } else if (e.code === 'KeyR') {
       teleportToAnchor(currentAnchor);
     } else if (e.code === 'Digit1') {
@@ -191,7 +253,7 @@ async function bootstrap() {
     const drivingActive = camCtrl.getMode() === 'follow';
     lastVehicleState = vehicle.step(dt, input, drivingActive);
 
-    // Stream chunks around camera focus (car in follow mode, free camera in explore mode)
+    // Stream chunks around camera focus (car in follow mode, camera in free/tour mode)
     const focusX = drivingActive ? lastVehicleState.x : camCtrl.camera.position.x;
     const focusZ = drivingActive ? lastVehicleState.z : camCtrl.camera.position.z;
     world.updateStreaming(focusX, focusZ);
@@ -211,12 +273,17 @@ async function bootstrap() {
     hudTick += dt;
     if (hudTick >= 0.05) {
       hudTick = 0;
-      const nearest = world.findNearestAnchor(lastVehicleState.x, lastVehicleState.z);
+      const telemetryX = drivingActive ? lastVehicleState.x : camCtrl.camera.position.x;
+      const telemetryZ = drivingActive ? lastVehicleState.z : camCtrl.camera.position.z;
+      const nearest = world.findNearestAnchor(telemetryX, telemetryZ);
+      const roadInfo = world.findNearestRoadInfo(telemetryX, telemetryZ);
       hud?.updateTelemetry(
         lastVehicleState.speedKmh,
         lastVehicleState.gear,
-        lastVehicleState.x,
-        lastVehicleState.z,
+        telemetryX,
+        telemetryZ,
+        roadInfo.roadName,
+        roadInfo.district,
         nearest.anchor.name,
         nearest.distance,
         fpsValue,

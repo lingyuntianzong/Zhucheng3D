@@ -486,6 +486,8 @@ const UNIT_CROWN_MAIN = new THREE.SphereGeometry(1.7, 10, 8);
 const UNIT_CROWN_PUFF = new THREE.SphereGeometry(1.25, 9, 7);
 const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.07, 0.12, 8.4, 6);
 const UNIT_LAMP_HEAD = new THREE.BoxGeometry(1.15, 0.2, 0.36);
+const UNIT_LAMP_POOL = new THREE.PlaneGeometry(11.5, 11.5);
+UNIT_LAMP_POOL.rotateX(-Math.PI * 0.5);
 
 /** Compute unsigned 2D polygon area */
 function polygonArea(pts: [number, number][]): number {
@@ -919,6 +921,7 @@ export function buildChunkMesh(
   if (lampCoords.length > 0) {
     const poles = new THREE.InstancedMesh(UNIT_LAMP_POLE, materials.lampPole, lampCoords.length);
     const heads = new THREE.InstancedMesh(UNIT_LAMP_HEAD, materials.lampHead, lampCoords.length);
+    const pools = new THREE.InstancedMesh(UNIT_LAMP_POOL, materials.lampGlowPool, lampCoords.length);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < lampCoords.length; i++) {
       const [lx, lz, lyaw] = lampCoords[i];
@@ -931,10 +934,17 @@ export function buildChunkMesh(
       dummy.position.set(lx, 8.35, lz);
       dummy.updateMatrix();
       heads.setMatrixAt(i, dummy.matrix);
+
+      // Soft warm ground light pool beneath street lamp (visible at dusk & night)
+      dummy.position.set(lx, 0.052, lz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      pools.setMatrixAt(i, dummy.matrix);
     }
     poles.instanceMatrix.needsUpdate = true;
     heads.instanceMatrix.needsUpdate = true;
-    group.add(poles, heads);
+    pools.instanceMatrix.needsUpdate = true;
+    group.add(poles, heads, pools);
   }
 
   // 7. Phase 3C City-wide intersection zebra crossings, stop lines, L-cantilever signal gantries & blue overhead signs

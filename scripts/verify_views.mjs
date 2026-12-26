@@ -73,6 +73,12 @@ const VIEW_PRESETS = {
     { name: 'city_renmin_heping_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -245.0, y: 68.0, z: 680.0, lx: -380.0, ly: 8.0, lz: 420.0 } },
     { name: 'city_dusk_intersections', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=dusk`, cam: { x: -750.0, y: 14.0, z: 515.0, lx: -560.0, ly: 6.0, lz: 535.0 } },
   ],
+  m9_showcase: [
+    { name: 'm9_drive_weihe_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=night` },
+    { name: 'm9_tour_chaoran_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=tour&lighting=dusk` },
+    { name: 'm9_drive_heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=follow&lighting=sunny` },
+    { name: 'm9_mizhou_night_glow', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=night`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
+  ],
 };
 
 async function waitForUrl(url, timeoutMs = 15000) {

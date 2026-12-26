@@ -1,22 +1,41 @@
-import { AnchorSpec, CameraMode, LightingPreset, WorldManifest } from '../types/world';
+import { AnchorSpec, CameraMode, LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
+import { TourStatus } from '../camera/cameraController';
 
 export interface HudCallbacks {
   onTeleport: (anchor: AnchorSpec) => void;
   onLightingChange: (preset: LightingPreset) => void;
   onToggleCamera: () => void;
+  onToggleTour: () => void;
+  onNextTourStop: () => void;
+  onCycleRefView: () => void;
+  onCycleTraffic: () => TrafficDensity;
   onCaptureSnapshot: () => void;
   onToggleMinimapZoom: () => boolean;
 }
+
+const TRAFFIC_LABELS: Record<TrafficDensity, string> = {
+  low: '🚦 车流: 畅通',
+  normal: '🚦 车流: 适中',
+  dense: '🚦 车流: 繁忙',
+};
 
 export class HudController {
   private readonly speedEl = document.getElementById('speed-value')!;
   private readonly gearEl = document.getElementById('gear-label')!;
   private readonly coordEl = document.getElementById('coord-label')!;
+  private readonly roadEl = document.getElementById('road-label')!;
   private readonly locEl = document.getElementById('location-label')!;
   private readonly fpsEl = document.getElementById('fps-label')!;
   private readonly chunksEl = document.getElementById('chunks-label')!;
   private readonly camBtn = document.getElementById('btn-camera-mode') as HTMLButtonElement;
+  private readonly tourBtn = document.getElementById('btn-tour') as HTMLButtonElement;
+  private readonly trafficBtn = document.getElementById('btn-traffic') as HTMLButtonElement;
+  private readonly tourBannerEl = document.getElementById('tour-banner')!;
+  private readonly tourBadgeEl = document.getElementById('tour-stop-badge')!;
+  private readonly tourTitleEl = document.getElementById('tour-title')!;
+  private readonly tourSubEl = document.getElementById('tour-sub')!;
   private readonly toastEl = document.getElementById('toast')!;
+  private readonly anchorBtns = new Map<string, HTMLButtonElement>();
   private readonly manifest: WorldManifest;
   private toastTimer = 0;
 
@@ -41,6 +60,7 @@ export class HudController {
         btn.blur();
       });
       container.appendChild(btn);
+      this.anchorBtns.set(anchor.id, btn);
     }
 
     // Lighting segmented buttons
@@ -55,16 +75,42 @@ export class HudController {
       });
     }
 
-    // Camera toggle & snapshot
+    // Camera toggle, Tour, Ref View, Traffic Density & Snapshot
     this.camBtn.addEventListener('click', () => {
       callbacks.onToggleCamera();
       this.camBtn.blur();
+    });
+
+    this.tourBtn.addEventListener('click', () => {
+      callbacks.onToggleTour();
+      this.tourBtn.blur();
+    });
+
+    const refBtn = document.getElementById('btn-ref-view') as HTMLButtonElement;
+    refBtn.addEventListener('click', () => {
+      callbacks.onCycleRefView();
+      refBtn.blur();
+    });
+
+    this.trafficBtn.addEventListener('click', () => {
+      const next = callbacks.onCycleTraffic();
+      this.trafficBtn.textContent = TRAFFIC_LABELS[next];
+      this.trafficBtn.blur();
     });
 
     const snapBtn = document.getElementById('btn-snapshot') as HTMLButtonElement;
     snapBtn.addEventListener('click', () => {
       callbacks.onCaptureSnapshot();
       snapBtn.blur();
+    });
+
+    document.getElementById('btn-tour-next')!.addEventListener('click', (e) => {
+      callbacks.onNextTourStop();
+      (e.currentTarget as HTMLButtonElement).blur();
+    });
+    document.getElementById('btn-tour-exit')!.addEventListener('click', (e) => {
+      callbacks.onToggleTour();
+      (e.currentTarget as HTMLButtonElement).blur();
     });
 
     // Minimap zoom toggle
@@ -78,6 +124,12 @@ export class HudController {
     document.getElementById('minimap-canvas')!.addEventListener('click', toggleZoom);
   }
 
+  setActiveAnchor(anchorId: string): void {
+    for (const [id, btn] of this.anchorBtns.entries()) {
+      btn.classList.toggle('selected', id === anchorId);
+    }
+  }
+
   setActiveLightingButton(preset: LightingPreset): void {
     const buttons = document.querySelectorAll('#lighting-controls button');
     buttons.forEach((b) => {
@@ -87,7 +139,27 @@ export class HudController {
   }
 
   setCameraModeLabel(mode: CameraMode): void {
-    this.camBtn.textContent = mode === 'follow' ? '🎥 第三人称跟随' : '🕊 自由探索视角';
+    this.camBtn.textContent =
+      mode === 'follow' ? '🎥 第三人称跟随' : mode === 'tour' ? '🎬 巡游导览中' : '🕊 自由探索视角';
+    this.tourBtn.classList.toggle('active', mode === 'tour');
+    this.tourBtn.textContent = mode === 'tour' ? '⏹ 停止巡游' : '🎬 巡游';
+  }
+
+  setTourStatus(status: TourStatus | null): void {
+    if (!status || !status.active) {
+      this.tourBannerEl.classList.add('hidden');
+      this.tourBtn.classList.remove('active');
+      this.tourBtn.textContent = '🎬 巡游';
+      return;
+    }
+    this.tourBannerEl.classList.remove('hidden');
+    this.tourBtn.classList.add('active');
+    this.tourBtn.textContent = '⏹ 停止巡游';
+    this.tourBadgeEl.textContent = `${status.stopIndex + 1} / ${status.totalStops}`;
+    this.tourTitleEl.textContent =
+      status.phase === 'glide' ? `前往 · ${status.anchor.name}` : status.anchor.name;
+    this.tourSubEl.textContent = status.anchor.subtitle;
+    this.setActiveAnchor(status.anchor.id);
   }
 
   setChunkCount(loaded: number, total: number): void {
@@ -99,6 +171,8 @@ export class HudController {
     gear: string,
     x: number,
     z: number,
+    roadName: string,
+    district: string,
     nearestAnchorName: string,
     distMeters: number,
     fps: number,
@@ -112,6 +186,7 @@ export class HudController {
     const lon = this.manifest.origin.lon + x / metersPerDegLon;
     this.coordEl.textContent = `${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E`;
 
+    this.roadEl.textContent = `${roadName} · ${district}`;
     const distStr = distMeters < 1000 ? `${Math.round(distMeters)}m` : `${(distMeters / 1000).toFixed(1)}km`;
     this.locEl.textContent = `靠近 ${nearestAnchorName} (${distStr})`;
     this.fpsEl.textContent = `${fps} FPS`;
@@ -123,6 +198,6 @@ export class HudController {
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.add('hidden');
-    }, 2600);
+    }, 2800);
   }
 }

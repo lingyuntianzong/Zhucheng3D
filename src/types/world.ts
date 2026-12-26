@@ -1,6 +1,7 @@
 export type RoadTier = 'arterial' | 'secondary' | 'collector' | 'local';
 export type LightingPreset = 'sunny' | 'dusk' | 'night';
-export type CameraMode = 'follow' | 'free';
+export type CameraMode = 'follow' | 'free' | 'tour';
+export type TrafficDensity = 'low' | 'normal' | 'dense';
 
 export interface AnchorSpawn {
   x: number;

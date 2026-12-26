@@ -29,9 +29,21 @@ export class VehicleController {
 
   private readonly wheelMeshes: THREE.Group[] = [];
   private readonly brakeLightMat: THREE.MeshStandardMaterial;
+  private readonly reverseLightMat: THREE.MeshStandardMaterial;
   private readonly headlightMat: THREE.MeshStandardMaterial;
   private readonly headSpotL: THREE.SpotLight;
   private readonly headSpotR: THREE.SpotLight;
+
+  // Lightweight pooled tire drift smoke particles (48 pre-allocated spheres, zero GC!)
+  private readonly smokeGroup = new THREE.Group();
+  private readonly smokeParticles: {
+    mesh: THREE.Mesh;
+    vel: THREE.Vector3;
+    age: number;
+    life: number;
+  }[] = [];
+  private smokeCursor = 0;
+  private smokeEmitAcc = 0;
 
   private currentSteer = 0;
   private readonly buildingBodies: CANNON.Body[] = [];
@@ -114,6 +126,12 @@ export class VehicleController {
       emissiveIntensity: 0.35,
       roughness: 0.3,
     });
+    this.reverseLightMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eef5,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.0,
+      roughness: 0.25,
+    });
     this.headlightMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: new THREE.Color(0xfff5d6),
@@ -125,6 +143,28 @@ export class VehicleController {
     this.headSpotR = new THREE.SpotLight(0xfff3d4, 0, 65, Math.PI / 5, 0.55, 1.4);
 
     this.buildCarVisual();
+    this.initDriftSmokePool();
+  }
+
+  private initDriftSmokePool(): void {
+    const geo = new THREE.SphereGeometry(0.28, 7, 6);
+    for (let i = 0; i < 44; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xe8edf2,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      this.smokeGroup.add(mesh);
+      this.smokeParticles.push({
+        mesh,
+        vel: new THREE.Vector3(),
+        age: 99,
+        life: 0.75,
+      });
+    }
   }
 
   private addBoundaryWalls(b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
@@ -236,10 +276,16 @@ export class VehicleController {
       this.mesh.add(hl);
     }
 
-    // Full-width stylized LED taillight bar (rear = +Z)
+    // Full-width stylized LED taillight bar + flanking white reverse lamps (rear = +Z)
     const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.13, 0.08), this.brakeLightMat);
     tailBar.position.set(0, 0.18, 2.21);
     this.mesh.add(tailBar);
+
+    for (const sx of [-0.56, 0.56]) {
+      const rev = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.08), this.reverseLightMat);
+      rev.position.set(sx, 0.05, 2.21);
+      this.mesh.add(rev);
+    }
 
     // Night headlight spotlights
     const targetL = new THREE.Object3D();
@@ -254,26 +300,49 @@ export class VehicleController {
     this.headSpotR.target = targetR;
     this.mesh.add(this.headSpotL, this.headSpotR);
 
-    // 4 independent wheel visuals
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e232a, roughness: 0.85 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe0e7ee, roughness: 0.28, metalness: 0.72 });
-    const tireGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.29, 18);
+    // 4 sporty 5-spoke alloy wheels (high-contrast spokes make steering deflection & rolling spin unmistakably crisp!)
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1b2027, roughness: 0.86 });
+    const hubDarkMat = new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.55, metalness: 0.4 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.24, metalness: 0.78 });
+    const caliperMat = new THREE.MeshStandardMaterial({ color: 0xd9382e, roughness: 0.35, metalness: 0.3 });
+
+    const tireGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.29, 20);
     tireGeom.rotateZ(Math.PI / 2);
-    const rimGeom = new THREE.CylinderGeometry(0.24, 0.24, 0.31, 10);
-    rimGeom.rotateZ(Math.PI / 2);
+    const innerHubGeom = new THREE.CylinderGeometry(0.26, 0.26, 0.302, 14);
+    innerHubGeom.rotateZ(Math.PI / 2);
+    const rimLipGeom = new THREE.TorusGeometry(0.255, 0.026, 6, 16);
+    rimLipGeom.rotateY(Math.PI / 2);
+    const spokeGeom = new THREE.BoxGeometry(0.312, 0.055, 0.44);
+    const centerCapGeom = new THREE.CylinderGeometry(0.065, 0.065, 0.32, 10);
+    centerCapGeom.rotateZ(Math.PI / 2);
 
     for (let i = 0; i < 4; i++) {
       const wg = new THREE.Group();
       const tire = new THREE.Mesh(tireGeom, tireMat);
       tire.castShadow = true;
-      const rim = new THREE.Mesh(rimGeom, rimMat);
-      wg.add(tire, rim);
+      const innerHub = new THREE.Mesh(innerHubGeom, hubDarkMat);
+      const centerCap = new THREE.Mesh(centerCapGeom, caliperMat);
+      wg.add(tire, innerHub, centerCap);
+
+      // Outer rim ring + 5 star alloy spokes visible on both wheel faces
+      for (const sx of [-0.145, 0.145]) {
+        const lip = new THREE.Mesh(rimLipGeom, rimMat);
+        lip.position.x = sx;
+        wg.add(lip);
+      }
+      for (let s = 0; s < 5; s++) {
+        const spoke = new THREE.Mesh(spokeGeom, rimMat);
+        spoke.rotation.x = (s / 5) * Math.PI;
+        wg.add(spoke);
+      }
+
       this.wheelMeshes.push(wg);
     }
   }
 
   attachToScene(scene: THREE.Scene): void {
     scene.add(this.mesh);
+    scene.add(this.smokeGroup);
     for (const w of this.wheelMeshes) {
       scene.add(w);
     }
@@ -435,8 +504,17 @@ export class VehicleController {
       this.chassisBody.angularVelocity.scale(0.2, this.chassisBody.angularVelocity);
     }
 
-    this.brakeLightMat.emissiveIntensity = braking ? 2.6 : 0.35;
+    this.brakeLightMat.emissiveIntensity = braking ? 3.2 : 0.42;
+    this.reverseLightMat.emissiveIntensity = activeDriving && forwardSpeed < -0.5 ? 2.4 : 0.0;
     this.syncVisuals();
+
+    // Update lightweight drift / tire dust particles on handbrake or high-speed lateral slide
+    const rightX = -this.tempForward.z;
+    const rightZ = this.tempForward.x;
+    const lateralSpeed = Math.abs(vel.x * rightX + vel.z * rightZ);
+    const isDrifting =
+      activeDriving && speedKmh > 16 && (input.handbrake || (lateralSpeed > 4.2 && Math.abs(this.currentSteer) > 0.14));
+    this.updateDriftSmoke(clampedDt, isDrifting);
 
     let gear: 'D' | 'R' | 'N' | 'P' = 'D';
     if (!activeDriving) gear = 'P';
@@ -453,6 +531,46 @@ export class VehicleController {
       braking,
       forwardDir: this.tempForward.clone(),
     };
+  }
+
+  private updateDriftSmoke(dt: number, emitting: boolean): void {
+    if (emitting) {
+      this.smokeEmitAcc += dt;
+      if (this.smokeEmitAcc >= 0.032) {
+        this.smokeEmitAcc = 0;
+        // Emit one soft puff from each rear wheel (indices 2 and 3)
+        for (const wIdx of [2, 3]) {
+          const wPos = this.wheelMeshes[wIdx].position;
+          const p = this.smokeParticles[this.smokeCursor];
+          this.smokeCursor = (this.smokeCursor + 1) % this.smokeParticles.length;
+          p.age = 0;
+          p.life = 0.65 + (this.smokeCursor % 4) * 0.08;
+          p.mesh.position.set(wPos.x, 0.18, wPos.z);
+          p.mesh.scale.setScalar(0.75);
+          p.mesh.visible = true;
+          p.vel.set(
+            (Math.random() - 0.5) * 1.4,
+            1.15 + Math.random() * 0.7,
+            (Math.random() - 0.5) * 1.4,
+          );
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.42;
+        }
+      }
+    }
+
+    for (const p of this.smokeParticles) {
+      if (!p.mesh.visible) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.mesh.visible = false;
+        continue;
+      }
+      const t = p.age / p.life;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.vel.multiplyScalar(0.95);
+      p.mesh.scale.setScalar(0.75 + t * 2.4);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (1 - t) * 0.38;
+    }
   }
 
   private syncVisuals(): void {

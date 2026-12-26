@@ -1,13 +1,17 @@
 import * as THREE from 'three';
-import { LightingPreset, WorldManifest } from '../types/world';
+import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
 
 interface RoadPath {
   pts: [number, number][];
   cum: number[];
   total: number;
+  isMajor: boolean;
 }
 
-interface TrafficCar {
+type VehicleKind = 'sedan' | 'suv' | 'bus';
+
+interface TrafficVehicle {
+  kind: VehicleKind;
   path: RoadPath;
   dist: number;
   speed: number;
@@ -15,7 +19,7 @@ interface TrafficCar {
   seg: number;
 }
 
-const CAR_COLORS = [
+const SEDAN_COLORS = [
   0xd94f3d,
   0x2f6fb2,
   0xf2f4f7,
@@ -26,23 +30,37 @@ const CAR_COLORS = [
   0x5a7394,
   0xc96b4b,
 ];
+const SUV_COLORS = [0x2c3440, 0xebeff3, 0x3b5978, 0x6c7580, 0x7c4a3a, 0x375f4d];
+const BUS_COLORS = [0x1c8b78, 0x2272b8, 0x2e9a62]; // Iconic Zhucheng green & sky-blue urban buses
+
 const LANE_OFFSET = 2.4;
 
 /**
- * High-performance InstancedMesh AI traffic:
- * 150 stylized cars cruising along Zhucheng's arterial, secondary & major collector avenues
- * using only 4 draw calls total (body, cabin, headlights, glowing taillights).
+ * High-performance InstancedMesh AI traffic (Phase 3D):
+ * Up to 520 vehicles across 3 realistic Zhucheng vehicle classes (Sedans, SUVs, Zhucheng City Buses)
+ * with dynamic density scaling and dusk/night auto headlights + taillights.
  */
 export class TrafficSystem {
   readonly group = new THREE.Group();
-  private readonly cars: TrafficCar[] = [];
-  private readonly bodyInst: THREE.InstancedMesh | null = null;
-  private readonly cabinInst: THREE.InstancedMesh | null = null;
+  private readonly sedans: TrafficVehicle[] = [];
+  private readonly suvs: TrafficVehicle[] = [];
+  private readonly buses: TrafficVehicle[] = [];
+
+  private readonly sedanBody: THREE.InstancedMesh | null = null;
+  private readonly sedanCabin: THREE.InstancedMesh | null = null;
+  private readonly suvBody: THREE.InstancedMesh | null = null;
+  private readonly suvCabin: THREE.InstancedMesh | null = null;
+  private readonly busBody: THREE.InstancedMesh | null = null;
+  private readonly busWindowBand: THREE.InstancedMesh | null = null;
   private readonly headInst: THREE.InstancedMesh | null = null;
   private readonly tailInst: THREE.InstancedMesh | null = null;
+
   private readonly headMat: THREE.MeshStandardMaterial;
   private readonly tailMat: THREE.MeshStandardMaterial;
+  private readonly busWindowMat: THREE.MeshStandardMaterial;
 
+  private density: TrafficDensity = 'normal';
+  private activeRatio = 0.78;
   private readonly dummy = new THREE.Object3D();
 
   constructor(manifest: WorldManifest, maxCars = 520) {
@@ -58,12 +76,20 @@ export class TrafficSystem {
       emissiveIntensity: 0.55,
       roughness: 0.3,
     });
+    this.busWindowMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3142,
+      emissive: new THREE.Color(0xffe1a6),
+      emissiveIntensity: 0.06,
+      roughness: 0.2,
+      metalness: 0.35,
+    });
 
     const paths: RoadPath[] = [];
     let totalRoadMeters = 0;
     for (const r of manifest.minimap.roads) {
       if (r.pts.length < 2) continue;
-      const minLen = r.tier === 'collector' ? 360 : 220;
+      const isMajor = r.tier === 'arterial' || r.tier === 'secondary';
+      const minLen = isMajor ? 210 : 350;
       const cum: number[] = [0];
       let total = 0;
       for (let i = 0; i < r.pts.length - 1; i++) {
@@ -71,144 +97,289 @@ export class TrafficSystem {
         cum.push(total);
       }
       if (total >= minLen) {
-        paths.push({ pts: r.pts, cum, total });
+        paths.push({ pts: r.pts, cum, total, isMajor });
         totalRoadMeters += total;
       }
     }
     if (paths.length === 0) return;
 
-    // Distribute cars proportionally to road length so every avenue (downtown, bridges, lakeside) has natural traffic
-    const desiredSpacing = Math.max(320, totalRoadMeters / maxCars);
+    const desiredSpacing = Math.max(300, totalRoadMeters / maxCars);
     let seed = 1;
+    let totalSpawned = 0;
     for (const path of paths) {
       const carsOnPath = Math.max(1, Math.min(8, Math.round(path.total / desiredSpacing)));
       const step = path.total / carsOnPath;
-      for (let k = 0; k < carsOnPath && this.cars.length < maxCars; k++) {
+      for (let k = 0; k < carsOnPath && totalSpawned < maxCars; k++) {
         const dir: 1 | -1 = (k + seed) % 2 === 0 ? 1 : -1;
-        const dist = (k * step + ((seed * 73) % Math.max(20, Math.floor(step)))) % path.total;
-        const speed = 9.5 + ((seed * 5) % 8); // ~34 ~ 60 km/h
-        this.cars.push({ path, dist, speed, dir, seg: 0 });
+        // Maintain generous spacing along each lane to avoid bunched spawns
+        const jitter = ((seed * 67) % Math.max(24, Math.floor(step * 0.45)));
+        const dist = (k * step + jitter) % path.total;
+
+        let kind: VehicleKind = 'sedan';
+        if (path.isMajor && seed % 9 === 0) {
+          kind = 'bus';
+        } else if (seed % 4 === 1) {
+          kind = 'suv';
+        }
+
+        const speed =
+          kind === 'bus'
+            ? 8.0 + ((seed * 3) % 4) // ~29 ~ 43 km/h city bus pace
+            : kind === 'suv'
+              ? 9.5 + ((seed * 5) % 6)
+              : 10.2 + ((seed * 7) % 8); // ~36 ~ 64 km/h
+
+        const v: TrafficVehicle = { kind, path, dist, speed, dir, seg: 0 };
+        if (kind === 'bus') this.buses.push(v);
+        else if (kind === 'suv') this.suvs.push(v);
+        else this.sedans.push(v);
+
+        totalSpawned++;
         seed++;
       }
-      if (this.cars.length >= maxCars) break;
+      if (totalSpawned >= maxCars) break;
     }
-
-    const count = this.cars.length;
-    const bodyGeo = new THREE.BoxGeometry(1.86, 0.62, 4.3);
-    const cabinGeo = new THREE.BoxGeometry(1.58, 0.5, 2.05);
-    const lightBarGeo = new THREE.BoxGeometry(1.56, 0.16, 0.12);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.16 });
     const cabinMat = new THREE.MeshStandardMaterial({ color: 0x26394c, roughness: 0.2, metalness: 0.35 });
+    const lightBarGeo = new THREE.BoxGeometry(1.62, 0.17, 0.12);
+    const col = new THREE.Color();
 
-    const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
-    const cabinInst = new THREE.InstancedMesh(cabinGeo, cabinMat, count);
-    const headInst = new THREE.InstancedMesh(lightBarGeo, this.headMat, count);
-    const tailInst = new THREE.InstancedMesh(lightBarGeo, this.tailMat, count);
-    bodyInst.castShadow = true;
-    bodyInst.receiveShadow = true;
-    bodyInst.frustumCulled = false;
-    cabinInst.frustumCulled = false;
+    if (this.sedans.length > 0) {
+      const sb = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, 0.6, 4.28), bodyMat, this.sedans.length);
+      const sc = new THREE.InstancedMesh(new THREE.BoxGeometry(1.56, 0.48, 2.02), cabinMat, this.sedans.length);
+      sb.castShadow = true;
+      sb.receiveShadow = true;
+      sb.frustumCulled = false;
+      sc.frustumCulled = false;
+      this.sedans.forEach((_, i) => {
+        col.setHex(SEDAN_COLORS[i % SEDAN_COLORS.length]);
+        sb.setColorAt(i, col);
+      });
+      if (sb.instanceColor) sb.instanceColor.needsUpdate = true;
+      this.sedanBody = sb;
+      this.sedanCabin = sc;
+      this.group.add(sb, sc);
+    }
+
+    if (this.suvs.length > 0) {
+      const ub = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 0.78, 4.65), bodyMat, this.suvs.length);
+      const uc = new THREE.InstancedMesh(new THREE.BoxGeometry(1.76, 0.62, 2.75), cabinMat, this.suvs.length);
+      ub.castShadow = true;
+      ub.receiveShadow = true;
+      ub.frustumCulled = false;
+      uc.frustumCulled = false;
+      this.suvs.forEach((_, i) => {
+        col.setHex(SUV_COLORS[i % SUV_COLORS.length]);
+        ub.setColorAt(i, col);
+      });
+      if (ub.instanceColor) ub.instanceColor.needsUpdate = true;
+      this.suvBody = ub;
+      this.suvCabin = uc;
+      this.group.add(ub, uc);
+    }
+
+    if (this.buses.length > 0) {
+      const bb = new THREE.InstancedMesh(new THREE.BoxGeometry(2.42, 2.32, 9.4), bodyMat, this.buses.length);
+      const bw = new THREE.InstancedMesh(new THREE.BoxGeometry(2.48, 0.96, 8.6), this.busWindowMat, this.buses.length);
+      bb.castShadow = true;
+      bb.receiveShadow = true;
+      bb.frustumCulled = false;
+      bw.frustumCulled = false;
+      this.buses.forEach((_, i) => {
+        col.setHex(BUS_COLORS[i % BUS_COLORS.length]);
+        bb.setColorAt(i, col);
+      });
+      if (bb.instanceColor) bb.instanceColor.needsUpdate = true;
+      this.busBody = bb;
+      this.busWindowBand = bw;
+      this.group.add(bb, bw);
+    }
+
+    const headInst = new THREE.InstancedMesh(lightBarGeo, this.headMat, totalSpawned);
+    const tailInst = new THREE.InstancedMesh(lightBarGeo, this.tailMat, totalSpawned);
     headInst.frustumCulled = false;
     tailInst.frustumCulled = false;
-
-    const col = new THREE.Color();
-    for (let i = 0; i < count; i++) {
-      col.setHex(CAR_COLORS[i % CAR_COLORS.length]);
-      bodyInst.setColorAt(i, col);
-    }
-    if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
-
-    this.bodyInst = bodyInst;
-    this.cabinInst = cabinInst;
     this.headInst = headInst;
     this.tailInst = tailInst;
-    this.group.add(bodyInst, cabinInst, headInst, tailInst);
+    this.group.add(headInst, tailInst);
+
+    this.setDensity('normal');
     this.update(0.016);
+  }
+
+  getDensity(): TrafficDensity {
+    return this.density;
+  }
+
+  setDensity(density: TrafficDensity): void {
+    this.density = density;
+    this.activeRatio = density === 'low' ? 0.35 : density === 'normal' ? 0.72 : 1.0;
+
+    const sCount = Math.round(this.sedans.length * this.activeRatio);
+    const uCount = Math.round(this.suvs.length * this.activeRatio);
+    const bCount = Math.round(this.buses.length * this.activeRatio);
+
+    if (this.sedanBody) this.sedanBody.count = sCount;
+    if (this.sedanCabin) this.sedanCabin.count = sCount;
+    if (this.suvBody) this.suvBody.count = uCount;
+    if (this.suvCabin) this.suvCabin.count = uCount;
+    if (this.busBody) this.busBody.count = bCount;
+    if (this.busWindowBand) this.busWindowBand.count = bCount;
+    if (this.headInst) this.headInst.count = sCount + uCount + bCount;
+    if (this.tailInst) this.tailInst.count = sCount + uCount + bCount;
+  }
+
+  cycleDensity(): TrafficDensity {
+    const next: TrafficDensity =
+      this.density === 'normal' ? 'dense' : this.density === 'dense' ? 'low' : 'normal';
+    this.setDensity(next);
+    return next;
   }
 
   setLighting(preset: LightingPreset): void {
     if (preset === 'night') {
       this.headMat.emissiveIntensity = 2.6;
       this.tailMat.emissiveIntensity = 2.4;
+      this.busWindowMat.emissiveIntensity = 0.85;
     } else if (preset === 'dusk') {
       this.headMat.emissiveIntensity = 1.4;
       this.tailMat.emissiveIntensity = 1.3;
+      this.busWindowMat.emissiveIntensity = 0.35;
     } else {
       this.headMat.emissiveIntensity = 0.3;
       this.tailMat.emissiveIntensity = 0.45;
+      this.busWindowMat.emissiveIntensity = 0.05;
     }
   }
 
+  private advanceVehicle(v: TrafficVehicle, dt: number): { px: number; pz: number; fx: number; fz: number; yaw: number } {
+    const p = v.path;
+    let dist = v.dist + v.speed * dt * v.dir;
+    if (dist >= p.total) {
+      dist -= p.total;
+      v.seg = 0;
+    } else if (dist < 0) {
+      dist += p.total;
+      v.seg = p.cum.length - 2;
+    }
+    v.dist = dist;
+
+    let seg = v.seg;
+    if (seg < 0) seg = 0;
+    if (seg > p.cum.length - 2) seg = p.cum.length - 2;
+    while (seg < p.cum.length - 2 && p.cum[seg + 1] < dist) seg++;
+    while (seg > 0 && p.cum[seg] > dist) seg--;
+    v.seg = seg;
+
+    const [x1, z1] = p.pts[seg];
+    const [x2, z2] = p.pts[seg + 1];
+    const segLen = p.cum[seg + 1] - p.cum[seg];
+    const t = segLen > 0.01 ? (dist - p.cum[seg]) / segLen : 0;
+
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz) || 1;
+    const fx = (dx / len) * v.dir;
+    const fz = (dz / len) * v.dir;
+
+    const rx = -fz;
+    const rz = fx;
+    const px = x1 + dx * t + rx * LANE_OFFSET;
+    const pz = z1 + dz * t + rz * LANE_OFFSET;
+    const yaw = Math.atan2(-fx, -fz);
+    return { px, pz, fx, fz, yaw };
+  }
+
   update(dt: number): void {
-    if (!this.bodyInst || !this.cabinInst || !this.headInst || !this.tailInst) return;
+    if (!this.headInst || !this.tailInst) return;
     const clampedDt = Math.min(dt, 0.05);
     const d = this.dummy;
+    let lightIdx = 0;
 
-    for (let i = 0; i < this.cars.length; i++) {
-      const car = this.cars[i];
-      const p = car.path;
-      let dist = car.dist + car.speed * clampedDt * car.dir;
-      if (dist >= p.total) {
-        dist -= p.total;
-        car.seg = 0;
-      } else if (dist < 0) {
-        dist += p.total;
-        car.seg = p.cum.length - 2;
-      }
-      car.dist = dist;
-
-      let seg = car.seg;
-      if (seg < 0) seg = 0;
-      if (seg > p.cum.length - 2) seg = p.cum.length - 2;
-      while (seg < p.cum.length - 2 && p.cum[seg + 1] < dist) seg++;
-      while (seg > 0 && p.cum[seg] > dist) seg--;
-      car.seg = seg;
-
-      const [x1, z1] = p.pts[seg];
-      const [x2, z2] = p.pts[seg + 1];
-      const segLen = p.cum[seg + 1] - p.cum[seg];
-      const t = segLen > 0.01 ? (dist - p.cum[seg]) / segLen : 0;
-
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const len = Math.hypot(dx, dz) || 1;
-      const fx = (dx / len) * car.dir;
-      const fz = (dz / len) * car.dir;
-
-      // Right-hand lane offset
-      const rx = -fz;
-      const rz = fx;
-      const px = x1 + dx * t + rx * LANE_OFFSET;
-      const pz = z1 + dz * t + rz * LANE_OFFSET;
-      const yaw = Math.atan2(-fx, -fz);
-
+    // 1. Sedans
+    const sCount = this.sedanBody ? this.sedanBody.count : 0;
+    for (let i = 0; i < sCount; i++) {
+      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.sedans[i], clampedDt);
       d.rotation.set(0, yaw, 0);
       d.scale.set(1, 1, 1);
 
-      // Chassis body
       d.position.set(px, 0.52, pz);
       d.updateMatrix();
-      this.bodyInst.setMatrixAt(i, d.matrix);
+      this.sedanBody!.setMatrixAt(i, d.matrix);
 
-      // Cabin shifted slightly back along -forward
-      d.position.set(px - fx * 0.18, 1.04, pz - fz * 0.18);
+      d.position.set(px - fx * 0.18, 1.02, pz - fz * 0.18);
       d.updateMatrix();
-      this.cabinInst.setMatrixAt(i, d.matrix);
+      this.sedanCabin!.setMatrixAt(i, d.matrix);
 
-      // Front headlights (+forward * 2.16)
-      d.position.set(px + fx * 2.16, 0.58, pz + fz * 2.16);
+      d.position.set(px + fx * 2.15, 0.58, pz + fz * 2.15);
       d.updateMatrix();
-      this.headInst.setMatrixAt(i, d.matrix);
+      this.headInst.setMatrixAt(lightIdx, d.matrix);
 
-      // Rear taillights (-forward * 2.16)
-      d.position.set(px - fx * 2.16, 0.6, pz - fz * 2.16);
+      d.position.set(px - fx * 2.15, 0.6, pz - fz * 2.15);
       d.updateMatrix();
-      this.tailInst.setMatrixAt(i, d.matrix);
+      this.tailInst.setMatrixAt(lightIdx, d.matrix);
+      lightIdx++;
     }
 
-    this.bodyInst.instanceMatrix.needsUpdate = true;
-    this.cabinInst.instanceMatrix.needsUpdate = true;
+    // 2. SUVs / Crossovers
+    const uCount = this.suvBody ? this.suvBody.count : 0;
+    for (let i = 0; i < uCount; i++) {
+      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.suvs[i], clampedDt);
+      d.rotation.set(0, yaw, 0);
+      d.scale.set(1, 1, 1);
+
+      d.position.set(px, 0.65, pz);
+      d.updateMatrix();
+      this.suvBody!.setMatrixAt(i, d.matrix);
+
+      d.position.set(px - fx * 0.28, 1.32, pz - fz * 0.28);
+      d.updateMatrix();
+      this.suvCabin!.setMatrixAt(i, d.matrix);
+
+      d.scale.set(1.08, 1.1, 1);
+      d.position.set(px + fx * 2.34, 0.72, pz + fz * 2.34);
+      d.updateMatrix();
+      this.headInst.setMatrixAt(lightIdx, d.matrix);
+
+      d.position.set(px - fx * 2.34, 0.76, pz - fz * 2.34);
+      d.updateMatrix();
+      this.tailInst.setMatrixAt(lightIdx, d.matrix);
+      lightIdx++;
+    }
+
+    // 3. Zhucheng City Buses (诸城公交)
+    const bCount = this.busBody ? this.busBody.count : 0;
+    for (let i = 0; i < bCount; i++) {
+      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.buses[i], clampedDt);
+      d.rotation.set(0, yaw, 0);
+      d.scale.set(1, 1, 1);
+
+      d.position.set(px, 1.48, pz);
+      d.updateMatrix();
+      this.busBody!.setMatrixAt(i, d.matrix);
+
+      d.position.set(px + fx * 0.12, 1.78, pz + fz * 0.12);
+      d.updateMatrix();
+      this.busWindowBand!.setMatrixAt(i, d.matrix);
+
+      d.scale.set(1.32, 1.25, 1);
+      d.position.set(px + fx * 4.72, 0.78, pz + fz * 4.72);
+      d.updateMatrix();
+      this.headInst.setMatrixAt(lightIdx, d.matrix);
+
+      d.position.set(px - fx * 4.72, 0.85, pz - fz * 4.72);
+      d.updateMatrix();
+      this.tailInst.setMatrixAt(lightIdx, d.matrix);
+      lightIdx++;
+    }
+
+    if (this.sedanBody) this.sedanBody.instanceMatrix.needsUpdate = true;
+    if (this.sedanCabin) this.sedanCabin.instanceMatrix.needsUpdate = true;
+    if (this.suvBody) this.suvBody.instanceMatrix.needsUpdate = true;
+    if (this.suvCabin) this.suvCabin.instanceMatrix.needsUpdate = true;
+    if (this.busBody) this.busBody.instanceMatrix.needsUpdate = true;
+    if (this.busWindowBand) this.busWindowBand.instanceMatrix.needsUpdate = true;
     this.headInst.instanceMatrix.needsUpdate = true;
     this.tailInst.instanceMatrix.needsUpdate = true;
   }

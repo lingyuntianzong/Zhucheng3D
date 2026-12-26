@@ -204,17 +204,22 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     addBox(12, 0.45, 8, warmStoneMat, 0, 0.225, -90);
     addBox(7.2, 2.8, 1.4, warmStoneMat, 0, 1.85, -90);
 
-    // Flagpole on the ceremonial plaza
+    // Flagpole on the ceremonial plaza with real-time wind-fluttering flag
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 16.5, 8), whiteSteelMat);
     pole.position.set(0, 8.25, -34);
     pole.castShadow = true;
     root.add(pole);
+    const flagGeo = new THREE.PlaneGeometry(3.8, 2.35, 10, 4);
+    flagGeo.translate(1.9, 0, 0);
     const flag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 2.3, 3.8),
-      new THREE.MeshStandardMaterial({ color: 0xd9352c, roughness: 0.7 }),
+      flagGeo,
+      new THREE.MeshStandardMaterial({ color: 0xd9352c, roughness: 0.68, side: THREE.DoubleSide }),
     );
-    flag.position.set(0, 15.2, -35.9);
+    flag.position.set(0, 15.2, -34);
+    flag.rotation.y = Math.PI * 0.5;
+    flag.castShadow = true;
     root.add(flag);
+    root.userData.wavingFlagGeo = flagGeo;
 
     // ---------------- 2. Symmetrical East Main Gate Colonnade (facing S220 Longhua St) ----------------
     const gz = -13;
@@ -445,5 +450,22 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.95 : preset === 'dusk' ? 0.45 : 0.16;
     });
+  },
+
+  updateTime(group: THREE.Group, elapsedSeconds: number): void {
+    const geo = group.userData.wavingFlagGeo as THREE.BufferGeometry | undefined;
+    if (!geo) return;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const t = x / 3.8;
+      const wave =
+        Math.sin(x * 2.3 - elapsedSeconds * 5.0) * 0.26 * t +
+        Math.cos(y * 1.7 - elapsedSeconds * 3.6) * 0.06 * t;
+      pos.setZ(i, wave);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
   },
 };

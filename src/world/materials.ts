@@ -428,6 +428,24 @@ function createRoofTileTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Soft radial warm streetlight ground light-pool decal texture (zero expensive PointLights!) */
+function createLightPoolTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 224, 152, 0.92)');
+  grad.addColorStop(0.38, 'rgba(255, 198, 108, 0.45)');
+  grad.addColorStop(0.72, 'rgba(255, 175, 82, 0.14)');
+  grad.addColorStop(1, 'rgba(255, 165, 70, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export interface WorldMaterials {
   ground: THREE.MeshStandardMaterial;
   water: THREE.ShaderMaterial;
@@ -444,6 +462,7 @@ export interface WorldMaterials {
   treeFoliageHi: THREE.MeshStandardMaterial;
   lampPole: THREE.MeshStandardMaterial;
   lampHead: THREE.MeshStandardMaterial;
+  lampGlowPool: THREE.MeshBasicMaterial;
   roadMarking: THREE.MeshStandardMaterial;
   trafficPole: THREE.MeshStandardMaterial;
   trafficHousing: THREE.MeshStandardMaterial;
@@ -591,6 +610,14 @@ export function createWorldMaterials(): WorldMaterials {
     roughness: 0.35,
   });
 
+  const lampGlowPool = new THREE.MeshBasicMaterial({
+    map: createLightPoolTexture(),
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
   return {
     ground,
     water: waterObj.material,
@@ -607,6 +634,7 @@ export function createWorldMaterials(): WorldMaterials {
     treeFoliageHi,
     lampPole,
     lampHead,
+    lampGlowPool,
     roadMarking,
     trafficPole,
     trafficHousing,
@@ -629,6 +657,7 @@ export function createWorldMaterials(): WorldMaterials {
       buildingPolySide.emissiveIntensity = cfg.buildingEmissiveIntensity;
       ground.color.setHex(cfg.groundColor);
       lampHead.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 0.9 : 0.0;
+      lampGlowPool.opacity = preset === 'night' ? 0.62 : preset === 'dusk' ? 0.24 : 0.0;
       trafficRed.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 1.5 : 0.95;
       trafficGreen.emissiveIntensity = preset === 'night' ? 2.4 : preset === 'dusk' ? 1.4 : 0.9;
       updateGantrySignLighting(preset === 'night' ? 0.72 : preset === 'dusk' ? 0.34 : 0.14);

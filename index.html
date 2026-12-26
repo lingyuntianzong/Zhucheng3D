@@ -6,14 +6,15 @@
     <title>诸城 3D 自由驾驶与探索世界 · Zhucheng 3D</title>
   </head>
   <body>
-    <div id="app">
+    <div id="app" class="street-view">
       <canvas id="scene-canvas"></canvas>
+      <button id="hud-toggle" type="button" aria-expanded="false" title="展开或收起面板 (M) · 净屏 (U)">展开面板</button>
 
       <!-- Top-Left Title & Live Road / District Telemetry -->
       <header class="hud-panel hud-top-left">
         <div class="brand-row">
           <span class="brand-badge">诸城 3D</span>
-          <span class="brand-sub">开放 GIS + GBA 高度 + 14 实景地标 · Phase 7</span>
+          <span class="brand-sub">人民路沿线 · 14 处城市地标</span>
         </div>
         <div class="meta-row">
           <span id="road-label" class="road-pill">诸城主干道</span>
@@ -63,6 +64,7 @@
         <div class="divider"></div>
         <div class="controls-hint">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶 · <kbd>Shift</kbd> 极速氮气 · <kbd>Space</kbd> 漂移</div>
+          <div><kbd>U</kbd> 净屏 · <kbd>M</kbd> 面板 · <kbd>F</kbd> 上下车</div>
           <div><kbd>G</kbd> 切换法拉利/科尼赛格 · <kbd>R</kbd> 落水打捞/复位</div>
           <div><kbd>C</kbd> 视角 · <kbd>T</kbd> 巡游 · <kbd>V</kbd> 实景 · <kbd>1/2/3</kbd> 光照</div>
         </div>

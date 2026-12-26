@@ -36,6 +36,20 @@ declare global {
 }
 
 async function bootstrap() {
+  const app = document.getElementById('app')!;
+  const menu = document.getElementById('hud-toggle')!;
+  const params = new URLSearchParams(location.search);
+  function showPanel(expanded: boolean) {
+    app.classList.toggle('street-view', !expanded);
+    menu.setAttribute('aria-expanded', String(expanded));
+    menu.textContent = expanded ? '收起面板' : '展开面板';
+  }
+  showPanel(params.has('panel'));
+  app.classList.toggle('clean-view', params.has('clean'));
+  menu.addEventListener('click', () => {
+    showPanel(app.classList.contains('street-view'));
+    menu.blur();
+  });
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
 
   const renderer = new THREE.WebGLRenderer({
@@ -60,7 +74,7 @@ async function bootstrap() {
   }
   const manifest = (await manifestResp.json()) as WorldManifest;
 
-  const streetPreview = new URLSearchParams(location.search).get('street') === 'renmin';
+  const streetPreview = params.get('street') === 'renmin';
   if (streetPreview) {
     const { installRenmin } = await import('./landmarks/renmin/install');
     installRenmin(manifest);
@@ -86,8 +100,7 @@ async function bootstrap() {
   scene.add(traffic.group);
 
   const waterPhysics = new WaterPhysicsMap(manifest, (x, z, margin) => world.isPointOnLoadedRoad(x, z, margin));
-  const urlParamsInit = new URLSearchParams(window.location.search);
-  const urlCar = urlParamsInit.get('car');
+  const urlCar = params.get('car');
   const initialCar: SupercarId = urlCar === 'koenigsegg' ? 'koenigsegg' : 'ferrari';
 
   const vehicle = new VehicleController(manifest.boundsLocal, waterPhysics, initialCar);
@@ -150,7 +163,7 @@ async function bootstrap() {
     }
     hud?.setActiveAnchor(anchor.id);
     hud?.setCameraModeLabel(camCtrl.getMode());
-    hud?.showToast(`已传送至【${anchor.name}】· 已对齐 ${anchor.spawn.roadName}`);
+    hud?.showToast(`抵达${anchor.name} · M 面板 · U 净屏 · V 实景机位`);
   };
 
   const toggleTourMode = () => {
@@ -237,7 +250,7 @@ async function bootstrap() {
 
   // Initialize default lighting & spawn; URL params allow deep links for review:
   //   ?anchor=<id>&view=fly|follow|cockpit|tour|walk_tp|walk_fp&lighting=sunny|dusk|night
-  const urlParams = new URLSearchParams(window.location.search);
+  const urlParams = params;
   const urlAnchorId = urlParams.get('anchor');
   const urlAnchor = urlAnchorId ? manifest.anchors.find((a) => a.id === urlAnchorId) : undefined;
   const urlLighting = urlParams.get('lighting');
@@ -253,7 +266,7 @@ async function bootstrap() {
     camCtrl.setMode('cockpit');
     vehicle.setCockpitVisible(true);
   }
-  const initialAnchor = urlAnchor ?? currentAnchor;
+  const initialAnchor = urlAnchor ?? manifest.anchors.find(a => a.id === (streetPreview ? 'city_hall' : 'heping_street')) ?? currentAnchor;
   teleportToAnchor(initialAnchor);
   playerSystem.applyInitialUrlParams(urlParams, initialAnchor);
   // Ensure vehicle follow camera snaps cleanly behind the car AFTER applyInitialUrlParams sets controlMode='vehicle'
@@ -276,6 +289,11 @@ async function bootstrap() {
       carId: vehicle.getSupercarId(),
       forwardDir: new THREE.Vector3(-Math.sin(sp.yaw), 0, -Math.cos(sp.yaw)),
     });
+  }
+  if (initialAnchor.id === 'heping_street' && playerSystem.isOnFootActive()) {
+    // North-east pavement, just beyond the glass canopy. Look west across the junction.
+    window.__ZHUCHENG_PLAYER__?.teleportFoot(-348, terrainField.getHeight(-348, 514) + .18, 514, 1.65);
+    window.__ZHUCHENG_PLAYER__?.setLookAngles(1.65, .095);
   }
   if (streetPreview && initialAnchor.id === 'city_hall' && playerSystem.isOnFootActive()) {
     window.__ZHUCHENG_PLAYER__?.teleportFoot(-66, terrainField.getHeight(-66, 517.25) + .18, 517.25, Math.PI / 2);
@@ -309,7 +327,16 @@ async function bootstrap() {
     }
     setKey(e.code, true);
 
-    if (e.repeat) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyU') {
+      app.classList.toggle('clean-view');
+      return;
+    }
+    if (e.code === 'KeyM') {
+      app.classList.remove('clean-view');
+      showPanel(app.classList.contains('street-view'));
+      return;
+    }
     if (e.code === 'KeyC') {
       playerSystem?.togglePerspective();
       hud?.setCameraModeLabel(camCtrl.getMode());
@@ -418,6 +445,7 @@ async function bootstrap() {
     const focus = playerSystem!.getShadowAndStreamFocus(lastVehicleState);
 
     const inInterior = onFootActive && !!playerState.activeInteriorId;
+    if (app.classList.contains('driving') !== drivingActive) app.classList.toggle('driving', drivingActive);
     world.updateStreaming(focus.x, focus.z);
     traffic.update(dt);
     vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r, true));

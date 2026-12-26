@@ -310,9 +310,8 @@ export class PlayerCamera {
 
     // Never dip below ground or carved riverbed while exploring outside (supports real DEM valleys & hills!)
     if (state.activeInteriorId) {
-      if (this.tmpDesiredPos.y < 0.25) {
-        this.tmpDesiredPos.y = 0.25;
-      }
+      // In the river valley several real floors are below world Y=0.
+      this.tmpDesiredPos.y = Math.max(this.tmpDesiredPos.y, state.y + 0.25);
     } else if (state.inWater) {
       const riverbedCamY = terrainField.getTerrainMeshHeight(this.tmpDesiredPos.x, this.tmpDesiredPos.z) + 0.3;
       const waterFloorY = terrainField.getWaterSurfaceY(this.tmpDesiredPos.x, this.tmpDesiredPos.z) - 2.15;

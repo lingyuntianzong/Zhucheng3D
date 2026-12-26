@@ -552,3 +552,66 @@ body.theme-night .mini-btn {
   pointer-events: none;
   transform: translate(-50%, 10px);
 }
+
+/* Compact street sign, modelled on the blue local direction plates. */
+#hud-toggle {
+  position: fixed;
+  z-index: 25;
+  right: 16px;
+  top: 15px;
+  min-height: 36px;
+  padding: 6px 14px;
+  color: #fff;
+  font: 600 13px 'Microsoft YaHei', sans-serif;
+  background: #164c80;
+  border: 1px solid #fff;
+  outline: 3px solid #164c80;
+  border-radius: 3px;
+  cursor: pointer;
+}
+#hud-toggle:hover { background: #103962; }
+#hud-toggle:focus-visible { outline-color: #f4c55b; }
+#app:not(.street-view) .hud-top-right { top: 66px; }
+#app.street-view :is(.hud-anchors,.hud-top-right,.player-dock,.hud-minimap,.vitals-keys-mini,.brand-row),
+#app.street-view:not(.driving) .hud-speed,
+#app.street-view .meta-row > :not(#road-label),
+#app.clean-view > :not(#scene-canvas) { display: none; }
+#app.street-view .hud-top-left {
+  min-width: 0;
+  max-width: calc(100vw - 142px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#app.street-view #road-label {
+  padding: 7px 12px;
+  font: 600 14px 'Microsoft YaHei', sans-serif;
+  background: #164c80;
+  color: #fff;
+  border: 1px solid #fff;
+  outline: 3px solid #164c80;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#app.street-view .player-vitals-card { left: 16px; width: 174px; }
+#app.street-view .player-interact-pill { bottom: 98px; }
+@media (max-width: 1180px) {
+  #app:not(.street-view) .hud-top-left { display: none; }
+  #app:not(.street-view) .player-dock { left: 16px; transform: none; }
+  #app:not(.street-view) .hud-anchors { top: 66px; max-height: calc(100vh - 254px); }
+}
+@media (max-width: 700px), (max-height: 545px) {
+  #app:not(.street-view) { overflow: auto; padding: 64px 12px 16px; }
+  #app:not(.street-view) #scene-canvas { position: fixed; inset: 0; }
+  #app:not(.street-view) :is(.hud-anchors,.hud-top-right,.player-dock,.hud-minimap,.player-vitals-card,.hud-speed) {
+    position: relative; inset: auto; margin: 0 auto 12px; width: min(100%, 360px); flex-wrap: wrap; transform: none;
+  }
+  #app:not(.street-view) .hud-anchors { max-height: 390px; }
+  #app:not(.street-view) .hud-minimap { align-items: center; }
+  #app:not(.street-view) .player-vitals-card.hidden { display: none; }
+  #app .player-interact-pill, #app .interior-banner { width: max-content; max-width: 90vw; }
+}

@@ -144,7 +144,7 @@ export class PlayerHud {
       </div>
       <div class="vitals-keys-mini">
         <kbd>WASD</kbd> 行走 · <kbd>Shift</kbd> 奔跑 · <kbd>Space</kbd> 跳跃/翻越<br/>
-        <kbd>E</kbd> 攀爬墙体 · <kbd>Ctrl</kbd> 潜泳 · <kbd>F</kbd> 进出房/车<br/>
+        <kbd>E</kbd> 攀爬墙体 · <kbd>Ctrl</kbd> 潜泳 · <kbd>F</kbd> 上下车<br/>
         <kbd>C</kbd> 1P/3P · <kbd>B</kbd> 召唤超跑 · <kbd>H</kbd> 学士帽
       </div>
     `;

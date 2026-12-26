@@ -608,9 +608,12 @@ body.theme-night .mini-btn {
   #app:not(.street-view) { overflow: auto; padding: 64px 12px 16px; }
   #app:not(.street-view) #scene-canvas { position: fixed; inset: 0; }
   #app:not(.street-view) :is(.hud-anchors,.hud-top-right,.player-dock,.hud-minimap,.player-vitals-card,.hud-speed) {
-    position: relative; inset: auto; margin: 0 auto 12px; width: min(100%, 360px); flex-wrap: wrap; transform: none;
+    position: relative; inset: auto; margin: 0 auto 12px; width: min(100%, 360px); transform: none;
   }
+  #app:not(.street-view) :is(.player-dock,.btn-row) { flex-wrap: wrap; }
+  #app:not(.street-view) :is(.interior-banner,.player-interact-pill) { display: none; }
   #app:not(.street-view) .hud-anchors { max-height: 390px; }
+  #app:not(.street-view) .anchor-list { min-height: 0; }
   #app:not(.street-view) .hud-minimap { align-items: center; }
   #app:not(.street-view) .player-vitals-card.hidden { display: none; }
   #app .player-interact-pill, #app .interior-banner { width: max-content; max-width: 90vw; }

@@ -28,13 +28,13 @@ export function createSignboard(
   ctx.textBaseline = 'middle';
   const titleFontSize = Math.round(canvas.height * (subtitle ? 0.36 : 0.48));
   ctx.font = `800 ${titleFontSize}px "Microsoft YaHei", "PingFang SC", sans-serif`;
-  ctx.fillText(title, canvas.width / 2, subtitle ? canvas.height * 0.42 : canvas.height * 0.52);
+  ctx.fillText(title, canvas.width / 2, subtitle ? canvas.height * 0.42 : canvas.height * 0.52, canvas.width - 70);
 
   if (subtitle) {
     ctx.fillStyle = accentHex;
     const subSize = Math.round(canvas.height * 0.19);
     ctx.font = `600 ${subSize}px "Segoe UI", "Microsoft YaHei", sans-serif`;
-    ctx.fillText(subtitle, canvas.width / 2, canvas.height * 0.74);
+    ctx.fillText(subtitle, canvas.width / 2, canvas.height * 0.74, canvas.width - 70);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

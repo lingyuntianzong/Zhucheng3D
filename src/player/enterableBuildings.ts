@@ -1563,7 +1563,7 @@ export class EnterableBuildingsManager {
       ctx.fillStyle = '#f8e6b8';
       ctx.textAlign = 'center';
       ctx.font = '900 42px "Microsoft YaHei", sans-serif';
-      ctx.fillText('和平街 · 老城书咖  COFFEE & BOOKS', w / 2, 74);
+      ctx.fillText('和平街 · 老城书咖  COFFEE & BOOKS', w / 2, 74, w - 80);
 
       ctx.font = '600 22px "Microsoft YaHei", sans-serif';
       ctx.fillStyle = '#e7efe9';
@@ -1751,10 +1751,10 @@ export class EnterableBuildingsManager {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 66px "KaiTi", "Microsoft YaHei", serif';
-      ctx.fillText('诸城博物馆 · 舜帝故里 · 齐鲁名城', w / 2, 106);
+      ctx.fillText('诸城博物馆 · 舜帝故里 · 齐鲁名城', w / 2, 106, w - 80);
       ctx.fillStyle = '#d7c69c';
       ctx.font = '600 30px "Microsoft YaHei", sans-serif';
-      ctx.fillText('ZHUCHENG MUSEUM — QILU BRONZE & LONGSHAN HERITAGE HALL', w / 2, 184);
+      ctx.fillText('ZHUCHENG MUSEUM — QILU BRONZE & LONGSHAN HERITAGE HALL', w / 2, 184, w - 80);
     });
     const bannerMat = new THREE.MeshStandardMaterial({
       map: bannerTex,
@@ -1764,7 +1764,7 @@ export class EnterableBuildingsManager {
       roughness: 0.45,
     });
     const banner = new THREE.Mesh(new THREE.BoxGeometry(11.4, 2.5, 0.14), bannerMat);
-    banner.position.set(0, 6.2, -10.88);
+    banner.position.set(0, 7.04, -10.88);
     group.add(banner);
 
     // Centerpiece Monumental Bronze Tripod Ding (商周青铜大鼎) on an illuminated circular marble dais
@@ -1834,7 +1834,7 @@ export class EnterableBuildingsManager {
         ctx.font = '700 28px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(title, w / 2, h / 2);
+        ctx.fillText(title, w / 2, h / 2, w - 28);
       });
       const plaque = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.32, 0.04),
@@ -2006,10 +2006,10 @@ export class EnterableBuildingsManager {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 62px "Microsoft YaHei", sans-serif';
-      ctx.fillText('巨型山东龙 · SHANTUNGOSAURUS', w / 2, 104);
+      ctx.fillText('巨型山东龙 · SHANTUNGOSAURUS', w / 2, 104, w - 80);
       ctx.fillStyle = '#8ad6ff';
       ctx.font = '600 30px "Microsoft YaHei", sans-serif';
-      ctx.fillText('诸城恐龙博物馆 · 白垩纪晚期世界最大鸭嘴龙化石骨架', w / 2, 182);
+      ctx.fillText('诸城恐龙博物馆 · 白垩纪晚期世界最大鸭嘴龙化石骨架', w / 2, 182, w - 80);
     });
     const titleMat = new THREE.MeshStandardMaterial({
       map: titleTex,

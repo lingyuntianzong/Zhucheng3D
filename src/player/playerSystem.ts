@@ -11,7 +11,7 @@ import { WorldCollisionEngine } from './worldCollision';
 import { PlayerController } from './playerController';
 import { EnterableBuildingsManager } from './enterableBuildings';
 import { PlayerCamera } from './playerCamera';
-import { VehicleSummonManager } from './vehicleSummon';
+import { VehicleSummonManager, withinBoardingRange } from './vehicleSummon';
 import { PlayerHud } from './playerHud';
 import {
   BuildingDoorPortal,
@@ -445,14 +445,16 @@ export class PlayerSystem {
     }
   }
 
-  summonVehicle(): void {
+  private boardAfterArrival = false;
+
+  summonVehicle(): boolean {
     if (this.isInsideInterior()) {
       this.deps.showToast('🏛 请先离开室内，再按 B 召唤超跑');
-      return;
+      return false;
     }
     if (this.controlMode === 'vehicle') {
       this.deps.showToast('🏎 你已在车内（按 F 下车，按 G 切换车型）');
-      return;
+      return false;
     }
     const pos = this.controller.getPosition();
     const nearby = this.deps.world.getNearbyBuildings(pos.x, pos.z, 75, true);
@@ -467,6 +469,8 @@ export class PlayerSystem {
       nearby,
     );
     this.deps.showToast(outcome.message);
+    this.boardAfterArrival = false;
+    return outcome.success;
   }
 
   enterVehicle(forceEvenIfFar = false): boolean {
@@ -478,7 +482,7 @@ export class PlayerSystem {
     if (!vState) return false;
     const pos = this.controller.getPosition();
     const dist = Math.hypot(vState.x - pos.x, vState.z - pos.z);
-    if (!forceEvenIfFar && (dist > 5.4 || Math.abs(vState.y - pos.y) > 2.4)) {
+    if (!forceEvenIfFar && (this.summonMgr.arriving || !withinBoardingRange(dist, vState.y - pos.y))) {
       this.deps.showToast(`🏎 超跑距离 ${Math.round(dist)}m · 按 B 一键召唤至身旁`);
       return false;
     }
@@ -540,10 +544,12 @@ export class PlayerSystem {
     }
     const vState = this.lastVehicleState;
     const pos = this.controller.getPosition();
-    if (vState && Math.hypot(vState.x - pos.x, vState.z - pos.z) > 12) {
-      this.summonVehicle();
+    if (this.summonMgr.arriving) return;
+    if (vState && withinBoardingRange(Math.hypot(vState.x-pos.x,vState.z-pos.z),vState.y-pos.y)) {
+      this.enterVehicle();
+    } else {
+      this.boardAfterArrival = this.summonVehicle();
     }
-    this.enterVehicle(true);
   }
 
   /** F is for the car. Walking through a doorway never needs an action. */
@@ -565,20 +571,33 @@ export class PlayerSystem {
     const vState = this.lastVehicleState;
     const vDist = vState ? Math.hypot(vState.x - pos.x, vState.z - pos.z) : Infinity;
     const vVertDiff = vState ? Math.abs(vState.y - pos.y) : Infinity;
-    const canBoardCar = vDist <= 5.0 && vVertDiff <= 2.6;
+    if (this.summonMgr.arriving) {
+      this.deps.showToast('车辆正在到达，停稳后按 F 上车');
+      return;
+    }
+    const canBoardCar = withinBoardingRange(vDist, vVertDiff);
 
     if (canBoardCar) {
       this.enterVehicle(false);
     } else if (this.nearbyPortal) {
       this.deps.showToast('直接走进门厅即可');
     } else if (vState) {
-      this.deps.showToast(`🚗 超跑距离 ${Math.round(vDist)}m · 按 B 一键召唤至身旁，建筑可从敞开的门直接步入`);
+      this.deps.showToast(vDist <= 12 ? '请走到车辆所在的路面，靠近后按 F 上车' : `🚗 超跑距离 ${Math.round(vDist)}m · 按 B 召车`);
     }
   }
 
   /** Main per-frame update called from src/main.ts animate() */
   update(dt: number, elapsedSec: number, vehicleState: VehicleState): PlayerState {
     this.lastVehicleState = vehicleState;
+
+    // The physics snapshot is from before the glide update. Wait one frame
+    // after parking, and recheck both axes in case the player has moved.
+    if (this.boardAfterArrival && !this.summonMgr.arriving) {
+      this.boardAfterArrival = false;
+      const pos = this.controller.getPosition();
+      if (this.isOnFootActive() && withinBoardingRange(
+        Math.hypot(vehicleState.x-pos.x,vehicleState.z-pos.z),vehicleState.y-pos.y)) this.enterVehicle();
+    }
 
     // Update animated summon glide & beacons, nearby room lights, and player particle pools
     this.summonMgr.update(dt, this.deps.vehicle);
@@ -627,7 +646,7 @@ export class PlayerSystem {
 
       let prompt: InteractPrompt | null = null;
       if (!activeInterior) {
-        const canCar = vDist <= 5.0 && vVertDiff <= 2.6;
+        const canCar = !this.summonMgr.arriving && withinBoardingRange(vDist, vVertDiff);
         const pDist = this.nearbyPortal
           ? Math.hypot(this.nearbyPortal.x - snap.x, this.nearbyPortal.z - snap.z)
           : Infinity;

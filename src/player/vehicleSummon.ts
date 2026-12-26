@@ -6,6 +6,11 @@ import { VehicleController, VehicleState } from '../vehicle/vehicleController';
 import { PLAYER_HEIGHT, PLAYER_RADIUS } from './bodyScale';
 import { IWorldCollision } from './types';
 
+// A car directly above the player on the bridge is not within reach.
+export function withinBoardingRange(distance: number, dy: number): boolean {
+  return distance <= 5 && Math.abs(dy) <= 2.4;
+}
+
 export interface SummonOutcome {
   success: boolean;
   x: number;
@@ -34,6 +39,7 @@ export class VehicleSummonManager {
 
   // Smooth arrival glide state
   private gliding = false;
+  get arriving(): boolean { return this.gliding; }
   private glideTime = 0;
   private readonly glideDuration = 0.65;
   private readonly glideStart = new THREE.Vector3();
@@ -86,6 +92,7 @@ export class VehicleSummonManager {
   private isSpotClearForCar(
     x: number,
     z: number,
+    fromY: number,
     waterMap: WaterPhysicsMap,
     nearbyBuildings: BuildingTuple[],
     collision: IWorldCollision,
@@ -118,7 +125,7 @@ export class VehicleSummonManager {
     }
 
     // Reject elevated landmark structures (like Chaoran Tai bastion interior) where ground isn't street level
-    const baseTerrainY = terrainField.getHeight(x, z);
+    const baseTerrainY = terrainField.getSupportHeight(x, z, fromY);
     const g = collision.sampleGround(x, baseTerrainY + 0.25, z, 0.5, 0.5);
     if (g.hit && g.y > baseTerrainY + 0.65) {
       return false;
@@ -143,8 +150,11 @@ export class VehicleSummonManager {
     const rx = Math.cos(playerYaw);
     const rz = -Math.sin(playerYaw);
 
-    // Search expanding rings around the player (preferring right-front 6.5m -> front -> sides -> wider 12..34m)
+    // Prefer an unobstructed driver side within reach. Wider fallbacks still require walking.
     const candidateOffsets: [number, number][] = [
+      [fx * 4.1, fz * 4.1],
+      [fx * 4.1 + rx * 1.9, fz * 4.1 + rz * 1.9],
+      [fx * 4.1 - rx * 1.9, fz * 4.1 - rz * 1.9],
       [fx * 5.8 + rx * 2.6, fz * 5.8 + rz * 2.6],
       [fx * 6.4 - rx * 2.6, fz * 6.4 - rz * 2.6],
       [fx * 7.2, fz * 7.2],
@@ -166,10 +176,20 @@ export class VehicleSummonManager {
     let found = false;
     let fromY = playerY;
 
+    const origin = new THREE.Vector3(playerX,playerY+1,playerZ);
+    const direction = new THREE.Vector3();
     for (const [ox, oz] of candidateOffsets) {
       const cx = playerX + ox;
       const cz = playerZ + oz;
-      if (this.isSpotClearForCar(cx, cz, waterMap, nearbyBuildings, collision)) {
+      const dist = Math.hypot(ox,oz);
+      if (dist <= 5) {
+        const y = terrainField.getSupportHeight(cx,cz,playerY);
+        if (!withinBoardingRange(dist,y+.88-playerY)) continue;
+        direction.set(ox, y-playerY, oz);
+        const span = direction.length();
+        if (collision.raycastCamera(origin,direction.normalize(),span) < span) continue;
+      }
+      if (this.isSpotClearForCar(cx, cz, fromY, waterMap, nearbyBuildings, collision)) {
         bestX = cx;
         bestZ = cz;
         found = true;
@@ -187,6 +207,9 @@ export class VehicleSummonManager {
       }
     }
 
+    if (!found) return {success:false,x:playerX,z:playerZ,yaw:playerYaw,distance:0,
+      message:'附近没有合适的停车位置，请到开阔路面再召车'};
+
     // Orient car sideways/parallel to player so the driver door faces the player invitingly
     const targetYaw = playerYaw + Math.PI * 0.5;
     const carDirX = -Math.sin(targetYaw);
@@ -195,7 +218,12 @@ export class VehicleSummonManager {
     // Start short cinematic glide 8m behind target spot (if clear) so the car smoothly sweeps to a halt!
     const startX = bestX - carDirX * 7.5;
     const startZ = bestZ - carDirZ * 7.5;
-    const canGlideFromBehind = this.isSpotClearForCar(startX, startZ, waterMap, nearbyBuildings, collision);
+    // Check the swept path, not just its endpoints. Do not glide through the player.
+    const canGlideFromBehind = [1.5,3,4.5,6,7.5].every(d => {
+      const x = bestX - carDirX*d, z = bestZ - carDirZ*d;
+      return Math.hypot(x-playerX,z-playerZ)>2.9 &&
+        this.isSpotClearForCar(x,z,fromY,waterMap,nearbyBuildings,collision);
+    });
 
     if (canGlideFromBehind) {
       this.glideStart.set(startX, fromY, startZ);
@@ -217,11 +245,9 @@ export class VehicleSummonManager {
 
     const dist = Math.hypot(bestX - playerX, bestZ - playerZ);
     const spec = vehicle.getSupercarSpec();
-    const elevatedHint = playerY > terrainField.getHeight(playerX, playerZ) + 2.0 ? '下方安全路面' : '身旁';
-    const message =
-      dist <= 12
-        ? `🏎 ${spec.name} 已召唤至${elevatedHint} (${Math.round(dist)}m) · 按 F 上车`
-        : `🏎 ${spec.name} 已停靠至附近安全空地 (${Math.round(dist)}m)`;
+    const near = withinBoardingRange(dist,beaconY+.8-playerY);
+    const message = `🏎 ${spec.name} · ${Math.round(dist)} m · ` +
+      (near ? (this.gliding ? '停稳后按 F 上车' : '按 F 上车') : '走到车旁再按 F 上车');
 
     return { success: found, x: bestX, z: bestZ, yaw: targetYaw, distance: dist, message };
   }

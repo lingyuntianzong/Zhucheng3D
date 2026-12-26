@@ -3,11 +3,32 @@ import * as THREE from 'three';
 import { AnchorSpec, LightingPreset, WorldManifest } from './types/world';
 import { LightingSystem } from './world/lighting';
 import { WorldManager } from './world/worldManager';
+import { WaterPhysicsMap } from './world/waterPhysics';
 import { TrafficSystem } from './world/traffic';
 import { VehicleController, VehicleInput } from './vehicle/vehicleController';
+import { SupercarId } from './vehicle/voxelSupercars';
 import { CameraController } from './camera/cameraController';
 import { Minimap } from './ui/minimap';
 import { HudController } from './ui/hud';
+
+declare global {
+  interface Window {
+    __ZHUCHENG_VEHICLE__?: {
+      setCar: (id: SupercarId) => void;
+      teleport: (x: number, z: number, yaw: number) => void;
+      setCruiseSpeedKmh: (kmh: number) => void;
+      getState: () => {
+        x: number;
+        y: number;
+        z: number;
+        speedKmh: number;
+        inWater: boolean;
+        submergeRatio: number;
+        carId: SupercarId;
+      };
+    };
+  }
+}
 
 async function bootstrap() {
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
@@ -45,7 +66,12 @@ async function bootstrap() {
   const traffic = new TrafficSystem(manifest);
   scene.add(traffic.group);
 
-  const vehicle = new VehicleController(manifest.boundsLocal);
+  const waterPhysics = new WaterPhysicsMap(manifest, (x, z, margin) => world.isPointOnLoadedRoad(x, z, margin));
+  const urlParamsInit = new URLSearchParams(window.location.search);
+  const urlCar = urlParamsInit.get('car');
+  const initialCar: SupercarId = urlCar === 'koenigsegg' ? 'koenigsegg' : 'ferrari';
+
+  const vehicle = new VehicleController(manifest.boundsLocal, waterPhysics, initialCar);
   vehicle.attachToScene(scene);
 
   const camCtrl = new CameraController(canvas, manifest, (status) => {
@@ -76,12 +102,18 @@ async function bootstrap() {
     world.updateStreaming(anchor.spawn.x, anchor.spawn.z, true);
     const dummyState = {
       x: anchor.spawn.x,
-      y: 0.92,
+      y: 0.88,
       z: anchor.spawn.z,
       yaw: anchor.spawn.yaw,
+      vx: 0,
+      vz: 0,
       speedKmh: 0,
-      gear: 'D' as const,
+      gear: 'D1',
       braking: false,
+      boosting: false,
+      inWater: false,
+      submergeRatio: 0,
+      carId: vehicle.getSupercarId(),
       forwardDir: new THREE.Vector3(-Math.sin(anchor.spawn.yaw), 0, -Math.cos(anchor.spawn.yaw)),
     };
     const mode = camCtrl.getMode();
@@ -126,9 +158,16 @@ async function bootstrap() {
     }
   };
 
+  const switchSupercar = (carId: SupercarId) => {
+    const spec = vehicle.setSupercar(carId);
+    hud?.setActiveCar(carId);
+    hud?.showToast(`已切换座驾：【${spec.name}】· ${spec.subtitle}（极速 ${spec.maxKmh} KM/H）`);
+  };
+
   hud = new HudController(manifest, {
     onTeleport: teleportToAnchor,
     onLightingChange: applyLighting,
+    onSupercarChange: switchSupercar,
     onToggleCamera: () => {
       const next = camCtrl.toggleMode(lastVehicleState);
       vehicle.setCockpitVisible(next === 'cockpit');
@@ -171,6 +210,7 @@ async function bootstrap() {
     urlLighting === 'dusk' || urlLighting === 'night' || urlLighting === 'sunny' ? urlLighting : 'sunny';
 
   applyLighting(initialPreset);
+  hud.setActiveCar(initialCar);
   const urlView = urlParams.get('view');
   if (urlView === 'fly') {
     camCtrl.setMode('free');
@@ -190,6 +230,7 @@ async function bootstrap() {
     left: false,
     right: false,
     handbrake: false,
+    boost: false,
   };
 
   const setKey = (code: string, down: boolean) => {
@@ -198,6 +239,7 @@ async function bootstrap() {
     if (code === 'KeyA' || code === 'ArrowLeft') input.left = down;
     if (code === 'KeyD' || code === 'ArrowRight') input.right = down;
     if (code === 'Space') input.handbrake = down;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') input.boost = down;
   };
 
   window.addEventListener('keydown', (e) => {
@@ -220,11 +262,20 @@ async function bootstrap() {
     } else if (e.code === 'KeyN' && camCtrl.getMode() === 'tour') {
       const next = camCtrl.nextTourStop();
       if (next) hud?.showToast(`巡游下一站：【${next.name}】`);
+    } else if (e.code === 'KeyG') {
+      const next = vehicle.getSupercarId() === 'ferrari' ? 'koenigsegg' : 'ferrari';
+      switchSupercar(next);
     } else if (e.code === 'KeyV') {
       vehicle.setCockpitVisible(false);
       cycleCuratedRefView();
     } else if (e.code === 'KeyR') {
-      teleportToAnchor(currentAnchor);
+      const safe = vehicle.getLastSafePose();
+      if (vehicle.isInWater() && safe) {
+        vehicle.teleport(safe.x, safe.z, safe.yaw);
+        hud?.showToast('🛟 已将超跑从河中打捞至最近安全道路！');
+      } else {
+        teleportToAnchor(currentAnchor);
+      }
     } else if (e.code === 'Digit1') {
       applyLighting('sunny');
     } else if (e.code === 'Digit2') {
@@ -240,7 +291,7 @@ async function bootstrap() {
 
   window.addEventListener('keyup', (e) => setKey(e.code, false));
   window.addEventListener('blur', () => {
-    input.forward = input.backward = input.left = input.right = input.handbrake = false;
+    input.forward = input.backward = input.left = input.right = input.handbrake = input.boost = false;
   });
   window.addEventListener('resize', () => {
     camCtrl.onResize();
@@ -255,6 +306,25 @@ async function bootstrap() {
   let hudTick = 0;
 
   let lastVehicleState = vehicle.step(1 / 60, input, true);
+  let wasWaterToastShown = false;
+
+  window.__ZHUCHENG_VEHICLE__ = {
+    setCar: (id: SupercarId) => switchSupercar(id),
+    teleport: (x: number, z: number, yaw: number) => {
+      vehicle.teleport(x, z, yaw);
+      world.updateStreaming(x, z, true);
+    },
+    setCruiseSpeedKmh: (kmh: number) => vehicle.setCruiseSpeedKmh(kmh),
+    getState: () => ({
+      x: lastVehicleState.x,
+      y: lastVehicleState.y,
+      z: lastVehicleState.z,
+      speedKmh: lastVehicleState.speedKmh,
+      inWater: lastVehicleState.inWater,
+      submergeRatio: lastVehicleState.submergeRatio,
+      carId: lastVehicleState.carId,
+    }),
+  };
 
   function animate(now: number) {
     requestAnimationFrame(animate);
@@ -274,9 +344,16 @@ async function bootstrap() {
     vehicle.setCockpitVisible(mode === 'cockpit');
     lastVehicleState = vehicle.step(dt, input, drivingActive);
 
-    // Stream chunks around camera focus (car in follow mode, camera in free/tour mode)
-    const focusX = drivingActive ? lastVehicleState.x : camCtrl.camera.position.x;
-    const focusZ = drivingActive ? lastVehicleState.z : camCtrl.camera.position.z;
+    if (lastVehicleState.inWater && !wasWaterToastShown) {
+      wasWaterToastShown = true;
+      hud?.showToast('🌊 扑通！超跑落水正在下沉 · 按 R 打捞回岸边道路');
+    } else if (!lastVehicleState.inWater) {
+      wasWaterToastShown = false;
+    }
+
+    // Stream chunks with forward velocity lookahead so 1000 km/h cruising loads ahead smoothly
+    const focusX = drivingActive ? lastVehicleState.x + lastVehicleState.vx * 1.35 : camCtrl.camera.position.x;
+    const focusZ = drivingActive ? lastVehicleState.z + lastVehicleState.vz * 1.35 : camCtrl.camera.position.z;
     world.updateStreaming(focusX, focusZ);
     traffic.update(dt);
     vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r));
@@ -286,7 +363,10 @@ async function bootstrap() {
     world.updateTime(elapsedSec);
 
     camCtrl.update(dt, lastVehicleState);
-    lighting.followTarget(focusX, focusZ);
+    lighting.followTarget(
+      drivingActive ? lastVehicleState.x : camCtrl.camera.position.x,
+      drivingActive ? lastVehicleState.z : camCtrl.camera.position.z,
+    );
 
     renderer.render(scene, camCtrl.camera);
 
@@ -308,6 +388,7 @@ async function bootstrap() {
         nearest.anchor.name,
         nearest.distance,
         fpsValue,
+        lastVehicleState.inWater,
       );
       minimap.render(lastVehicleState.x, lastVehicleState.z, lastVehicleState.yaw, lighting.getPreset());
     }

@@ -8,3 +8,12 @@ Thumbs.db
 __pycache__/
 *.pyc
 artifacts/
+
+# Preserve refs/未分类实拍图/ directory skeleton in Git while ignoring all local raw photos & archives
+refs/未分类实拍图.zip
+refs/未分类实拍图/*
+!refs/未分类实拍图/README.md
+!refs/未分类实拍图/.gitkeep
+!refs/未分类实拍图/*/
+refs/未分类实拍图/*/*
+!refs/未分类实拍图/*/.gitkeep

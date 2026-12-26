@@ -30,7 +30,12 @@
 - **Phase 4 工程级滨水护坡、滨水栏杆、广场停车与滨河天际线**（`src/world/waterfrontEngineering.ts`）：
   - 沿全城 19 个主要湖河真实 OSM 岸线自动生成花岗岩压顶与斜坡护坡驳岸（自动避让跨河桥梁，保持 `y=0` 零浮空零穿模），核心滨水段配木石滨水护栏；
   - 对标实拍全景补齐潍河东西两岸连绵垂柳林带、16–24F 滨河高层天际线与 5 大地标广场路侧静态停泊车群。
-- **Phase 5 单进程自动化视觉核对**：`node scripts/verify_views.mjs [anchor|city_details|m9_showcase|qa_matrix|all]`（严格单 Chrome CDP 进程串行渲染截图至 `artifacts/verify/`，已完成 8 锚点 × 3 时段 = 24 张全矩阵视觉验收与收官打磨）。
+- **Phase 5 单进程自动化视觉核对**：`node scripts/verify_views.mjs [anchor|city_details|m9_showcase|qa_matrix|phase6_polish|all]`（严格单 Chrome CDP 进程串行渲染截图至 `artifacts/verify/`，已完成 8 锚点 × 3 时段 = 24 张全矩阵视觉验收与收官打磨）。
+- **Phase 6 路口标线防冲突、像素超跑双车、1000 KM/H 极速与河水液体物理**：
+  - **全城路口防冲突**：`chunkBuilder.ts` 道路丝带升级为平滑斜接（Mitered Joint）+ 自动检测全等级（含跨区块）路口并生成无缝纯沥青路口覆盖层（`materials.ts` `intersections`），彻底消除路口双黄线/路缘石互切与 Z-fighting；`roadDetails.ts` 自动按双幅主干道完整包络外推斑马线并清理路口杂散路灯；
+  - **像素超跑双车随切**（`src/vehicle/voxelSupercars.ts`）：体素雕琢**法拉利 SF90 XX** 与**科尼赛格 Jesko Absolut**（配专属五辐像素轮毂、碳纤平底方向盘驾驶舱与加速尾焰），支持 HUD 与 `G` 键随时切换及 `?car=ferrari|koenigsegg`；
+  - **1000 KM/H 极速引擎与高速稳定物理**：支持最高 1000 KM/H（`W` 持续提速、`Shift` 氮气加速、`D1`–`D9` 九速自动挡显）、空气动力学下压力、ESC 横向稳定、随速收敛转向、碳陶/空气刹车与 120Hz 高速自适应物理步长；
+  - **真实河水液体下沉物理**（`src/world/waterPhysics.ts` + `vehicleController.ts`）：基于 19 处湖泊 + 22 条河道 AABB 空间索引，保留潍河大桥/跨河道路/潍河公园半岛/枫香湖栈道刚性支撑，入水后触发动态失地俯冲、高速打水漂、进水下沉至河底（`y=-2.6m`）、流体阻尼与水流漂移、体素水花与水面涟漪圆环，按 `R` 可一键打捞回落水前最近安全道路。
 
 ## 2. 常用命令
 ```bash
@@ -54,10 +59,10 @@ py scripts/upgrade_footprints.py # 在保留现有 GBA 楼高的前提下提取�
 1. **本地平面坐标系**：
    - 原点 `(0, 0)`：`36.0000°N, 119.4050°E`（超然台附近）。`+X` = 东，`+Y` = 上，`-Z` = 北。
    - 车辆前进方向为本地 `-Z`；绕 `+Y` 旋转 `yaw` 后前向向量为 `(-sin(yaw), 0, -cos(yaw))`，道路向量 `(dx, dz)` 对应 `yaw = atan2(-dx, -dz)`。
-2. **`cannon-es` 地面物理**：
-   - 必须保持地面为超大静态 `CANNON.Box(14000, 1, 14000)` 置于 `y = -1`（顶面 `y = 0`），不要改为 `CANNON.Plane`（会导致 `RaycastVehicle` 射线检测失效）。
+2. **`cannon-es` 地面与水体物理**：
+   - 地面采用 `preStep` 每子步动态更新的四轮支撑垫 + 河底静态盒（`y = -3.6`，顶面 `-2.6`），不要改为 `CANNON.Plane`（会导致 `RaycastVehicle` 射线检测失效）；如在湖河上新增可行车桥梁/半岛/栈道，务必同步在 `src/world/waterPhysics.ts` 的 `isOnSolidLandmarkOrBridge` 中登记。
 3. **几何体法线绕序与垂直分层（血泪避坑）**：
-   - 垂直层级严守：底面 `-0.16` < 常规公园 `-0.115` < 全局湖河水体 `-0.088/-0.084` < 水中绿岛 `-0.055` < 滨水石护岸压顶 `-0.028` / 地标底座顶面 `<= -0.01` < 分级道路 `+0.004..+0.032` < 路口斑马线/停止线 `+0.037` < 路灯地面光晕 `+0.052`。
+   - 垂直层级严守：底面 `-0.16` < 常规公园 `-0.115` < 全局湖河水体 `-0.088/-0.084` < 水中绿岛 `-0.055` < 滨水石护岸压顶 `-0.028` / 地标底座顶面 `<= -0.01` < 分级道路 `+0.004..+0.034` < 路口纯沥青覆盖层 `+0.009..+0.0396` < 路口斑马线/停止线 `+0.044` < 路面箭头 `+0.046` < 路灯地面光晕 `+0.056`。
    - `chunkBuilder.ts` 中水平丝带 `buildRibbonGeometry` 必须保持朝 `+Y` 的 CCW 绕序 `(0, 1, 2), (1, 3, 2)`；`buildExtrudedBuildingsGeometry` 中 `signed2 < 0` 环的外墙与坡屋顶均保持 CCW 外法线绕序。
 4. **防穿模与性能红线**：
    - 道路两侧路灯/行道树必须经过 `isInsideAnyRoad` + `isInsideAnyWater` + 地标前景避让校验；

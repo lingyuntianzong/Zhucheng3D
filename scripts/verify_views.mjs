@@ -80,6 +80,52 @@ const VIEW_PRESETS = {
     { name: 'm9_tour_chaoran_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=tour&lighting=dusk` },
     { name: 'm9_mizhou_night_glow', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=night`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
   ],
+  // Phase 6 Polish QA: Intersection conflict fix + Voxel Ferrari & Koenigsegg + 1000 km/h + Liquid River plunge
+  phase6_polish: [
+    { name: 'p6_mizhou_intersection', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=sunny`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
+    { name: 'p6_heping_intersection_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -295.0, y: 42.0, z: 585.0, lx: -365.0, ly: 0.0, lz: 530.0 } },
+    { name: 'p6_ferrari_rear', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=follow&lighting=sunny&car=ferrari` },
+    {
+      name: 'p6_ferrari_front_34',
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=follow&lighting=sunny&car=ferrari`,
+      evalJs: `(() => {
+        const v = window.__ZHUCHENG_VEHICLE__.getState();
+        window.__ZHUCHENG_CAMERA__.setPose([v.x + 4.4, v.y + 1.45, v.z + 3.4], [v.x, v.y + 0.2, v.z], 42);
+      })()`,
+      waitAfterEvalMs: 600,
+    },
+    { name: 'p6_koenigsegg_rear', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=dusk&car=koenigsegg` },
+    {
+      name: 'p6_koenigsegg_front_34',
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=dusk&car=koenigsegg`,
+      evalJs: `(() => {
+        const v = window.__ZHUCHENG_VEHICLE__.getState();
+        window.__ZHUCHENG_CAMERA__.setPose([v.x - 4.5, v.y + 1.5, v.z + 3.5], [v.x, v.y + 0.2, v.z], 42);
+      })()`,
+      waitAfterEvalMs: 600,
+    },
+    {
+      name: 'p6_hyper_speed_1000',
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=dusk&car=koenigsegg`,
+      evalJs: `(() => {
+        window.__ZHUCHENG_VEHICLE__.teleport(310, -3523, -1.52);
+        window.__ZHUCHENG_VEHICLE__.setCruiseSpeedKmh(985);
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' }));
+      })()`,
+      waitAfterEvalMs: 450,
+    },
+    {
+      name: 'p6_river_plunge_splash',
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=sunny&car=ferrari`,
+      evalJs: `(() => {
+        // Place car right over open Weihe River south of Weihe Bridge so it plunges & sinks with splash ripples!
+        window.__ZHUCHENG_VEHICLE__.teleport(440, -3455, 0.3);
+        window.__ZHUCHENG_VEHICLE__.setCruiseSpeedKmh(85);
+      })()`,
+      waitAfterEvalMs: 720,
+    },
+  ],
   // Phase 5 Full 8 Anchors x 3 Lighting Presets QA Matrix (24 shots in one sequential Chrome run)
   qa_matrix: [
     'weifang_tech_college',
@@ -210,6 +256,18 @@ async function main() {
         console.log(`Capturing ${shot.name} ...`);
         await cdp.send('Page.navigate', { url: shot.url });
         await sleep(3200);
+
+        if (shot.evalJs) {
+          await cdp.send('Runtime.evaluate', { expression: shot.evalJs });
+          await sleep(shot.waitAfterEvalMs ?? 700);
+          const stateRes = await cdp.send('Runtime.evaluate', {
+            expression: `JSON.stringify(window.__ZHUCHENG_VEHICLE__ ? window.__ZHUCHENG_VEHICLE__.getState() : null)`,
+            returnByValue: true,
+          });
+          if (stateRes?.result?.value) {
+            console.log(`  vehicle state -> ${stateRes.result.value}`);
+          }
+        }
 
         if (shot.cam) {
           const { x, y, z, lx, ly, lz, fov = 56 } = shot.cam;

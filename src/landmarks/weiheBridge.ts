@@ -180,7 +180,7 @@ export const weiheBridgeLandmark: LandmarkModule = {
     let azi = 0;
     for (const ax of [-(L * 0.5 + 14), L * 0.5 + 14]) {
       for (let k = 0; k < 16; k++) {
-        zDummy.position.set(ax, 0.036, -10.8 + k * 1.44);
+        zDummy.position.set(ax, 0.044, -10.8 + k * 1.44);
         zDummy.rotation.set(0, 0, 0);
         zDummy.scale.set(1, 1, 1);
         zDummy.updateMatrix();

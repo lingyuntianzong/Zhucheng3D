@@ -5,10 +5,31 @@ import { buildChunkRoadDetails } from './roadDetails';
 
 const ROAD_Y_OFFSET: Record<RoadTier, number> = {
   local: 0.004,
-  collector: 0.012,
-  secondary: 0.022,
-  arterial: 0.032,
+  collector: 0.014,
+  secondary: 0.024,
+  arterial: 0.034,
 };
+
+const INTERSECTION_Y_OFFSET: Record<RoadTier, number> = {
+  local: 0.009,
+  collector: 0.019,
+  secondary: 0.029,
+  arterial: 0.039,
+};
+
+const TIER_RANK: Record<RoadTier, number> = {
+  local: 0,
+  collector: 1,
+  secondary: 2,
+  arterial: 3,
+};
+
+const TIER_BY_RANK: RoadTier[] = ['local', 'collector', 'secondary', 'arterial'];
+
+/** Fraction of road half-width occupied by the outer pale granite sidewalk/curb (matches materials.ts) */
+function roadCurbFraction(tier: RoadTier): number {
+  return tier === 'local' ? 14 / 128 : 18 / 128;
+}
 
 export interface ExclusionZone {
   x: number;
@@ -23,11 +44,15 @@ export interface BuiltChunk {
   dispose: () => void;
 }
 
-/** Build a merged ribbon BufferGeometry from multiple polylines with rounded joints */
+/**
+ * Build a merged ribbon BufferGeometry from multiple polylines with smooth mitered joints.
+ * Mitered vertices prevent coplanar inner-corner z-fighting on road bends and keep lane lines continuous.
+ */
 export function buildRibbonGeometry(
   polylines: { pts: [number, number][]; width: number }[],
   yLevel: number,
   uvRepeatMeters: number,
+  staggerPerItem = false,
 ): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -35,60 +60,112 @@ export function buildRibbonGeometry(
   const indices: number[] = [];
   let vertOffset = 0;
 
-  for (const item of polylines) {
-    const pts = item.pts;
+  for (let itemIdx = 0; itemIdx < polylines.length; itemIdx++) {
+    const item = polylines[itemIdx];
+    const rawPts = item.pts;
+    if (rawPts.length < 2) continue;
+
+    // Deduplicate near-coincident consecutive vertices
+    const pts: [number, number][] = [rawPts[0]];
+    for (let i = 1; i < rawPts.length; i++) {
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(rawPts[i][0] - prev[0], rawPts[i][1] - prev[1]) >= 0.25) {
+        pts.push(rawPts[i]);
+      }
+    }
     if (pts.length < 2) continue;
+
     const hw = item.width * 0.5;
-    let distAcc = 0;
+    // Tiny deterministic stagger within each tier prevents z-fighting if two same-tier ribbons ever graze
+    const y = staggerPerItem ? yLevel + (itemIdx % 7) * 0.00026 : yLevel;
 
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x1, z1] = pts[i];
-      const [x2, z2] = pts[i + 1];
-      const dx = x2 - x1;
-      const dz = z2 - z1;
+    const segCount = pts.length - 1;
+    const tx: number[] = new Array(segCount);
+    const tz: number[] = new Array(segCount);
+    const nx: number[] = new Array(segCount);
+    const nz: number[] = new Array(segCount);
+    const lens: number[] = new Array(segCount);
+    const cumV: number[] = new Array(pts.length);
+    cumV[0] = 0;
+
+    for (let i = 0; i < segCount; i++) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dz = pts[i + 1][1] - pts[i][1];
       const len = Math.hypot(dx, dz);
-      if (len < 0.2) continue;
+      lens[i] = len;
+      tx[i] = dx / len;
+      tz[i] = dz / len;
+      nx[i] = -tz[i];
+      nz[i] = tx[i];
+      cumV[i + 1] = cumV[i] + len / uvRepeatMeters;
+    }
 
-      const nx = (-dz / len) * hw;
-      const nz = (dx / len) * hw;
-
-      const v0 = distAcc / uvRepeatMeters;
-      const v1 = (distAcc + len) / uvRepeatMeters;
-      distAcc += len;
-
+    // Build smooth mitered strip where bends are gentle; split with an asphalt filler disc on sharp hairpins
+    let stripStartVert = vertOffset;
+    const pushPair = (px: number, pz: number, offX: number, offZ: number, vCoord: number) => {
       positions.push(
-        x1 - nx, yLevel, z1 - nz,
-        x1 + nx, yLevel, z1 + nz,
-        x2 - nx, yLevel, z2 - nz,
-        x2 + nx, yLevel, z2 + nz,
+        px - offX, y, pz - offZ,
+        px + offX, y, pz + offZ,
       );
-      normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      uvs.push(0, v0, 1, v0, 0, v1, 1, v1);
+      normals.push(0, 1, 0, 0, 1, 0);
+      uvs.push(0, vCoord, 1, vCoord);
+      vertOffset += 2;
+    };
 
-      indices.push(
-        vertOffset, vertOffset + 1, vertOffset + 2,
-        vertOffset + 1, vertOffset + 3, vertOffset + 2,
-      );
-      vertOffset += 4;
+    pushPair(pts[0][0], pts[0][1], nx[0] * hw, nz[0] * hw, cumV[0]);
 
-      if (i > 0) {
-        const segs = 6;
+    for (let i = 1; i < pts.length; i++) {
+      const isLast = i === pts.length - 1;
+      const [px, pz] = pts[i];
+
+      if (isLast) {
+        pushPair(px, pz, nx[i - 1] * hw, nz[i - 1] * hw, cumV[i]);
+        const v0 = vertOffset - 4;
+        indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+        break;
+      }
+
+      const dot = tx[i - 1] * tx[i] + tz[i - 1] * tz[i];
+      if (dot > 0.25) {
+        // Smooth miter joint shared by segment i-1 and segment i (zero overlap, zero z-fighting!)
+        const mx = nx[i - 1] + nx[i];
+        const mz = nz[i - 1] + nz[i];
+        const mLen = Math.hypot(mx, mz);
+        const mux = mLen > 1e-4 ? mx / mLen : nx[i];
+        const muz = mLen > 1e-4 ? mz / mLen : nz[i];
+        const denom = Math.max(0.68, mux * nx[i] + muz * nz[i]);
+        const miterScale = Math.min(hw / denom, hw * 1.42);
+
+        pushPair(px, pz, mux * miterScale, muz * miterScale, cumV[i]);
+        const v0 = vertOffset - 4;
+        indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+      } else {
+        // Very sharp corner (> 75°): finish incoming strip cleanly and start outgoing strip with subtle joint fill
+        pushPair(px, pz, nx[i - 1] * hw, nz[i - 1] * hw, cumV[i]);
+        const v0 = vertOffset - 4;
+        indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+
+        // Rounded asphalt cap underneath the sharp joint
+        const segs = 8;
         const centerIdx = vertOffset;
-        positions.push(x1, yLevel - 0.002, z1);
+        positions.push(px, y - 0.0015, pz);
         normals.push(0, 1, 0);
-        uvs.push(0.32, v0);
+        uvs.push(0.32, cumV[i]);
         vertOffset++;
-
         for (let s = 0; s <= segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
-          positions.push(x1 + Math.cos(ang) * hw * 0.92, yLevel - 0.002, z1 + Math.sin(ang) * hw * 0.92);
+          positions.push(px + Math.cos(ang) * hw * 0.96, y - 0.0015, pz + Math.sin(ang) * hw * 0.96);
           normals.push(0, 1, 0);
-          uvs.push(0.32, v0);
+          uvs.push(0.32, cumV[i]);
           if (s > 0) {
             indices.push(centerIdx, vertOffset, vertOffset - 1);
           }
           vertOffset++;
         }
+
+        stripStartVert = vertOffset;
+        pushPair(px, pz, nx[i] * hw, nz[i] * hw, cumV[i]);
+        void stripStartVert;
       }
     }
   }
@@ -100,6 +177,346 @@ export function buildRibbonGeometry(
   geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geom.setIndex(indices);
   return geom;
+}
+
+interface FlatRoadSeg {
+  roadIdx: number;
+  segIdx: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  ux: number;
+  uz: number;
+  len: number;
+  width: number;
+  tier: RoadTier;
+  bridge: boolean;
+  fromManifest: boolean;
+}
+
+const DEFAULT_MANIFEST_WIDTH: Record<RoadTier, number> = {
+  arterial: 14.5,
+  secondary: 12.0,
+  collector: 9.5,
+  local: 7.0,
+};
+
+/**
+ * Build clean dark-asphalt intersection junction decks covering EVERY road crossing (X/T/Y/dual-carriageway)
+ * across all tiers. Eliminates conflicting curbs, overlapping centerlines, and coplanar same-tier z-fighting.
+ */
+function buildIntersectionDecks(
+  chunkRoads: RoadFeature[],
+  manifestRoads: { tier: RoadTier; pts: [number, number][] }[],
+): {
+  decks: Partial<Record<RoadTier, THREE.BufferGeometry>>;
+  crossings: [number, number][];
+} {
+  const segs: FlatRoadSeg[] = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+
+  for (let rIdx = 0; rIdx < chunkRoads.length; rIdx++) {
+    const r = chunkRoads[rIdx];
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1.5) continue;
+      if (ax < minX) minX = ax;
+      if (ax > maxX) maxX = ax;
+      if (bx < minX) minX = bx;
+      if (bx > maxX) maxX = bx;
+      if (az < minZ) minZ = az;
+      if (az > maxZ) maxZ = az;
+      if (bz < minZ) minZ = bz;
+      if (bz > maxZ) maxZ = bz;
+      segs.push({
+        roadIdx: rIdx,
+        segIdx: i,
+        ax,
+        az,
+        bx,
+        bz,
+        ux: (bx - ax) / len,
+        uz: (bz - az) / len,
+        len,
+        width: r.width,
+        tier: r.tier,
+        bridge: r.bridge,
+        fromManifest: false,
+      });
+    }
+  }
+
+  const chunkSegCount = segs.length;
+  if (chunkSegCount === 0) return { decks: {}, crossings: [] };
+
+  // Append nearby manifest road segments so intersections sitting right on chunk boundaries are also cleaned
+  const padBox = 35;
+  for (let mIdx = 0; mIdx < manifestRoads.length; mIdx++) {
+    const mr = manifestRoads[mIdx];
+    const mw = DEFAULT_MANIFEST_WIDTH[mr.tier];
+    for (let i = 0; i < mr.pts.length - 1; i++) {
+      const [ax, az] = mr.pts[i];
+      const [bx, bz] = mr.pts[i + 1];
+      if (
+        Math.max(ax, bx) < minX - padBox ||
+        Math.min(ax, bx) > maxX + padBox ||
+        Math.max(az, bz) < minZ - padBox ||
+        Math.min(az, bz) > maxZ + padBox
+      ) {
+        continue;
+      }
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 2.0) continue;
+      segs.push({
+        roadIdx: -1 - mIdx,
+        segIdx: i,
+        ax,
+        az,
+        bx,
+        bz,
+        ux: (bx - ax) / len,
+        uz: (bz - az) / len,
+        len,
+        width: mw,
+        tier: mr.tier,
+        bridge: false,
+        fromManifest: true,
+      });
+    }
+  }
+
+  // Fast segment-distance helper for checking which outgoing legs actually continue past an intersection
+  const hasRoadAt = (px: number, pz: number, dirUx: number, dirUz: number): boolean => {
+    for (let k = 0; k < segs.length; k++) {
+      const s = segs[k];
+      // Must be roughly aligned with the tested outgoing leg direction
+      const align = Math.abs(s.ux * dirUx + s.uz * dirUz);
+      if (align < 0.72) continue;
+      const vx = s.bx - s.ax;
+      const vz = s.bz - s.az;
+      const t = Math.max(0, Math.min(1, ((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len)));
+      const cx = s.ax + vx * t;
+      const cz = s.az + vz * t;
+      const dx = px - cx;
+      const dz = pz - cz;
+      const lim = s.width * 0.5 + 1.8;
+      if (dx * dx + dz * dz <= lim * lim) return true;
+    }
+    return false;
+  };
+
+  const distPointToSegSq = (px: number, pz: number, s: FlatRoadSeg): number => {
+    const vx = s.bx - s.ax;
+    const vz = s.bz - s.az;
+    const t = Math.max(0, Math.min(1, ((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len)));
+    const cx = s.ax + vx * t;
+    const cz = s.az + vz * t;
+    return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+  };
+
+  const buffers: Record<RoadTier, { pos: number[]; norm: number[]; uv: number[]; idx: number[]; v: number }> = {
+    local: { pos: [], norm: [], uv: [], idx: [], v: 0 },
+    collector: { pos: [], norm: [], uv: [], idx: [], v: 0 },
+    secondary: { pos: [], norm: [], uv: [], idx: [], v: 0 },
+    arterial: { pos: [], norm: [], uv: [], idx: [], v: 0 },
+  };
+
+  const pushStrip = (
+    tier: RoadTier,
+    cx: number,
+    cz: number,
+    ux: number,
+    uz: number,
+    extMinus: number,
+    extPlus: number,
+    halfW: number,
+    y: number,
+  ) => {
+    if (extMinus + extPlus < 0.5 || halfW < 0.5) return;
+    const buf = buffers[tier];
+    const nx = -uz * halfW;
+    const nz = ux * halfW;
+    const x1 = cx - ux * extMinus;
+    const z1 = cz - uz * extMinus;
+    const x2 = cx + ux * extPlus;
+    const z2 = cz + uz * extPlus;
+
+    const p0x = x1 - nx;
+    const p0z = z1 - nz;
+    const p1x = x1 + nx;
+    const p1z = z1 + nz;
+    const p2x = x2 - nx;
+    const p2z = z2 - nz;
+    const p3x = x2 + nx;
+    const p3z = z2 + nz;
+
+    buf.pos.push(
+      p0x, y, p0z,
+      p1x, y, p1z,
+      p2x, y, p2z,
+      p3x, y, p3z,
+    );
+    buf.norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+    // World-space UVs so overlapping strips share seamless uniform asphalt grain
+    const uvScale = 0.1;
+    buf.uv.push(
+      p0x * uvScale, p0z * uvScale,
+      p1x * uvScale, p1z * uvScale,
+      p2x * uvScale, p2z * uvScale,
+      p3x * uvScale, p3z * uvScale,
+    );
+    const v = buf.v;
+    buf.idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    buf.v += 4;
+  };
+
+  // Track emitted crossings to avoid duplicate overlays when 4 OSM ways meet at 1 shared intersection node
+  const emitted: { x: number; z: number; ux1: number; uz1: number; ux2: number; uz2: number }[] = [];
+  let crossingCounter = 0;
+
+  for (let i = 0; i < chunkSegCount; i++) {
+    const a = segs[i];
+    const aMinX = Math.min(a.ax, a.bx) - a.width - 12;
+    const aMaxX = Math.max(a.ax, a.bx) + a.width + 12;
+    const aMinZ = Math.min(a.az, a.bz) - a.width - 12;
+    const aMaxZ = Math.max(a.az, a.bz) + a.width + 12;
+
+    for (let j = i + 1; j < segs.length; j++) {
+      const b = segs[j];
+      if (!b.fromManifest && a.roadIdx === b.roadIdx && Math.abs(a.segIdx - b.segIdx) <= 1) continue;
+
+      // Fast AABB reject
+      if (
+        Math.max(b.ax, b.bx) < aMinX ||
+        Math.min(b.ax, b.bx) > aMaxX ||
+        Math.max(b.az, b.bz) < aMinZ ||
+        Math.min(b.az, b.bz) > aMaxZ
+      ) {
+        continue;
+      }
+
+      // Skip nearly-parallel segments (dual carriageways running side by side)
+      const dot = a.ux * b.ux + a.uz * b.uz;
+      const absDot = Math.abs(dot);
+      if (absDot > 0.92) continue;
+
+      const rX = a.bx - a.ax;
+      const rZ = a.bz - a.az;
+      const sX = b.bx - b.ax;
+      const sZ = b.bz - b.az;
+      const denom = rX * sZ - rZ * sX;
+      if (Math.abs(denom) < 1e-4) continue;
+
+      const qpx = b.ax - a.ax;
+      const qpz = b.az - a.az;
+      const t = (qpx * sZ - qpz * sX) / denom;
+      const u = (qpx * rZ - qpz * rX) / denom;
+
+      const padMetersA = b.width * 0.55 + 2.0;
+      const padMetersB = a.width * 0.55 + 2.0;
+      const padT = padMetersA / a.len;
+      const padU = padMetersB / b.len;
+      if (t < -padT || t > 1 + padT || u < -padU || u > 1 + padU) continue;
+
+      const ix = a.ax + t * rX;
+      const iz = a.az + t * rZ;
+
+      // Verify intersection lies tightly near both segments (avoids phantom distant extrapolations)
+      const maxDistA = b.width * 0.55 + 2.2;
+      const maxDistB = a.width * 0.55 + 2.2;
+      if (distPointToSegSq(ix, iz, a) > maxDistA * maxDistA) continue;
+      if (distPointToSegSq(ix, iz, b) > maxDistB * maxDistB) continue;
+
+      // Skip bridge over non-bridge unless they truly connect near an endpoint
+      if (a.bridge !== b.bridge) {
+        const nearEndA = t < 0.08 || t > 0.92;
+        const nearEndB = u < 0.08 || u > 0.92;
+        if (!nearEndA && !nearEndB) continue;
+      }
+
+      // Deduplicate split-way 4-node crossings at the exact same intersection point & orientation
+      let dup = false;
+      for (let e = 0; e < emitted.length; e++) {
+        const em = emitted[e];
+        const dx = em.x - ix;
+        const dz = em.z - iz;
+        if (dx * dx + dz * dz < 9.0) {
+          const samePair =
+            (Math.abs(em.ux1 * a.ux + em.uz1 * a.uz) > 0.94 && Math.abs(em.ux2 * b.ux + em.uz2 * b.uz) > 0.94) ||
+            (Math.abs(em.ux1 * b.ux + em.uz1 * b.uz) > 0.94 && Math.abs(em.ux2 * a.ux + em.uz2 * a.uz) > 0.94);
+          if (samePair) {
+            dup = true;
+            break;
+          }
+        }
+      }
+      if (dup) continue;
+      emitted.push({ x: ix, z: iz, ux1: a.ux, uz1: a.uz, ux2: b.ux, uz2: b.uz });
+
+      const winRank = Math.max(TIER_RANK[a.tier], TIER_RANK[b.tier]);
+      const winTier = TIER_BY_RANK[winRank];
+
+      const sinTheta = Math.max(0.38, Math.sqrt(Math.max(0.01, 1 - absDot * absDot)));
+      const invSin = Math.min(1 / sinTheta, 2.05);
+
+      const curbFracA = roadCurbFraction(a.tier);
+      const curbFracB = roadCurbFraction(b.tier);
+      // Inner asphalt half-width covers road markings & white shoulder lines while preserving outer pale curbs
+      const hwInnerA = a.width * 0.5 * (1 - curbFracA);
+      const hwInnerB = b.width * 0.5 * (1 - curbFracB);
+
+      const probeDistA = b.width * 0.5 * invSin + 3.0;
+      const probeDistB = a.width * 0.5 * invSin + 3.0;
+      const hasPlusA = hasRoadAt(ix + a.ux * probeDistA, iz + a.uz * probeDistA, a.ux, a.uz);
+      const hasMinusA = hasRoadAt(ix - a.ux * probeDistA, iz - a.uz * probeDistA, a.ux, a.uz);
+      const hasPlusB = hasRoadAt(ix + b.ux * probeDistB, iz + b.uz * probeDistB, b.ux, b.uz);
+      const hasMinusB = hasRoadAt(ix - b.ux * probeDistB, iz - b.uz * probeDistB, b.ux, b.uz);
+
+      // Oblique skew compensation so angled curb openings are 100% covered without slivers
+      const skewPadA = Math.min(2.2, absDot * hwInnerA * 0.55);
+      const skewPadB = Math.min(2.2, absDot * hwInnerB * 0.55);
+
+      const openExtA = b.width * 0.5 * invSin + 0.9 + skewPadA;
+      const closedExtA = hwInnerB * invSin;
+      const openExtB = a.width * 0.5 * invSin + 0.9 + skewPadB;
+      const closedExtB = hwInnerA * invSin;
+
+      const extPlusA = hasPlusA ? openExtA : closedExtA;
+      const extMinusA = hasMinusA ? openExtA : closedExtA;
+      const extPlusB = hasPlusB ? openExtB : closedExtB;
+      const extMinusB = hasMinusB ? openExtB : closedExtB;
+
+      // Tiny deterministic offset avoids any coplanar depth fighting between overlapping strips/crossings
+      const baseDeckY = INTERSECTION_Y_OFFSET[winTier] + (crossingCounter % 5) * 0.00014;
+      crossingCounter++;
+
+      const aIsPrimary = TIER_RANK[a.tier] > TIER_RANK[b.tier] || (a.tier === b.tier && a.width >= b.width);
+      pushStrip(winTier, ix, iz, a.ux, a.uz, extMinusA, extPlusA, hwInnerA, baseDeckY + (aIsPrimary ? 0.0006 : 0.0));
+      pushStrip(winTier, ix, iz, b.ux, b.uz, extMinusB, extPlusB, hwInnerB, baseDeckY + (aIsPrimary ? 0.0 : 0.0006));
+    }
+  }
+
+  const out: Partial<Record<RoadTier, THREE.BufferGeometry>> = {};
+  for (const tier of TIER_BY_RANK) {
+    const buf = buffers[tier];
+    if (buf.pos.length === 0) continue;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(buf.norm, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+    geom.setIndex(buf.idx);
+    out[tier] = geom;
+  }
+  return {
+    decks: out,
+    crossings: emitted.map((e) => [e.x, e.z]),
+  };
 }
 
 /** Build a merged flat ShapeGeometry for polygons (water lakes or green parks) */
@@ -520,6 +937,7 @@ export function buildChunkMesh(
   materials: WorldMaterials,
   exclusions: ExclusionZone[],
   globalWaterPolys: [number, number][][] = [],
+  globalManifestRoads: { tier: RoadTier; pts: [number, number][] }[] = [],
 ): BuiltChunk {
   const group = new THREE.Group();
   const ownedGeoms: THREE.BufferGeometry[] = [];
@@ -597,13 +1015,27 @@ export function buildChunkMesh(
   (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
     const list = roadsByTier[tier];
     if (list.length === 0) return;
-    const geom = buildRibbonGeometry(list, ROAD_Y_OFFSET[tier], 14.0);
+    const geom = buildRibbonGeometry(list, ROAD_Y_OFFSET[tier], 14.0, true);
     if (geom) {
       ownedGeoms.push(geom);
       const mesh = new THREE.Mesh(geom, materials.roads[tier]);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+  });
+
+  // 3B. Clean dark-asphalt intersection junction decks (eliminates crossing lane lines, blocking curbs & z-fighting!)
+  const { decks: intersectionDecks, crossings: intersectionCenters } = buildIntersectionDecks(
+    data.roads,
+    globalManifestRoads,
+  );
+  (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
+    const deckGeom = intersectionDecks[tier];
+    if (!deckGeom) return;
+    ownedGeoms.push(deckGeom);
+    const mesh = new THREE.Mesh(deckGeom, materials.intersections[tier]);
+    mesh.receiveShadow = true;
+    group.add(mesh);
   });
 
   // 4A. Real OSM multi-vertex building polygons (merged extruded BufferGeometry — zero OBB clipping!)
@@ -919,7 +1351,9 @@ export function buildChunkMesh(
         const side = Math.round(nextAt / LAMP_SPACING) % 2 === 0 ? 1 : -1;
         const lx = x1 + dx * t + nx * side * hw;
         const lz = z1 + dz * t + nz * side * hw;
-        if (!isInsideAnyRoad(lx, lz, 0.9)) {
+        const inLandmarkCore = exclusions.some((ex) => (lx - ex.x) ** 2 + (lz - ex.z) ** 2 < (ex.radius * 0.72) ** 2);
+        const nearIntersection = intersectionCenters.some(([ix, iz]) => (lx - ix) ** 2 + (lz - iz) ** 2 < 20 * 20);
+        if (!isInsideAnyRoad(lx, lz, 1.2) && !isInsideAnyWater(lx, lz) && !inLandmarkCore && !nearIntersection) {
           lampCoords.push([lx, lz, yaw]);
         }
         nextAt += LAMP_SPACING;
@@ -971,7 +1405,7 @@ export function buildChunkMesh(
       }
 
       // Soft warm ground light pool beneath street lamp (visible at dusk & night)
-      dummy.position.set(lx, 0.052, lz);
+      dummy.position.set(lx, 0.056, lz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();

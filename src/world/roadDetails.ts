@@ -192,6 +192,7 @@ interface IntersectionCluster {
   w1: number;
   w2: number;
   count: number;
+  pts: [number, number, number, number][]; // [ix, iz, wA, wB] of all merged crossing hits
 }
 
 /** 2D segment-segment intersection or near-crossing (< 4.5m tolerance) */
@@ -303,6 +304,7 @@ export function buildChunkRoadDetails(
           c.z = (c.z * c.count + iz) / (c.count + 1);
           c.w1 = Math.max(c.w1, a.width);
           c.w2 = Math.max(c.w2, b.width);
+          c.pts.push([ix, iz, a.width, b.width]);
           c.count++;
           merged = true;
           break;
@@ -319,6 +321,7 @@ export function buildChunkRoadDetails(
           w1: a.width,
           w2: b.width,
           count: 1,
+          pts: [[ix, iz, a.width, b.width]],
         });
       }
     }
@@ -332,11 +335,35 @@ export function buildChunkRoadDetails(
   const laneArrows: { x: number; z: number; rotY: number }[] = [];
   const gantries: { x: number; z: number; rotY: number; greenFirst: boolean }[] = [];
 
+  /** Check if a point sits on any major road running roughly perpendicular to (ux, uz) */
+  const isInsidePerpendicularRoad = (px: number, pz: number, ux: number, uz: number, margin: number): boolean => {
+    for (const s of majorSegs) {
+      // Only check segments crossing at a significant angle to the approach road
+      if (Math.abs(s.ux * ux + s.uz * uz) > 0.65) continue;
+      const vx = s.bx - s.ax;
+      const vz = s.bz - s.az;
+      const t = Math.max(0, Math.min(1, ((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len)));
+      const qx = s.ax + vx * t;
+      const qz = s.az + vz * t;
+      const lim = s.width * 0.5 + margin;
+      if ((px - qx) * (px - qx) + (pz - qz) * (pz - qz) < lim * lim) return true;
+    }
+    return false;
+  };
+
   for (let ci = 0; ci < clusters.length; ci++) {
     const c = clusters[ci];
-    // For dual-carriageway clusters (count >= 2), the intersection box is wider (~14-18m)
-    const span1 = c.count >= 2 ? Math.max(c.w2 * 0.95, 13.5) : c.w2 * 0.5 + 4.8;
-    const span2 = c.count >= 2 ? Math.max(c.w1 * 0.95, 13.5) : c.w1 * 0.5 + 4.8;
+    // Compute exact bounding extent of all merged crossing hits along both axes (handles wide dual-carriageways!)
+    let ext1 = c.w2 * 0.5;
+    let ext2 = c.w1 * 0.5;
+    for (const [hx, hz, wa, wb] of c.pts) {
+      const p1 = Math.abs((hx - c.x) * c.ux1 + (hz - c.z) * c.uz1) + Math.max(wa, wb) * 0.5;
+      const p2 = Math.abs((hx - c.x) * c.ux2 + (hz - c.z) * c.uz2) + Math.max(wa, wb) * 0.5;
+      if (p1 > ext1) ext1 = p1;
+      if (p2 > ext2) ext2 = p2;
+    }
+    const span1 = Math.max(ext1 + 3.4, c.count >= 2 ? 15.5 : c.w2 * 0.5 + 4.8);
+    const span2 = Math.max(ext2 + 3.4, c.count >= 2 ? 15.5 : c.w1 * 0.5 + 4.8);
 
     const axes: { ux: number; uz: number; offset: number; roadW: number }[] = [
       { ux: c.ux1, uz: c.uz1, offset: span1, roadW: c.w1 },
@@ -347,41 +374,53 @@ export function buildChunkRoadDetails(
       const yaw = Math.atan2(-ax.ux, -ax.uz);
       const nx = -ax.uz;
       const nz = ax.ux;
-      const zebraW = Math.min(Math.max(ax.roadW * 0.86, 7.2), 14.0);
+      const zebraW = Math.min(Math.max(ax.roadW * 0.8, 6.8), 13.2);
       const stripeCount = Math.max(5, Math.min(10, Math.floor(zebraW / 1.18)));
 
       for (const dir of [-1, 1]) {
-        const cx = c.x + ax.ux * dir * ax.offset;
-        const cz = c.z + ax.uz * dir * ax.offset;
-        // Verify this approach actually sits on a road (handles T-junctions cleanly!)
-        if (!isInsideAnyRoad(cx, cz, 2.0)) continue;
+        // Push zebra crossing cleanly outside any perpendicular crossing carriageway
+        let off = ax.offset;
+        let cx = c.x + ax.ux * dir * off;
+        let cz = c.z + ax.uz * dir * off;
+        for (let step = 0; step < 3; step++) {
+          if (!isInsidePerpendicularRoad(cx, cz, ax.ux, ax.uz, 2.2)) break;
+          off += 4.5;
+          cx = c.x + ax.ux * dir * off;
+          cz = c.z + ax.uz * dir * off;
+        }
+        // Verify this approach actually sits on a road and NOT on top of the crossing road!
+        if (!isInsideAnyRoad(cx, cz, 1.5)) continue;
+        if (isInsidePerpendicularRoad(cx, cz, ax.ux, ax.uz, 1.8)) continue;
 
         for (let k = 0; k < stripeCount; k++) {
           const lat = -zebraW * 0.44 + (k / (stripeCount - 1)) * (zebraW * 0.88);
+          const sxPos = cx + nx * lat;
+          const szPos = cz + nz * lat;
+          if (!isInsideAnyRoad(sxPos, szPos, 0.2)) continue;
           stripes.push({
-            x: cx + nx * lat,
-            z: cz + nz * lat,
+            x: sxPos,
+            z: szPos,
             sx: 0.52,
             sz: 3.1,
             rotY: yaw,
           });
         }
-        // Crisp white stop line 2.6m behind the zebra crossing
+        // Crisp white stop line 2.65m behind the zebra crossing
         stripes.push({
           x: cx + ax.ux * dir * 2.65,
           z: cz + ax.uz * dir * 2.65,
-          sx: zebraW * 0.92,
+          sx: zebraW * 0.88,
           sz: 0.48,
           rotY: yaw,
         });
 
-        // Painted white forward lane arrows 7.8m behind the stop line (ref IMG_20260905_102422.jpg!)
+        // Painted white forward lane arrows 9.5m behind the zebra crossing (ref IMG_20260905_102422.jpg!)
         const arrowRotY = Math.atan2(ax.ux * dir, ax.uz * dir); // Points inward toward the intersection!
         const laneOffs = zebraW >= 10.0 ? [-2.6, 2.6] : [0];
         for (const lOff of laneOffs) {
           const axPos = cx + ax.ux * dir * 9.5 + nx * lOff;
           const azPos = cz + ax.uz * dir * 9.5 + nz * lOff;
-          if (isInsideAnyRoad(axPos, azPos, 0.5)) {
+          if (isInsideAnyRoad(axPos, azPos, 0.5) && !isInsidePerpendicularRoad(axPos, azPos, ax.ux, ax.uz, 1.5)) {
             laneArrows.push({ x: axPos, z: azPos, rotY: arrowRotY });
           }
         }
@@ -389,8 +428,8 @@ export function buildChunkRoadDetails(
     }
 
     // Place 2 diagonally opposite white L-cantilever traffic signal gantries outside road lanes
-    const corner1 = span1 * 0.88 + 2.2;
-    const corner2 = span2 * 0.88 + 2.2;
+    const corner1 = span1 * 0.9 + 2.4;
+    const corner2 = span2 * 0.9 + 2.4;
     for (const s of [-1, 1]) {
       const gx = c.x + c.ux1 * s * corner1 + c.ux2 * s * corner2;
       const gz = c.z + c.uz1 * s * corner1 + c.uz2 * s * corner2;
@@ -408,7 +447,7 @@ export function buildChunkRoadDetails(
     const inst = new THREE.InstancedMesh(UNIT_STRIPE, materials.roadMarking, stripes.length);
     for (let i = 0; i < stripes.length; i++) {
       const st = stripes[i];
-      dummy.position.set(st.x, 0.037, st.z);
+      dummy.position.set(st.x, 0.044, st.z);
       dummy.rotation.set(0, st.rotY, 0);
       dummy.scale.set(st.sx, 1, st.sz);
       dummy.updateMatrix();
@@ -422,7 +461,7 @@ export function buildChunkRoadDetails(
     const arrowInst = new THREE.InstancedMesh(UNIT_ARROW_PLANE, materials.laneArrow, laneArrows.length);
     for (let i = 0; i < laneArrows.length; i++) {
       const ar = laneArrows[i];
-      dummy.position.set(ar.x, 0.039, ar.z);
+      dummy.position.set(ar.x, 0.046, ar.z);
       dummy.rotation.set(0, ar.rotY, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();

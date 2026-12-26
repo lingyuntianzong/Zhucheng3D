@@ -465,7 +465,7 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     // Pedestrian zebra crossing across Heping St north of West Gate (x = -26, z = 43)
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 0.014, 0.58), stripeMat, 14);
     for (let i = 0; i < 14; i++) {
-      dummy.position.set(-28, 0.036, 35.2 + i * 1.15);
+      dummy.position.set(-28, 0.044, 35.2 + i * 1.15);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();

@@ -404,25 +404,26 @@ export class CameraController {
     }
 
     if (this.mode === 'cockpit') {
-      // First-person driver's cockpit camera looking over hood & steering wheel (ref 02:52!)
+      // First-person supercar cockpit camera framed cleanly over flat-bottom wheel & sculpted voxel hood
       const fx = -Math.sin(vehicle.yaw);
       const fz = -Math.cos(vehicle.yaw);
       const rx = -fz;
       const rz = fx;
-      // Driver seat offset: slightly back & cleanly framing curved steering wheel top rim over matte dashboard (ref 02:52!)
+      const eyeY = Math.max(-0.02, vehicle.y + 0.44);
       this.camera.position.set(
-        vehicle.x - rx * 0.34 - fx * 0.24,
-        vehicle.y + 0.92,
-        vehicle.z - rz * 0.34 - fz * 0.24,
+        vehicle.x - rx * 0.34 - fx * 0.2,
+        eyeY,
+        vehicle.z - rz * 0.34 - fz * 0.2,
       );
       this.camera.lookAt(
-        vehicle.x - rx * 0.30 + fx * 32,
-        vehicle.y + 0.58,
-        vehicle.z - rz * 0.30 + fz * 32,
+        vehicle.x - rx * 0.3 + fx * 34,
+        Math.max(-0.2, vehicle.y + 0.15),
+        vehicle.z - rz * 0.3 + fz * 34,
       );
-      const targetFov = THREE.MathUtils.lerp(64, 72, THREE.MathUtils.clamp(vehicle.speedKmh / 110, 0, 1));
+      const speedNorm = THREE.MathUtils.clamp(vehicle.speedKmh / 1000, 0, 1);
+      const targetFov = THREE.MathUtils.lerp(64, 82, Math.pow(speedNorm, 0.72)) + (vehicle.boosting ? 3.5 : 0);
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, clampedDt * 5));
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, clampedDt * 5.5));
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -431,36 +432,46 @@ export class CameraController {
     if (this.mode === 'follow') {
       // Gently return manual orbit back behind the car when driving
       if (!this.isDragging && vehicle.speedKmh > 6) {
-        this.orbitYawOffset = THREE.MathUtils.lerp(this.orbitYawOffset, 0, Math.min(1, clampedDt * 2.4));
-        this.orbitPitchOffset = THREE.MathUtils.lerp(this.orbitPitchOffset, 0, Math.min(1, clampedDt * 2.4));
+        this.orbitYawOffset = THREE.MathUtils.lerp(this.orbitYawOffset, 0, Math.min(1, clampedDt * 2.6));
+        this.orbitPitchOffset = THREE.MathUtils.lerp(this.orbitPitchOffset, 0, Math.min(1, clampedDt * 2.6));
       }
 
-      const dist = THREE.MathUtils.lerp(10.5, 13.5, THREE.MathUtils.clamp(vehicle.speedKmh / 100, 0, 1));
-      const height = 4.6 + this.orbitPitchOffset * 7.5;
+      const speedNorm = THREE.MathUtils.clamp(vehicle.speedKmh / 1000, 0, 1);
+      // Closer idle showcase distance (9.2m) to appreciate sculpted voxel supercars, pulling back smoothly to 15.6m at 1000 km/h!
+      const dist = THREE.MathUtils.lerp(9.2, 15.6, Math.pow(speedNorm, 0.68)) + (vehicle.boosting ? 0.9 : 0);
+      const height = THREE.MathUtils.lerp(4.0, 5.2, speedNorm) + this.orbitPitchOffset * 7.5;
       const totalYaw = vehicle.yaw + this.orbitYawOffset;
 
       const desiredPos = new THREE.Vector3(
         vehicle.x + Math.sin(totalYaw) * dist,
-        Math.max(1.8, vehicle.y + height),
+        Math.max(2.2, vehicle.y + height),
         vehicle.z + Math.cos(totalYaw) * dist,
       );
       const desiredLook = new THREE.Vector3(
-        vehicle.x - Math.sin(vehicle.yaw) * 7.5,
-        vehicle.y + 1.5,
-        vehicle.z - Math.cos(vehicle.yaw) * 7.5,
+        vehicle.x - Math.sin(vehicle.yaw) * 7.2,
+        Math.max(-0.5, vehicle.y + 1.15),
+        vehicle.z - Math.cos(vehicle.yaw) * 7.2,
       );
 
-      const posAlpha = 1 - Math.exp(-7.5 * clampedDt);
-      const lookAlpha = 1 - Math.exp(-11.0 * clampedDt);
+      // Faster spring stiffness at extreme velocity so camera never lags behind at 1000 km/h!
+      const stiffness = THREE.MathUtils.lerp(8.5, 22.0, speedNorm);
+      const posAlpha = 1 - Math.exp(-stiffness * clampedDt);
+      const lookAlpha = 1 - Math.exp(-(stiffness + 5.0) * clampedDt);
       this.smoothedPos.lerp(desiredPos, posAlpha);
       this.smoothedLook.lerp(desiredLook, lookAlpha);
 
       this.camera.position.copy(this.smoothedPos);
+      // Subtle high-velocity aerodynamic micro-shake above 420 km/h for visceral Mach-0.8 rush
+      if (vehicle.speedKmh > 420 && !vehicle.inWater) {
+        const shakeAmp = THREE.MathUtils.clamp((vehicle.speedKmh - 420) / 580, 0, 1) * 0.045;
+        this.camera.position.x += (Math.random() - 0.5) * shakeAmp;
+        this.camera.position.y += (Math.random() - 0.5) * shakeAmp;
+      }
       this.camera.lookAt(this.smoothedLook);
 
-      const targetFov = THREE.MathUtils.lerp(56, 67, THREE.MathUtils.clamp(vehicle.speedKmh / 110, 0, 1));
+      const targetFov = THREE.MathUtils.lerp(56, 86, Math.pow(speedNorm, 0.65)) + (vehicle.boosting ? 3.8 : 0);
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, clampedDt * 5));
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, clampedDt * 5.5));
         this.camera.updateProjectionMatrix();
       }
     } else {

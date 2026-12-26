@@ -1,9 +1,11 @@
 import { AnchorSpec, CameraMode, LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
 import { TourStatus } from '../camera/cameraController';
+import { SUPERCAR_SPECS, SupercarId } from '../vehicle/voxelSupercars';
 
 export interface HudCallbacks {
   onTeleport: (anchor: AnchorSpec) => void;
   onLightingChange: (preset: LightingPreset) => void;
+  onSupercarChange: (carId: SupercarId) => void;
   onToggleCamera: () => void;
   onToggleTour: () => void;
   onNextTourStop: () => void;
@@ -21,6 +23,9 @@ const TRAFFIC_LABELS: Record<TrafficDensity, string> = {
 
 export class HudController {
   private readonly speedEl = document.getElementById('speed-value')!;
+  private readonly speedBarEl = document.getElementById('speed-bar-fill')!;
+  private readonly carNameEl = document.getElementById('car-name-label')!;
+  private readonly waterAlertEl = document.getElementById('water-alert')!;
   private readonly gearEl = document.getElementById('gear-label')!;
   private readonly coordEl = document.getElementById('coord-label')!;
   private readonly roadEl = document.getElementById('road-label')!;
@@ -61,6 +66,20 @@ export class HudController {
       });
       container.appendChild(btn);
       this.anchorBtns.set(anchor.id, btn);
+    }
+
+    // Supercar segmented switcher
+    const carGroup = document.getElementById('car-controls');
+    if (carGroup) {
+      const carButtons = Array.from(carGroup.querySelectorAll('button'));
+      for (const btn of carButtons) {
+        btn.addEventListener('click', () => {
+          const carId = btn.dataset.car as SupercarId;
+          this.setActiveCar(carId);
+          callbacks.onSupercarChange(carId);
+          btn.blur();
+        });
+      }
     }
 
     // Lighting segmented buttons
@@ -130,6 +149,21 @@ export class HudController {
     }
   }
 
+  setActiveCar(carId: SupercarId): void {
+    const buttons = document.querySelectorAll('#car-controls button');
+    buttons.forEach((b) => {
+      const el = b as HTMLButtonElement;
+      el.classList.toggle('active', el.dataset.car === carId);
+    });
+    const spec = SUPERCAR_SPECS[carId];
+    this.carNameEl.textContent = `${spec.badge} · ${spec.name}`;
+    this.carNameEl.classList.toggle('koenigsegg', carId === 'koenigsegg');
+  }
+
+  setWaterSubmerged(inWater: boolean): void {
+    this.waterAlertEl.classList.toggle('hidden', !inWater);
+  }
+
   setActiveLightingButton(preset: LightingPreset): void {
     const buttons = document.querySelectorAll('#lighting-controls button');
     buttons.forEach((b) => {
@@ -182,9 +216,15 @@ export class HudController {
     nearestAnchorName: string,
     distMeters: number,
     fps: number,
+    inWater = false,
   ): void {
-    this.speedEl.textContent = `${Math.round(speedKmh)}`;
+    const rounded = Math.round(speedKmh);
+    this.speedEl.textContent = `${rounded}`;
+    this.speedEl.classList.toggle('fast', rounded >= 300 && rounded < 700);
+    this.speedEl.classList.toggle('hyper', rounded >= 700);
+    this.speedBarEl.style.width = `${Math.min(100, (speedKmh / 1000) * 100).toFixed(1)}%`;
     this.gearEl.textContent = gear;
+    this.setWaterSubmerged(inWater);
 
     const metersPerDegLat = 111132.92;
     const metersPerDegLon = 111319.49 * Math.cos((this.manifest.origin.lat * Math.PI) / 180);

@@ -195,7 +195,13 @@ export class WorldManager {
       ) {
         return;
       }
-      const built = buildChunkMesh(data, this.materials, this.exclusions, this.manifest.minimap.waterPolys);
+      const built = buildChunkMesh(
+        data,
+        this.materials,
+        this.exclusions,
+        this.manifest.minimap.waterPolys,
+        this.manifest.minimap.roads,
+      );
       this.root.add(built.group);
       this.loadedChunks.set(key, built);
       this.onChunkCountChange?.(this.loadedChunks.size);
@@ -204,6 +210,43 @@ export class WorldManager {
     } finally {
       this.loadingKeys.delete(key);
     }
+  }
+
+  /** Return true if (x, z) lies on any loaded road/bridge deck (used by water physics to keep bridges solid!) */
+  isPointOnLoadedRoad(x: number, z: number, extraMargin = 0.7): boolean {
+    const cs = this.manifest.chunkSize;
+    const cgx = Math.floor(x / cs);
+    const cgz = Math.floor(z / cs);
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const built = this.loadedChunks.get(`${cgx + dx}_${cgz + dz}`);
+        if (!built) continue;
+        for (const r of built.roads) {
+          const pts = r.pts;
+          if (pts.length < 2) continue;
+          const lim = r.width * 0.5 + extraMargin;
+          const limSq = lim * lim;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const ax = pts[i][0];
+            const az = pts[i][1];
+            const bx = pts[i + 1][0];
+            const bz = pts[i + 1][1];
+            const vx = bx - ax;
+            const vz = bz - az;
+            const lenSq = vx * vx + vz * vz;
+            if (lenSq < 0.01) continue;
+            const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / lenSq));
+            const px = ax + vx * t;
+            const pz = az + vz * t;
+            if ((x - px) * (x - px) + (z - pz) * (z - pz) <= limSq) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /** Return nearby buildings (within radius meters) from currently loaded chunks for collision checks */

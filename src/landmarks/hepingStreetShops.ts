@@ -563,12 +563,12 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
     // Crisp white intersection stop bars behind all 4 pedestrian zebra crossings
     for (const sx of [-16.2, 16.2]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.015, 9.8), stripeMat);
-      bar.position.set(sx, 0.036, 0);
+      bar.position.set(sx, 0.044, 0);
       root.add(bar);
     }
     for (const sz of [-16.2, 16.2]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.015, 0.55), stripeMat);
-      bar.position.set(0, 0.036, sz);
+      bar.position.set(0, 0.044, sz);
       root.add(bar);
     }
     // 4-way white pedestrian zebra crossings framing the Heping St × Renmin East Rd intersection
@@ -578,7 +578,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
     // East & West crossings (spanning Z across Renmin Rd at x = ±12.5)
     for (const sx of [-12.5, 12.5]) {
       for (let k = 0; k < zebraPerSide; k++) {
-        dummy.position.set(sx, 0.036, -4.4 + k * 1.25);
+        dummy.position.set(sx, 0.044, -4.4 + k * 1.25);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -588,7 +588,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
     // North & South crossings (spanning X across Heping St at z = ±12.5)
     for (const sz of [-12.5, 12.5]) {
       for (let k = 0; k < zebraPerSide; k++) {
-        dummy.position.set(-4.4 + k * 1.25, 0.036, sz);
+        dummy.position.set(-4.4 + k * 1.25, 0.044, sz);
         dummy.rotation.set(0, Math.PI * 0.5, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();

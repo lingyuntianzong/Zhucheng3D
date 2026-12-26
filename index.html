@@ -25,8 +25,15 @@
         </div>
       </header>
 
-      <!-- Top-Right Controls: Lighting, Tour, Ref View, Traffic & Snapshot -->
+      <!-- Top-Right Controls: Supercar, Lighting, Tour, Ref View, Traffic & Snapshot -->
       <div class="hud-panel hud-top-right">
+        <div class="control-group">
+          <span class="group-label">像素超跑车库 (G)</span>
+          <div class="segmented" id="car-controls">
+            <button data-car="ferrari" class="active" title="切换法拉利 SF90 XX (G)">🏎 法拉利</button>
+            <button data-car="koenigsegg" title="切换科尼赛格 Jesko Absolut (G)">⚡ 科尼赛格</button>
+          </div>
+        </div>
         <div class="control-group">
           <span class="group-label">光照氛围</span>
           <div class="segmented" id="lighting-controls">
@@ -55,20 +62,31 @@
         <div id="anchor-buttons" class="anchor-list"></div>
         <div class="divider"></div>
         <div class="controls-hint">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶 · <kbd>Space</kbd> 手刹漂移</div>
-          <div><kbd>T</kbd> 8地标巡游 · <kbd>V</kbd> 实景机位 · <kbd>R</kbd> 复位</div>
-          <div><kbd>C</kbd> 跟随/自由视角 · <kbd>1/2/3</kbd> 光照 · <kbd>P</kbd> 截图</div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶 · <kbd>Shift</kbd> 极速氮气 · <kbd>Space</kbd> 漂移</div>
+          <div><kbd>G</kbd> 切换法拉利/科尼赛格 · <kbd>R</kbd> 落水打捞/复位</div>
+          <div><kbd>C</kbd> 视角 · <kbd>T</kbd> 巡游 · <kbd>V</kbd> 实景 · <kbd>1/2/3</kbd> 光照</div>
         </div>
       </aside>
 
-      <!-- Bottom-Left Speedometer -->
+      <!-- Bottom-Left Speedometer (0–1000 KM/H Hypercar Telemetry) -->
       <div class="hud-panel hud-speed">
+        <div class="car-badge-row">
+          <span id="car-name-label" class="car-badge">FERRARI · 法拉利 SF90 XX</span>
+        </div>
         <div class="speed-value" id="speed-value">0</div>
+        <div class="speed-bar-track">
+          <div class="speed-bar-fill" id="speed-bar-fill"></div>
+        </div>
         <div class="speed-unit">
-          <span>KM/H</span>
-          <span id="gear-label" class="gear-badge">D</span>
+          <span>KM/H · MAX 1000</span>
+          <span id="gear-label" class="gear-badge">D1</span>
         </div>
         <div class="coord-readout" id="coord-label">36.0000°N, 119.4050°E</div>
+      </div>
+
+      <!-- Water Submersion Alert Banner -->
+      <div id="water-alert" class="water-alert hidden">
+        <span>🌊 车辆已落入河中正在下沉 · 按 <kbd>R</kbd> 立即打捞回岸边道路</span>
       </div>
 
       <!-- Bottom-Right 2D Minimap -->

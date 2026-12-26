@@ -743,7 +743,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
     // White pedestrian zebra crossing across Beiguan Rd right in front of the plaza (z ≈ +55)
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.65, 0.014, 5.4), stripeMat, 11);
     for (let i = 0; i < 11; i++) {
-      dummy.position.set(-6.0 + i * 1.2, 0.036, 54.8);
+      dummy.position.set(-6.0 + i * 1.2, 0.044, 54.8);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();

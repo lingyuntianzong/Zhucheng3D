@@ -70,6 +70,44 @@ export function computeRoofTileColor(cx: number, cz: number, h: number, out: THR
   return out.setHex(slates[hash % slates.length]);
 }
 
+function createIntersectionAsphaltTexture(tier: RoadTier): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const baseColors: Record<RoadTier, string> = {
+    arterial: '#353e49',
+    secondary: '#3f4955',
+    collector: '#4d5764',
+    local: '#5c6673',
+  };
+
+  ctx.fillStyle = baseColors[tier];
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle matching asphalt micro-grain (seamless tiling, zero lane markings or curbs)
+  ctx.fillStyle = 'rgba(255,255,255,0.022)';
+  for (let i = 0; i < 220; i++) {
+    const gx = (i * 53) % 256;
+    const gy = (i * 97) % 256;
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.025)';
+  for (let i = 0; i < 160; i++) {
+    const gx = (i * 71 + 19) % 256;
+    const gy = (i * 113 + 37) % 256;
+    ctx.fillRect(gx, gy, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -482,6 +520,7 @@ export interface WorldMaterials {
   water: THREE.ShaderMaterial;
   park: THREE.MeshStandardMaterial;
   roads: Record<RoadTier, THREE.MeshStandardMaterial>;
+  intersections: Record<RoadTier, THREE.MeshStandardMaterial>;
   buildingSide: THREE.MeshStandardMaterial;
   buildingPolySide: THREE.MeshStandardMaterial;
   buildingRoof: THREE.MeshStandardMaterial;
@@ -525,6 +564,41 @@ export function createWorldMaterials(): WorldMaterials {
     secondary: new THREE.MeshStandardMaterial({ map: createRoadTexture('secondary'), roughness: 0.86, metalness: 0.02 }),
     collector: new THREE.MeshStandardMaterial({ map: createRoadTexture('collector'), roughness: 0.88, metalness: 0.01 }),
     local: new THREE.MeshStandardMaterial({ map: createRoadTexture('local'), roughness: 0.9, metalness: 0.01 }),
+  };
+
+  const intersections: Record<RoadTier, THREE.MeshStandardMaterial> = {
+    arterial: new THREE.MeshStandardMaterial({
+      map: createIntersectionAsphaltTexture('arterial'),
+      roughness: 0.84,
+      metalness: 0.03,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    secondary: new THREE.MeshStandardMaterial({
+      map: createIntersectionAsphaltTexture('secondary'),
+      roughness: 0.86,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    collector: new THREE.MeshStandardMaterial({
+      map: createIntersectionAsphaltTexture('collector'),
+      roughness: 0.88,
+      metalness: 0.01,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    local: new THREE.MeshStandardMaterial({
+      map: createIntersectionAsphaltTexture('local'),
+      roughness: 0.9,
+      metalness: 0.01,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
   };
 
   const bTex = createBuildingTextures();
@@ -581,6 +655,9 @@ export function createWorldMaterials(): WorldMaterials {
     color: 0xf4f6f9,
     roughness: 0.78,
     metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const trafficPole = new THREE.MeshStandardMaterial({
@@ -663,6 +740,7 @@ export function createWorldMaterials(): WorldMaterials {
     water: waterObj.material,
     park,
     roads,
+    intersections,
     buildingSide,
     buildingPolySide,
     buildingRoof,

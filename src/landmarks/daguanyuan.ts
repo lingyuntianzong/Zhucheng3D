@@ -2,93 +2,107 @@ import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
 import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
-import { addFoundationSkirt, buildConformingBoxStrip, evalPitchAlongX, localToWorld } from './terrainHelpers';
+import { addFoundationSkirt } from './terrainHelpers';
+import { buildFuqiBridge, fuqiBoxes, fuqiMasks } from './renmin/fuqiBridge';
 import { LandmarkModule } from './types';
 
-/** Rooftop lattice steel telecom mast atop China Unicom Tower (ref 大观园/市场街与人民东路交接角.jpg!) */
-function createTelecomLatticeTower(steelMat: THREE.Material, beaconMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  // Lower wide square steel lattice cage (6m × 9m × 6m)
-  const w1 = 2.6;
-  const h1 = 9.0;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, h1, 6), steelMat);
-      leg.position.set(sx * w1, h1 * 0.5, sz * w1);
-      g.add(leg);
+// 0005-462/468 and 0010-007: the lettering reads from the bridge, on the
+// northwest green-glass corner. Leave clear glass visible between the red characters.
+function addUnicomFront(
+  group: THREE.Group,
+  facades: THREE.MeshStandardMaterial[],
+  signs: THREE.MeshStandardMaterial[],
+) {
+  const glass = new THREE.MeshStandardMaterial({color:0x387274,roughness:.27,metalness:.25,
+    emissive:0x254340,emissiveIntensity:0});
+  const lit = new THREE.MeshStandardMaterial({roughness:.36,emissive:0xcea36c,emissiveIntensity:0});
+  facades.push(glass,lit);
+  const stone = new THREE.MeshStandardMaterial({roughness:.74});
+  const cube = new THREE.BoxGeometry();
+  const drum = new THREE.CylinderGeometry(1,1,1,36);
+  const dummy = new THREE.Object3D();
+  const batches = new Map<THREE.Material,{geo: THREE.BufferGeometry; items: [THREE.Matrix4,number][]}>();
+  const trim = (color:number, x:number,y:number,z:number,w:number,h:number,d:number,
+    yaw=0, mat=stone, geo:THREE.BufferGeometry=cube) => {
+    if (!batches.has(mat)) batches.set(mat,{geo,items:[]});
+    dummy.position.set(x,y,z); dummy.scale.set(w,h,d); dummy.rotation.y=yaw; dummy.updateMatrix();
+    batches.get(mat)!.items.push([dummy.matrix.clone(),color]);
+  };
+  const frame=0x596a6b, pale=0xdadbd6;
+  // Four three-light bays on the north elevation; the green spandrels step
+  // down to the right on the lower floors. Smaller ribbon windows face west.
+  for (let floor=0; floor<9; floor++) {
+    const y=2.05+3.69*floor;
+    for(let bay=0; bay<4; bay++) {
+      const x=-3.12+3.97*bay, curtain=bay+floor<5;
+      const height=curtain ? 3.58 : 2.31;
+      trim(frame,x,y,-9.046,3.08,height+.112,.118);
+      trim(curtain ? 0x68a8a1 : (bay+floor)%3 ? 0x577773 : 0x759384,
+        x,y,-9.115,2.93,height,.068,0,!curtain && (bay+floor*13)%5===1 ? lit : stone);
+      for(const u of [-.49,.49]) trim(0x9fa8a2,x+u,y,-9.166,.054,height,.059);
+      trim(0x99a6a4,x,y+.18,-9.168,2.99,.062,.064);
+      trim(pale,x,y-height/2-.067,-9.12,3.28,.12,.35);
     }
-  }
-  for (let y = 2.2; y <= h1; y += 2.2) {
-    for (const s of [-1, 1]) {
-      const bx = new THREE.Mesh(new THREE.BoxGeometry(w1 * 2, 0.14, 0.14), steelMat);
-      bx.position.set(0, y, s * w1);
-      const bz = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, w1 * 2), steelMat);
-      bz.position.set(s * w1, y, 0);
-      g.add(bx, bz);
+    trim(0xbec1bd,2.88,y+1.61,-9.015,16.2,.035,.045);
+    if(floor<2) continue; // South podium returns along this side.
+    for (let bay=0;bay<4;bay++) {
+      const z=-1.74+2.99*bay;
+      trim(frame,-11.05,y,z,.12,2.07,1.97);
+      trim(0x4a6a70,-11.126,y,z,.052,1.9,1.82,0,(bay*5+floor)%6===0 ? lit : stone);
+      trim(0x9da7a4,-11.157,y,z,.04,1.99,.055);
+      trim(0xa8afac,-11.157,y+.2,z,.041,.048,1.91);
     }
+    trim(0xb0b6b7,-11.048,y+1.54,2.81,.12,.08,12.31);
   }
+  trim(0xf2f0e8,2.82,33.74,-9.11,16.58,.55,.37);
+  for(let j=0;j<=4;j++) trim(0xb7bab5,-5.11+j*3.97,16.75,-9.025,.045,33.5,.07);
 
-  // Upper tapered lattice pinnacle + spire + red aviation warning beacon
-  const w2 = 1.15;
-  const h2 = 8.5;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, h2, 6), steelMat);
-      leg.position.set(sx * w2, h1 + h2 * 0.5, sz * w2);
-      g.add(leg);
-    }
+  const cx=-9.19, cz=-7.19, r=4.28;
+  const cylinder = new THREE.Mesh(drum,glass);
+  cylinder.scale.set(r,33.7,r); cylinder.position.set(cx,16.85,cz);
+  cylinder.castShadow=true; cylinder.receiveShadow=true; group.add(cylinder);
+  const rims=new THREE.MeshStandardMaterial({roughness:.48});
+  for(let j=1;j<18;j++) {
+    const heavy=j<6 && j%2===0;
+    trim(heavy ? pale : 0x354e50,cx,1.845*j,cz,r+.044,heavy ? .33 : .067,r+.044,0,rims,drum);
   }
-  for (let y = h1 + 2.0; y <= h1 + h2; y += 2.1) {
-    const ring = new THREE.Mesh(new THREE.BoxGeometry(w2 * 2.1, 0.12, w2 * 2.1), steelMat);
-    ring.position.y = y;
-    g.add(ring);
+  trim(pale,cx,33.41,cz,r+.081,1.08,r+.081,0,rims,drum);
+  for(let j=-2;j<=11;j++) {
+    const a=j*Math.PI/18;
+    trim(0x344e4c,cx-r*Math.cos(a),16.45,cz-r*Math.sin(a),.103,32.86,.078,-a);
   }
-  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 4.5, 6), steelMat);
-  spire.position.y = h1 + h2 + 2.25;
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), beaconMat);
-  beacon.position.y = h1 + h2 + 4.5;
-  g.add(spire, beacon);
-  return g;
-}
-
-/** Upright vertical red "中国联通" corner plaque mounted cleanly on China Unicom's glass cylinder */
-function createVerticalUnicomSign(): { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } {
-  const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = 640;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#e2e6eb';
-  ctx.fillRect(0, 0, 160, 640);
-  ctx.strokeStyle = '#c82622';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, 148, 628);
-
-  const chars = ['中', '国', '联', '通'];
-  ctx.fillStyle = '#c82420';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 92px "Microsoft YaHei", "SimHei", sans-serif';
-  chars.forEach((ch, idx) => {
-    ctx.fillText(ch, 80, 105 + idx * 142);
+  const canvas=document.createElement('canvas'); canvas.width=256; canvas.height=1024;
+  const ctx=canvas.getContext('2d')!;
+  ctx.font='900 218px "Microsoft YaHei", "SimHei", sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  [...'中国联通'].forEach((ch,i)=>{
+    ctx.fillStyle='#611918'; ctx.fillText(ch,136,135+i*252);
+    ctx.fillStyle='#da2725'; ctx.fillText(ch,128,128+i*252);
   });
+  const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=8;
+  const letterMat=new THREE.MeshStandardMaterial({map,alphaTest:.36,emissive:0xff7567,emissiveMap:map});
+  signs.push(letterMat);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.86,11.42),letterMat);
+  const angle=Math.PI/6;
+  sign.rotation.y=-Math.PI/2-angle;
+  sign.position.set(cx-(r+.145)*Math.cos(angle),21.39,cz-(r+.145)*Math.sin(angle));
+  sign.userData.nonCollidable=true; group.add(sign);
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  const frontMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.4,
-    emissive: new THREE.Color('#ff8878'),
-    emissiveMap: tex,
-    emissiveIntensity: 0.16,
-  });
-  const sideMat = new THREE.MeshStandardMaterial({ color: 0xbac2ca, roughness: 0.6 });
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 10.6, 0.35),
-    [sideMat, sideMat, sideMat, sideMat, frontMat, frontMat],
-  );
-  mesh.castShadow = true;
-  return { mesh, mat: frontMat };
+  // Only low panel antennas are visible in the later walk-through footage.
+  for(const [x,z,n] of [[7,-6.4,5],[-8,-5,3],[3,6,3]]) {
+    trim(0x858986,x,34.24,z,n*.87,.48,1.35);
+    for(let i=0;i<n;i++) {
+      const px=x+(i-(n-1)/2)*.837, h=1.75+(i%3)*.593;
+      trim(0x5a6567,px,34+h/2,z,.083,h,.083);
+      trim(0xc4c6bb,px,34+h-.71,z-.13,.279,1.1,.163,i*.46);
+    }
+  }
+  for (const [mat,{geo,items}] of batches) {
+    const inst=new THREE.InstancedMesh(geo,mat,items.length);
+    items.forEach(([matrix,color],i)=>{inst.setMatrixAt(i,matrix);inst.setColorAt(i,new THREE.Color(color));});
+    inst.castShadow=true; inst.receiveShadow=true; inst.userData.nonCollidable=true;
+    group.add(inst);
+  }
 }
 
 /** Illuminated Daguanyuan night-market snack cart (章鱼小丸子 / 长沙臭豆腐 / 烤冷面, ref IMG_20240611_212128.jpg!) */
@@ -130,15 +144,17 @@ function createNightMarketCart(
 /**
  * 老城商业与跨河地标：大观园商圈 + 人民西路扶淇河大桥（Phase 7 实拍高精度重建）
  * 严格对标 refs/未分类实拍图/大观园/ 全部 6 张实拍图，严守道路退让零穿模：
- * - 中国联通大厦：9 层浅灰规整主楼 + 标志性拐角弧形青绿玻璃幕墙圆筒 + 屋顶钢桁架通信铁塔 + 2 层白色商业裙房（中国联通/小虫数码/OPPO）
+ * - 中国联通大厦：9 层浅灰规整主楼 + 标志性拐角弧形青绿玻璃幕墙圆筒 + 屋顶板状天线组 + 2 层白色商业裙房（中国联通/小虫数码/OPPO）
  * - 珊瑚粉 4 层商业楼（白横带）+ 蓝底「公安 POLICE」警务岗亭 + 后方深灰白现代高层「FX HOTEL 富驿时尚酒店」
  * - 市场街沿街门头（天能电池诸城总代理）与标志性大观园霓虹夜市小吃餐车群（章鱼小丸子/长沙臭豆腐/烤冷面）
- * - 人民西路跨扶淇河大桥（精确对齐 OSM 双幅桥线 x=-1106..-926, z=513..535，纯白桥栏杆、桥墩与高杆 Y 形双臂灯，同步接入水体刚性桥面）
+ * - 人民路扶淇河桥：按两幅 OSM 桥线独立放样，石栏、步道与华灯依据 0005/0010 步行实拍。
  */
 export const daguanyuanLandmark: LandmarkModule = {
   id: 'daguanyuan',
   name: '大观园商圈',
   excludeRadius: 90,
+  exclusions: fuqiMasks,
+  vehicleBoxes: fuqiBoxes,
 
   build(anchor: AnchorSpec): THREE.Group {
     const root = new THREE.Group();
@@ -157,31 +173,7 @@ export const daguanyuanLandmark: LandmarkModule = {
     const whiteTrimMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.72 });
     const coralWallMat = new THREE.MeshStandardMaterial({ color: 0xd9877a, roughness: 0.76 });
     const darkRoofMat = new THREE.MeshStandardMaterial({ color: 0x5c646d, roughness: 0.85 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x62707d, roughness: 0.42, metalness: 0.65 });
-    const whiteBridgeMat = new THREE.MeshStandardMaterial({ color: 0xedf1f5, roughness: 0.5 });
-    const pierMat = new THREE.MeshStandardMaterial({ color: 0xc2c7cc, roughness: 0.86 });
     const plazaMat = new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.9 });
-    const redBeaconMat = new THREE.MeshStandardMaterial({
-      color: 0xff3b30,
-      emissive: new THREE.Color(0xff2a1f),
-      emissiveIntensity: 1.4,
-      roughness: 0.3,
-    });
-    const tealGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x3b727a,
-      roughness: 0.18,
-      metalness: 0.44,
-      emissive: new THREE.Color(0x9be0d8),
-      emissiveIntensity: 0.0,
-    });
-    facades.push(tealGlassMat);
-
-    const lampBulbMat = new THREE.MeshStandardMaterial({
-      color: 0xfff5db,
-      emissive: new THREE.Color(0xffd27a),
-      emissiveIntensity: 0.14,
-      roughness: 0.28,
-    });
     const lampGlowMat = new THREE.MeshBasicMaterial({
       color: 0xffd27a,
       transparent: true,
@@ -204,8 +196,7 @@ export const daguanyuanLandmark: LandmarkModule = {
     // Block B (south of collector z=618, west of Market St x=-762, east of x=-850)
     addApron(-806, 654, 80, 68);
 
-    // ---------------- 2. Iconic China Unicom Tower + Curved Green-Glass Cylinder + Steel Lattice Mast ----------------
-    // Positioned cleanly in Block A @ world (-792, 572) facing SW/SE toward Market St & Night Market!
+    // ---------------- 2. China Unicom, northwest corner facing the bridge ----------------
     const [cuX, cuZ] = toLocal(-792, 572);
     const unicom = new THREE.Group();
     unicom.position.set(cuX, landY(-792, 572), cuZ);
@@ -220,30 +211,14 @@ export const daguanyuanLandmark: LandmarkModule = {
 
     const cuTower = new THREE.Mesh(
       new THREE.BoxGeometry(cuW, cuH, cuD),
-      [cuF, cuF, darkRoofMat, darkRoofMat, cuF, cuF],
+      [cuF, paleConcreteMat, darkRoofMat, darkRoofMat, cuF, paleConcreteMat],
     );
     cuTower.position.set(0, cuH * 0.5, 0);
     cuTower.castShadow = true;
     cuTower.receiveShadow = true;
     unicom.add(cuTower);
 
-    // Signature curved green-glass cylinder bay at the NW/SW corner (exact silhouette from photo!)
-    const cylGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, cuH - 0.5, 16), tealGlassMat);
-    cylGlass.position.set(-cuW * 0.5 + 1.2, cuH * 0.5, cuD * 0.5 - 1.2);
-    cylGlass.castShadow = true;
-    unicom.add(cylGlass);
-
-    // Upright vertical red "中国联通" sign mounted flat on the SW-facing curved glass cylinder!
-    const { mesh: cuVertSign, mat: cuVertMat } = createVerticalUnicomSign();
-    cuVertSign.rotation.y = -Math.PI * 0.25;
-    cuVertSign.position.set(-cuW * 0.5 - 1.95, 22.0, cuD * 0.5 + 1.95);
-    unicom.add(cuVertSign);
-    signMats.push(cuVertMat);
-
-    // Distinctive rooftop square steel lattice telecom tower!
-    const mast = createTelecomLatticeTower(steelMat, redBeaconMat);
-    mast.position.set(-2.5, cuH, 0);
-    unicom.add(mast);
+    addUnicomFront(unicom,facades,signMats);
 
     // Attached 2-story white commercial podium extending east/south ("小虫数码", "中国联通", "OPPO")
     const podium = new THREE.Mesh(new THREE.BoxGeometry(48, 8.2, 22), whiteTrimMat);
@@ -365,144 +340,13 @@ export const daguanyuanLandmark: LandmarkModule = {
     root.add(tnSign);
     signMats.push(tnSign.userData.signFrontMat);
 
-    // ---------------- 5. Renmin West Rd Fuqi River Bridge (人民西路跨扶淇河大桥, x=-1106..-926, z=513..535!) ----------------
-    // Exact OSM dual-carriageway bridge alignment spanning waterPoly #0 (Fuqi River!)
-    const brWorldX = -1016.0;
-    const brWorldZ = 523.9;
-    const brMidX = brWorldX - anchor.x;
-    const brMidZ = brWorldZ - anchor.z;
-    const brLen = 180.0;
-    // Slight -2.2° tilt matching OSM (-1106, 513.4) -> (-925.6, 519.0)
-    const brRotY = -Math.atan2(6.5, 180.0);
-
-    const brToWorld = (lx: number, lz: number): [number, number] => localToWorld(brWorldX, brWorldZ, brRotY, lx, lz);
-    const evalBrY = (wx: number, wz: number): number => terrainField.getHeight(wx, wz) - anchorY;
-    const brY = (lx: number, lz: number): number => {
-      const [wx, wz] = brToWorld(lx, lz);
-      return evalBrY(wx, wz);
-    };
-
-    const fuqiBridge = new THREE.Group();
-    fuqiBridge.position.set(brMidX, 0, brMidZ);
-    fuqiBridge.rotation.y = brRotY;
-
-    const halfW = 16.5; // Cleanly outside both 12m carriageways (north z=516, south z=531)
-    const brSegs = 15; // 12m segments smoothly track Fuqi River bridge arch curve!
-    const dummy = new THREE.Object3D();
-    const brPostInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 1.08, 0.24), whiteBridgeMat, 82);
-    let bpi = 0;
-
-    const poolGeo = new THREE.PlaneGeometry(10.5, 10.5);
-    poolGeo.rotateX(-Math.PI * 0.5);
-
-    for (const side of [-1, 1]) {
-      const sz = side * halfW;
-      const railZ = sz + side * 0.45;
-      // Edge deck beam conforming to arched bridge deck
-      const beam = buildConformingBoxStrip(
-        -brLen * 0.5,
-        brLen * 0.5,
-        brSegs,
-        1.5,
-        0.5,
-        sz,
-        -0.27,
-        brToWorld,
-        evalBrY,
-        pierMat,
-        { castShadow: true },
-      );
-      fuqiBridge.add(beam);
-
-      const topRail = buildConformingBoxStrip(
-        -brLen * 0.5,
-        brLen * 0.5,
-        brSegs,
-        0.22,
-        0.14,
-        railZ,
-        1.06,
-        brToWorld,
-        evalBrY,
-        whiteBridgeMat,
-        { castShadow: true },
-      );
-      const midRail = buildConformingBoxStrip(
-        -brLen * 0.5,
-        brLen * 0.5,
-        brSegs,
-        0.14,
-        0.1,
-        railZ,
-        0.56,
-        brToWorld,
-        evalBrY,
-        whiteBridgeMat,
-      );
-      fuqiBridge.add(topRail, midRail);
-
-      for (let i = 0; i < 41; i++) {
-        const px = -brLen * 0.49 + (i / 40) * (brLen * 0.98);
-        dummy.position.set(px, brY(px, railZ) + 0.55, railZ);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        brPostInst.setMatrixAt(bpi++, dummy.matrix);
-      }
-
-      // Tall white Y-arm bridge street lamps (matching 人民西路最东往西是一座大桥.jpg!)
-      for (let lx = -72; lx <= 72; lx += 36) {
-        const ly = brY(lx, sz);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 8.8, 6), whiteBridgeMat);
-        pole.position.set(lx, ly + 4.4, sz);
-        const armIn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.3, 6), whiteBridgeMat);
-        armIn.position.set(lx, ly + 8.9, sz - side * 0.85);
-        armIn.rotation.x = side * 1.08;
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 0.3), lampBulbMat);
-        bulb.position.set(lx, ly + 9.35, sz - side * 1.8);
-        const poolZ = sz - side * 1.8;
-        const pool = new THREE.Mesh(poolGeo, lampGlowMat);
-        pool.position.set(lx, brY(lx, poolZ) + 0.06, poolZ);
-        pool.rotation.z = evalPitchAlongX(lx, poolZ, brToWorld, evalBrY);
-        pool.userData.nonCollidable = true;
-        fuqiBridge.add(pole, armIn, bulb, pool);
-      }
-    }
-    brPostInst.instanceMatrix.needsUpdate = true;
-    fuqiBridge.add(brPostInst);
-
-    // Concrete piers descending deeply into carved Fuqi River channel
-    for (const px of [-54, -18, 18, 54]) {
-      const [pwx, pwz] = brToWorld(px, 0);
-      const topY = evalBrY(pwx, pwz) - 0.3;
-      const botY =
-        Math.min(terrainField.getWaterSurfaceY(pwx, pwz), terrainField.getTerrainMeshHeight(pwx, pwz)) -
-        3.2 -
-        anchorY;
-      const pierH = Math.max(4.0, topY - botY);
-      const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.35, pierH, 8), pierMat);
-      pier.scale.set(1, 1, halfW * 0.65);
-      pier.position.set(px, topY - pierH * 0.5, 0);
-      fuqiBridge.add(pier);
-    }
-
-    // Bridgehead east entrance name plaque ("扶淇河大桥") cleanly grounded outside the south guardrail
-    const brSignX = brLen * 0.48;
-    const brSignZ = halfW + 2.45;
-    const brSignY = brY(brSignX, brSignZ);
-    const brSign = createSignboard('扶淇河大桥', '人民西路 · 大观园', 6.5, 1.5, '#19549c', '#ffffff', '#f5c75d');
-    brSign.rotation.y = Math.PI * 0.5;
-    brSign.position.set(brSignX, brSignY + 2.75, brSignZ);
-    const brPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.6, 8), whiteBridgeMat);
-    brPost.position.set(brSignX, brSignY + 0.6, brSignZ);
-    fuqiBridge.add(brSign, brPost);
-    signMats.push(brSign.userData.signFrontMat);
-
-    root.add(fuqiBridge);
+    // ---------------- 5. 人民路扶淇河桥 ----------------
+    const bridge = buildFuqiBridge(anchor, lampGlowMat, facades);
+    root.add(bridge.group);
 
     root.userData.facades = facades;
     root.userData.signMats = signMats;
-    root.userData.lampBulbMat = lampBulbMat;
+    root.userData.lampBulbMat = bridge.lamps;
     root.userData.lampGlowMat = lampGlowMat;
     return root;
   },

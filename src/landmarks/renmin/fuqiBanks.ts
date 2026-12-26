@@ -1,0 +1,164 @@
+import * as T from 'three';
+import type { BuildingTuple } from '../../types/world';
+import { terrainField } from '../../world/terrain';
+import { createLandmarkFacadeMaterial } from '../signage';
+import type { Kit, XYZ } from './kit';
+
+// 0005-534/540 and 0010-003: set-back riverside residential group. Existing
+// infill centres anchor the front row, not surveyed heights or apartment plans.
+export const bankTowers: BuildingTuple[] = [
+  [-1088.73,475.37,20,17,52,-.068,1], [-1082.38,440.77,23,17,55,-.094,1],
+  [-1084.72,411.16,21,17,49,-.094,1], [-1085.62,365.38,26,18,51,-.030,1],
+];
+
+function apartments(k: Kit, facades: T.MeshStandardMaterial[]) {
+  const mat = createLandmarkFacadeMaterial('#dad4c9','#3b4a56',16,6);
+  facades.push(mat);
+  k.define('fuqi_tower',new T.BoxGeometry(),mat,true,true);
+  for (const [x,z,w,d,h,yaw] of bankTowers) {
+    const base=terrainField.getHeight(x,z);
+    const box = (c:number,u:number,y:number,v:number,a:number,b:number,t:number,key='trim') => {
+      const px=x+u*Math.cos(yaw)+v*Math.sin(yaw), pz=z-u*Math.sin(yaw)+v*Math.cos(yaw);
+      k.box(c,px,y+base-terrainField.getHeight(px,pz),pz,a,b,t,key,yaw);
+    };
+    box(0xffffff,0,h/2,0,w,h,d,'fuqi_tower');
+    box(0x82746e,0,.94,0,w+.83,5.7,d+.85,'box');
+    box(0x69534e,0,h,0,w+.45,.63,d+.45);
+    box(0xddd9d0,0,h+1.13,0,w*.56,2.2,d*.49);
+    for (let j=0;j<5;j++) box(0x625553,w*(j-2)*.116,h+2.58,0,.21,1.24,d*.71);
+    for (const v of [-d*.34,d*.34]) box(0x746159,0,h+3.28,v,w*.65,.23,.44);
+    for (const s of [-1,1]) {
+      // Narrow vertical dark brown ribs and stacked projecting glazed bays.
+      box(0x665453,s*w*.49,h/2,d*.5,.69,h,.41);
+      box(0x7c6660,w*.5,h/2,s*d*.465,.34,h,.75);
+      box(0x94786d,s*w*.256,h/2,d*.5,.61,h,.4);
+      box(0x415260,w*.5,h*.503,s*d*.246,.86,h*.98,d*.251);
+      for(let i=2;i<=16;i++) box(0x8f7b73,w*.5,h*i/16,s*d*.246,1.14,.24,d*.274);
+    }
+  }
+}
+
+// Alpha-cut leafy twigs on crossed branch planes. Willow sprays are elongated,
+// cedars have flat tiered boughs. No spherical crowns or photographic billboards.
+function leafMaterial(k: Kit) {
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d')!;
+  for(let j=0;j<19;j++) {
+    const a=j*2.4, r=29+k.rand()*26, x=64+Math.cos(a)*r, y=64+Math.sin(a)*r;
+    g.strokeStyle='#766d54'; g.lineWidth=1.4;
+    g.beginPath(); g.moveTo(64,66); g.lineTo(x,y); g.stroke();
+    for(let i=0;i<39;i++) {
+      const f=Math.sqrt(k.rand()), u=64+(x-64)*f+k.rand()*24-12, v=64+(y-64)*f+k.rand()*24-12;
+      const tone=Math.floor(168+k.rand()*57+(64-v)*.38);
+      g.fillStyle=`rgb(${tone},${tone},${tone})`; g.beginPath();
+      g.ellipse(u,v,2.4,5.3,a+k.rand()*1.3,0,Math.PI*2); g.fill();
+    }
+  }
+  const mat=new T.MeshLambertMaterial({map:new T.CanvasTexture(c),alphaTest:.41,side:T.DoubleSide});
+  mat.shadowSide=T.DoubleSide;
+  k.define('fuqi_twig',new T.PlaneGeometry(),mat);
+}
+
+function spray(k: Kit, pos: XYZ, w: number, h: number, color: number, tilt=0) {
+  const yaw=k.rand()*Math.PI;
+  for (let i=0;i<2;i++) {
+    const q=new T.Quaternion().setFromEuler(new T.Euler(tilt+k.rand()*.25-.125,yaw+1.52*i,k.rand()*.32-.16,'YXZ'));
+    k.put('fuqi_twig',color,pos,[w,h,1],q);
+  }
+}
+
+function tree(k: Kit, x: number, z: number, i: number) {
+  const cedar=i%4===1, willow=i%4===0 || i%4===3;
+  const h=(cedar ? 10.7 : willow ? 7.3 : 9.3) + k.rand()*2;
+  const bark=0x584739, greens=cedar ? [0x365842,0x234837,0x2f5142] : [0x456b36,0x578139,0x305b34,0x6b903c];
+  const trunk=cedar ? .97 : .57;
+  k.rod(bark,[x,-.44,z],[x,h*trunk,z],.224,'pole');
+  const count=cedar ? 23 : 12;
+  for (let j=0; j<count; j++) {
+    const a=j*2.4+i, t=j/count, r=(cedar ? 3.5-2.7*t : 1.5+k.rand()*2.1);
+    const u=Math.cos(a), v=Math.sin(a), origin=h*(cedar ? .32+.66*t : .33+.214*t);
+    const y=cedar ? origin+.13 : h*(.72+.23*k.rand());
+    const tip:XYZ=[x+r*u,y,z+r*v];
+    k.rod(bark,[x,origin,z],tip,.078,'limb');
+    const color=k.pick(greens);
+    spray(k,tip,cedar ? r+1.65 : 4.32,cedar ? 1.52 : 3.63,color,cedar ? -.55 : -.23);
+    if (willow) {
+      for (let m=-1;m<=1;m++) {
+        const len=2.2+3.25*k.rand();
+        spray(k,[tip[0]+.61*u+m*.67*v,y-len*.4,tip[2]+.61*v-m*.67*u],1.29,len,color);
+      }
+    } else if(!cedar) spray(k,[x+r*u*.52,y+1.02,z+r*v*.52],3.47,3.62,k.pick(greens));
+  }
+}
+
+function solar(k: Kit, x: number, z: number) {
+  const white=0xe9e6d9;
+  k.rod(white,[x,-.08,z],[x,4.51,z],.056,'pole');
+  for(const s of [-1,1]) {
+    k.rod(white,[x,3.81,z],[x+s*.72,4.05,z],.043);
+    k.box(white,x+s*.63,4.09,z,.76,.084,.28);
+    k.put('bulb',white,[x+s*.63,4.023,z],[.29,.056,.104]);
+  }
+  const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.87);
+  k.put('trim',white,[x,4.67,z],[1.05,.081,.748],q);
+  k.put('trim',0x1e3454,[x,4.719,z+.056],[.966,.044,.664],q);
+  for(let i=-2;i<=2;i++) k.put('flat',0x667c94,[x+i*.157,4.736,z+.076],[.012,.015,.666],q);
+}
+
+export function addFuqiBanks(k: Kit, facades: T.MeshStandardMaterial[]) {
+  apartments(k,facades); leafMaterial(k);
+  // Follow the bends of waterPolys[0], stopping short of the bridge. Keep the
+  // new landscaping in the strip between the water and both riverside roads.
+  const roads = [
+    [[-1066.36,516.5],[-1062.45,496.89],[-1059.79,457.58],[-1048.85,341.06],[-1045.29,303.23],[-1029.11,156.12]],
+    [[-945.16,512.9],[-944.69,479.63],[-919.56,417.4],[-914.73,394.26],[-854.83,-287.26]],
+  ];
+  const banks = [
+    [[-1047.2,502.3],[-1045.9,492.56],[-1019.63,402.42],[-1007.7,276.69]],
+    [[-960.35,503.7],[-958.3,482.47],[-942.8,434.04],[-947.52,388.29],[-952.91,370.13],[-934.72,249.72]],
+  ];
+  for (const [index,points] of banks.entries()) {
+    const side=index===0 ? -1 : 1;
+    const road = roads[index];
+    const clear = (x:number,z:number) => {
+      if (terrainField.isInWaterBasin(x,z) || terrainField.isOnBridge(x,z)) return false;
+      for(let i=1;i<road.length;i++) {
+        const [ax,az]=road[i-1], dx=road[i][0]-ax, dz=road[i][1]-az;
+        const t=T.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
+        if (Math.hypot(x-ax-t*dx,z-az-t*dz)<6.2) return false;
+      }
+      return true;
+    };
+    let serial=0;
+    for (let n=1;n<points.length;n++) {
+      const [x0,z0]=points[n-1], [x1,z1]=points[n];
+      const len=Math.hypot(x1-x0,z1-z0), count=Math.ceil(len/4), yaw=Math.atan2(x1-x0,z1-z0);
+      for(let j=0;j<count;j++,serial++) {
+        const t=(j+.5)/count, x=x0+(x1-x0)*t, z=z0+(z1-z0)*t;
+        const width=len/count;
+        const strip=(c:number,off:number,top:number,depth:number,w:number) => {
+          const px=x+side*off;
+          const uy=Math.cos(yaw), ux=Math.sin(yaw);
+          const y0=terrainField.getLandHeight(px-ux*width/2,z-uy*width/2);
+          const y1=terrainField.getLandHeight(px+ux*width/2,z+uy*width/2);
+          const pitch=-Math.atan2(y1-y0,width);
+          const q=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,0,'YXZ'));
+          k.put('flat',c,[px,top-depth/2+(y0+y1)/2-terrainField.getHeight(px,z),z],[w,depth,width+.12],q);
+        };
+        strip(0x958879,.10,-.08,1.56,.52);
+        strip(0xc3b39e,.08,.093,.18,.62);
+        strip(0x567341,2.28,.037,.365,4.25);
+        strip(0x886c5d,3.7,.081,.14,1.87);
+        if (serial%2===0) {
+          const tx=x+side*(7.07+k.rand()*1.3);
+          if (clear(tx,z)) tree(k,tx,z,serial/2+index);
+        }
+        for (let m=0;m<2;m++) {
+          const p:XYZ=[x+side*(1.41+k.rand()*.61),.55+k.rand()*.32,z+m*1.62];
+          spray(k,p,2.35,1.48,k.pick([0x416634,0x547130,0x3a552d]));
+        }
+        if (side===1 && serial%5===3 && clear(x+4.95,z)) solar(k,x+4.95,z);
+      }
+    }
+  }
+}

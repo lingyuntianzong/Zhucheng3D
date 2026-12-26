@@ -43,12 +43,14 @@ const VIEW_PRESETS = {
     { name: 'weifang_tech_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -205.0, y: 62.0, z: -4745.0, lx: -95.0, ly: 8.0, lz: -4820.0 } },
   ],
   fanhua_high_school: [
-    { name: 'fanhua_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny` },
-    { name: 'fanhua_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=dusk` },
+    { name: 'fanhua_front', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny`, cam: { x: 1945.0, y: 8.5, z: 5518.0, lx: 1860.0, ly: 10.0, lz: 5490.0 } },
+    { name: 'fanhua_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny`, cam: { x: 1995.0, y: 115.0, z: 5600.0, lx: 1820.0, ly: 10.0, lz: 5480.0 } },
+    { name: 'fanhua_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=dusk`, cam: { x: 1965.0, y: 36.0, z: 5565.0, lx: 1840.0, ly: 12.0, lz: 5485.0 } },
   ],
   heping_street: [
+    { name: 'heping_street_close', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -332.0, y: 4.4, z: 534.0, lx: -292.0, ly: 5.5, lz: 520.0 } },
     { name: 'heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny` },
-    { name: 'heping_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=night` },
+    { name: 'heping_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=night`, cam: { x: -328.0, y: 5.8, z: 537.0, lx: -286.0, ly: 5.2, lz: 522.0 } },
   ],
   weihe_bridge: [
     { name: 'weihe_bridge_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=fly&lighting=dusk` },

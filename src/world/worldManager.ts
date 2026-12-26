@@ -21,6 +21,8 @@ export class WorldManager {
 
   private readonly chunkMap = new Map<string, ChunkIndexEntry>();
   private readonly loadedChunks = new Map<string, BuiltChunk>();
+  private chunkRevision = 0;
+  getChunkRevision(): number { return this.chunkRevision; }
   private readonly loadingKeys = new Set<string>();
   private readonly landmarkInstances: { mod: LandmarkModule; group: THREE.Group }[] = [];
   private readonly exclusions: ExclusionZone[] = [];
@@ -193,6 +195,7 @@ export class WorldManager {
         this.root.remove(built.group);
         built.dispose();
         this.loadedChunks.delete(key);
+        this.chunkRevision++;
         changed = true;
       }
     }
@@ -226,6 +229,7 @@ export class WorldManager {
       );
       this.root.add(built.group);
       this.loadedChunks.set(key, built);
+      this.chunkRevision++;
       this.onChunkCountChange?.(this.loadedChunks.size);
     } catch (err) {
       console.warn(`[World] Failed loading chunk ${key}:`, err);

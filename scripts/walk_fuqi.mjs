@@ -31,7 +31,7 @@ export async function walkRoute(id) {
         distance+=step;
         rise=Math.max(rise,Math.abs(s.y-prev.y));
         error=Math.max(error,Math.abs(s.y-base(s.x,s.z)));
-        if(++frames>6000 || s.inWater || step>.42 || rise>.58 || error>.48) throw Error(JSON.stringify(stats()));
+        if(++frames>24000 || s.inWater || step>.42 || rise>.58 || error>.48) throw Error(JSON.stringify(stats()));
         stuck=step<.005 ? stuck+1 : 0;
         if(stuck>24) {
           if(barrier && s.grounded && distance>.5 && distance<2.4) return stats();

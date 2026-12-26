@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SPRINT_SPEED, STRIDE, RUN_STRIDE, WALK_SPEED } from './bodyScale';
 import { terrainField } from '../world/terrain';
 import { IWorldCollision, PerspectiveMode, PlayerState } from './types';
 
@@ -14,9 +15,9 @@ import { IWorldCollision, PerspectiveMode, PlayerState } from './types';
 export class PlayerCamera {
   private yaw = 0;
   private pitch = -0.14;
-  private distance = 4.2;
-  private targetDistance = 4.2;
-  private currentArmDist = 4.2;
+  private distance = 5.05;
+  private targetDistance = 5.05;
+  private currentArmDist = 5.05;
 
   private isDragging = false;
   private lastMouseX = 0;
@@ -26,6 +27,7 @@ export class PlayerCamera {
   private perspective: PerspectiveMode = 'third';
 
   private bobPhase = 0;
+  private eyeY = NaN;
   private smoothedTarget = new THREE.Vector3();
   private initializedTarget = false;
 
@@ -135,6 +137,8 @@ export class PlayerCamera {
 
   setPerspective(mode: PerspectiveMode): void {
     this.perspective = mode;
+    this.eyeY = NaN;
+    this.initializedTarget = false;
     if (mode === 'third') {
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.15, 0.72);
     }
@@ -177,7 +181,8 @@ export class PlayerCamera {
   snapToPlayer(x: number, y: number, z: number, yaw: number, pitch = -0.15): void {
     this.yaw = yaw;
     this.pitch = pitch;
-    this.smoothedTarget.set(x, y + 1.48, z);
+    this.smoothedTarget.set(x, y + 1.40, z);
+    this.eyeY = NaN;
     this.initializedTarget = true;
     this.currentArmDist = this.targetDistance;
   }
@@ -190,11 +195,12 @@ export class PlayerCamera {
     collision: IWorldCollision,
   ): void {
     const clampedDt = Math.min(dt, 0.05);
-    const speedNorm = THREE.MathUtils.clamp(state.speedMs / 8.8, 0, 1);
+    const speedNorm = THREE.MathUtils.clamp(state.speedMs / SPRINT_SPEED, 0, 1);
 
     // Subtle realistic head-bob phase while walking, running, or swimming
     if (state.locomotion === 'walk' || state.locomotion === 'run') {
-      this.bobPhase += clampedDt * (state.locomotion === 'run' ? 12.8 : 8.4);
+      const stride = THREE.MathUtils.lerp(STRIDE, RUN_STRIDE, THREE.MathUtils.smoothstep(state.speedMs, WALK_SPEED, SPRINT_SPEED));
+      this.bobPhase += clampedDt * state.speedMs * Math.PI * 2 / stride;
     } else if (state.locomotion === 'swim_move' || state.locomotion === 'dive') {
       this.bobPhase += clampedDt * 5.2;
     } else if (state.locomotion === 'climb') {
@@ -207,12 +213,12 @@ export class PlayerCamera {
       // First-Person Eye Camera (cleanly inside eye line, zero head clipping)
       const isMovingGround = state.locomotion === 'walk' || state.locomotion === 'run';
       const bobY = isMovingGround
-        ? Math.sin(this.bobPhase * 2) * (state.locomotion === 'run' ? 0.048 : 0.024)
+        ? Math.sin(this.bobPhase * 2) * (state.locomotion === 'run' ? 0.018 : 0.009)
         : state.locomotion === 'swim_move'
           ? Math.sin(this.bobPhase) * 0.055
-          : Math.sin(this.bobPhase) * 0.008;
+          : Math.sin(this.bobPhase) * 0.002;
       const bobX = isMovingGround
-        ? Math.cos(this.bobPhase) * (state.locomotion === 'run' ? 0.026 : 0.012)
+        ? Math.cos(this.bobPhase) * (state.locomotion === 'run' ? 0.01 : 0.005)
         : 0;
 
       const fx = -Math.sin(this.yaw);
@@ -222,9 +228,13 @@ export class PlayerCamera {
 
       // Slight forward offset (+0.11m) so camera sits cleanly in front of neck/collar
       const forwardBias = state.locomotion === 'swim_move' || state.locomotion === 'dive' ? 0.38 : 0.11;
+      // Smooth only the vertical step, never delay input or move the collision capsule.
+      const eye = state.y + eyeHeight;
+      this.eyeY = state.grounded && Math.abs(eye - this.eyeY) < .6
+        ? THREE.MathUtils.damp(this.eyeY, eye, 15, clampedDt) : eye;
       camera.position.set(
         state.x + fx * forwardBias + rx * bobX,
-        state.y + eyeHeight + bobY,
+        this.eyeY + bobY,
         state.z + fz * forwardBias + rz * bobX,
       );
 
@@ -261,7 +271,7 @@ export class PlayerCamera {
         ? 1.08
         : state.locomotion === 'swim_idle'
           ? 1.28
-          : 1.48;
+          : 1.40;
 
     const targetX = state.x;
     const targetY = state.y + focusHeight;
@@ -303,8 +313,7 @@ export class PlayerCamera {
     const safeDist = Math.max(0.55, Math.min(desiredDist, hitDist - 0.32));
 
     // Fast pullback on obstacle, gentle smooth return when open
-    const armRate = safeDist < this.currentArmDist ? 24.0 : 7.5;
-    this.currentArmDist = THREE.MathUtils.lerp(this.currentArmDist, safeDist, Math.min(1, clampedDt * armRate));
+    this.currentArmDist = Math.min(safeDist, THREE.MathUtils.damp(this.currentArmDist, safeDist, 7.5, clampedDt));
 
     this.tmpDesiredPos.copy(this.tmpOrigin).addScaledVector(this.tmpDir, this.currentArmDist);
 
@@ -339,7 +348,7 @@ export class PlayerCamera {
 
     const targetFov = state.headUnderwater
       ? 55
-      : THREE.MathUtils.lerp(56, 65, speedNorm);
+      : THREE.MathUtils.lerp(60, 66, speedNorm);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, clampedDt * 6.0));
       camera.updateProjectionMatrix();

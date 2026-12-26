@@ -1,3 +1,4 @@
+import { intersectStatic } from './staticRaycast';
 import * as THREE from 'three';
 import { BuildingTuple } from '../types/world';
 import { WorldManager } from '../world/worldManager';
@@ -41,7 +42,7 @@ const MIN_WALKABLE_NORMAL_Y = Math.cos(MAX_WALKABLE_SLOPE_RAD); // ~0.6428
 const MAX_CLIMB_ABS_NORMAL_Y = 0.48;
 const REFRESH_RADIUS = 65;
 const REFRESH_MOVE_SQ = 16 * 16;
-const REFRESH_INTERVAL_MS = 1500;
+
 const EMPTY_GEOMETRY = new THREE.BufferGeometry();
 
 const HORIZ_RAY_DIRS: readonly [number, number][] = [
@@ -78,7 +79,7 @@ function isNonSolidMaterial(material: THREE.Material | THREE.Material[]): boolea
  *
  * Works seamlessly across:
  * - All 14 handcrafted Zhucheng landmarks (city walls, ramps, terraces, bridges, stairs, roofs)
- * - All 6,002+ OSM & procedural city buildings (analytic OBB walls + walkable rooftops)
+ * - Loaded city buildings (analytic OBB walls + walkable rooftops)
  * - Additive exterior stairs/ramps/bridges (`additiveWalkablesRoot`)
  * - In-place interior meshes (same additive root as their entrance steps)
  */
@@ -94,7 +95,11 @@ export class WorldCollisionEngine implements IWorldCollision {
   private lastRefreshY = 0;
   private lastRefreshZ = Number.NaN;
   private lastRefreshTime = 0;
-  private lastChunkCount = -1;
+  private lastRevision = -1;
+  // A small moving window amortizes the broad phase across foot, knee, head and
+  // camera rays. Longer probes fall back to the complete 65 m cache.
+  private readonly localInstances: CachedInstanceCollider[] = [];
+  private readonly localBox = new THREE.Box3();
   private cacheDirty = true;
 
   // Scratch objects to keep per-frame allocations near zero
@@ -126,7 +131,7 @@ export class WorldCollisionEngine implements IWorldCollision {
 
   updateFocus(x: number, y: number, z: number, force = false): void {
     const now = performance.now();
-    const chunkCount = this.world.getLoadedChunkCount();
+    const revision = this.world.getChunkRevision();
 
     const movedFar =
       Number.isNaN(this.lastRefreshX) ||
@@ -135,15 +140,13 @@ export class WorldCollisionEngine implements IWorldCollision {
         REFRESH_MOVE_SQ ||
       Math.abs(y - this.lastRefreshY) > 22;
 
-    const chunksStreamed =
-      ((chunkCount !== this.lastChunkCount && now - this.lastRefreshTime >= 250) ||
-        now - this.lastRefreshTime >= REFRESH_INTERVAL_MS);
+    const chunksStreamed = revision !== this.lastRevision && now - this.lastRefreshTime >= 100;
 
     if (!force && !this.cacheDirty && !movedFar && !chunksStreamed) {
       return;
     }
 
-    this.refreshCache(x, y, z, now, chunkCount);
+    this.refreshCache(x, y, z, now, revision);
   }
 
   private ensureCacheReady(x: number, y: number, z: number): void {
@@ -152,12 +155,14 @@ export class WorldCollisionEngine implements IWorldCollision {
     }
   }
 
-  private refreshCache(cx: number, cy: number, cz: number, now: number, chunkCount: number): void {
+  private refreshCache(cx: number, cy: number, cz: number, now: number, revision: number): void {
     this.lastRefreshX = cx;
     this.lastRefreshY = cy;
     this.lastRefreshZ = cz;
     this.lastRefreshTime = now;
-    this.lastChunkCount = chunkCount;
+    this.lastRevision = revision;
+    this.localBox.makeEmpty();
+    this.localInstances.length = 0;
     this.cacheDirty = false;
 
     this.cachedMeshes.length = 0;
@@ -386,7 +391,7 @@ export class WorldCollisionEngine implements IWorldCollision {
       if (!this.raycaster.ray.intersectsBox(b)) continue;
 
       this.hitList.length = 0;
-      this.raycaster.intersectObject(entry.mesh, false, this.hitList);
+      intersectStatic(this.raycaster, entry.mesh, this.hitList);
       for (let h = 0; h < this.hitList.length; h++) {
         const hit = this.hitList[h];
         if (hit.distance > maxDist) continue;
@@ -396,8 +401,19 @@ export class WorldCollisionEngine implements IWorldCollision {
     }
 
     // 2. Extracted per-instance colliders from large InstancedMeshes
-    for (let i = 0; i < this.cachedInstances.length; i++) {
-      const inst = this.cachedInstances[i];
+    const local = this.localBox;
+    if (!local.containsPoint(origin) || Math.abs(origin.x-local.min.x-12)>3 || Math.abs(origin.z-local.min.z-12)>3) {
+      local.min.set(origin.x-12, -Infinity, origin.z-12);
+      local.max.set(origin.x+12, Infinity, origin.z+12);
+      this.localInstances.length = 0;
+      for (const item of this.cachedInstances) {
+        if (local.intersectsBox(item.box)) this.localInstances.push(item);
+      }
+    }
+    const instances = segMinX >= local.min.x && segMaxX <= local.max.x && segMinZ >= local.min.z && segMaxZ <= local.max.z
+      ? this.localInstances : this.cachedInstances;
+    for (let i = 0; i < instances.length; i++) {
+      const inst = instances[i];
       const b = inst.box;
       if (
         b.max.x < segMinX ||

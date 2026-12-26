@@ -295,7 +295,7 @@ async function bootstrap() {
   if (initialAnchor.id === 'heping_street' && playerSystem.isOnFootActive()) {
     // North-east pavement, just beyond the glass canopy. Look west across the junction.
     window.__ZHUCHENG_PLAYER__?.teleportFoot(-348, terrainField.getHeight(-348, 514) + .18, 514, 1.65);
-    window.__ZHUCHENG_PLAYER__?.setLookAngles(1.65, .095);
+    window.__ZHUCHENG_PLAYER__?.setLookAngles(1.65, -.065);
   }
   if (streetPreview && initialAnchor.id === 'city_hall' && playerSystem.isOnFootActive()) {
     window.__ZHUCHENG_PLAYER__?.teleportFoot(-66, terrainField.getHeight(-66, 517.25) + .18, 517.25, Math.PI / 2);
@@ -418,11 +418,12 @@ async function bootstrap() {
 
   function animate(now: number) {
     requestAnimationFrame(animate);
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    const frameSeconds = (now - lastTime) / 1000;
+    const dt = Math.min(frameSeconds, 0.05);
     lastTime = now;
 
     fpsFrames++;
-    fpsTime += dt;
+    fpsTime += frameSeconds;
     if (fpsTime >= 0.5) {
       fpsValue = Math.round(fpsFrames / fpsTime);
       fpsFrames = 0;
@@ -499,7 +500,7 @@ async function bootstrap() {
         fpsValue,
         drivingActive && lastVehicleState.inWater,
       );
-      minimap.render(
+      if (!app.classList.contains('street-view') && !app.classList.contains('clean-view')) minimap.render(
         onFootActive ? playerState.x : lastVehicleState.x,
         onFootActive ? playerState.z : lastVehicleState.z,
         onFootActive ? playerState.yaw : lastVehicleState.yaw,

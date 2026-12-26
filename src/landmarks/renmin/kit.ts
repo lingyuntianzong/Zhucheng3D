@@ -66,14 +66,60 @@ export class Kit {
     m.position.copy(this.point(pos)); m.rotation.y = yaw;
     this.root.add(m);
   }
+  // Only ornament can be culled. Solid wall/step/glazing batches stay in the
+  // collision tree even if the camera is far away from the player.
+  private detail(key: string, batch: Batch, indices: number[], range: number) {
+    const mesh = new T.InstancedMesh(batch.geo, batch.mat, indices.length);
+    mesh.name = `renmin_${key}`;
+    mesh.receiveShadow = true;
+    indices.forEach((i,j) => {
+      mesh.setMatrixAt(j, batch.items[i]);
+      mesh.setColorAt(j, batch.colors[i]);
+    });
+    mesh.computeBoundingSphere();
+    const bounds = mesh.boundingSphere!;
+    const lod = new T.LOD();
+    lod.userData.nonCollidable = true;
+    lod.position.copy(bounds.center);
+    mesh.position.copy(bounds.center).negate();
+    lod.addLevel(mesh, 0);
+    // Beyond the distance at which the holes resolve, keep the stone silhouette.
+    if (key === 'fuqi_pierced') {
+      const slab = new T.InstancedMesh(new T.BoxGeometry(2,.565,.15).translate(0,.29,0),batch.mat,indices.length);
+      slab.instanceMatrix = mesh.instanceMatrix;
+      slab.instanceColor = mesh.instanceColor;
+      slab.position.copy(mesh.position);
+      slab.receiveShadow = true;
+      lod.addLevel(slab, range + bounds.radius, .06);
+    } else {
+      lod.addLevel(new T.Object3D(), range + bounds.radius, .06);
+    }
+    this.root.add(lod);
+  }
   finish() {
     for (const [key,b] of this.batches) {
       if (!b.items.length) continue;
-      const mesh = new T.InstancedMesh(b.geo,b.mat,b.items.length);
+      const full: number[] = [];
+      const cells = new Map<number, number[]>();
+      const rail = key === 'fuqi_pierced' || key === 'fuqi_loop' || key === 'fuqi_medallion';
+      const size = new T.Vector3();
+      b.items.forEach((matrix,i) => {
+        size.setFromMatrixScale(matrix);
+        const fine = key === 'limb' ? size.x < .065 :
+          (key === 'flat' || key === 'trim') && Math.min(size.x,size.y,size.z)<.055 &&
+          Math.max(size.x*size.y,size.x*size.z,size.y*size.z)<.45;
+        if (b.solid || (!rail && !fine)) { full.push(i); return; }
+        const cell = Math.floor(matrix.elements[12]/72)*10000 + Math.floor(matrix.elements[14]/72);
+        if (!cells.has(cell)) cells.set(cell, []);
+        cells.get(cell)!.push(i);
+      });
+      for (const indices of cells.values()) this.detail(key,b,indices,rail ? 170 : 105);
+      if (!full.length) continue;
+      const mesh = new T.InstancedMesh(b.geo,b.mat,full.length);
       mesh.name = `renmin_${key}`;
       mesh.userData.nonCollidable = !b.solid;
       mesh.castShadow = b.casts; mesh.receiveShadow = true;
-      b.items.forEach((matrix,i) => { mesh.setMatrixAt(i,matrix); mesh.setColorAt(i,b.colors[i]); });
+      full.forEach((i,j) => { mesh.setMatrixAt(j,b.items[i]); mesh.setColorAt(j,b.colors[i]); });
       this.root.add(mesh);
     }
     return this.root;

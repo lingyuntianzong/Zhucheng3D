@@ -1,3 +1,4 @@
+import { legacyBuildings } from '../../world/ordinaryBuildings';
 import * as T from 'three';
 import type { BuildingTuple } from '../../types/world';
 import { terrainField } from '../../world/terrain';
@@ -10,6 +11,7 @@ export interface Block {
   west:number; east:number; front:number; south?:boolean; shops:Shop[];
   height:number; depth:number; wall:number; style:'stone'|'band'|'grille'|'market'|'gold'|'arcade';
   steps?:number;
+  roof?:'lantern'|'slate'|'blue';
   roofAC?:boolean; // Keep equipment behind the roof edge on advertising facades.
 }
 
@@ -87,7 +89,10 @@ export class Face {
 // Retail rooms are actual voids between the load-bearing walls. Preserve a clear doorway and a
 // central aisle even in the narrowest bays. Furniture is indicative, not a survey of shop interiors.
 function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
-  const [title,bg,kind]=shop, half=width*.5;
+  const [,bg,kind]=shop, half=width*.5;
+  const legacy=legacyBuildings();
+  const title=kind==='cafe' && legacy ? '老城书咖 · 示意店址' : shop[0];
+  const neutral=!legacy && !title && kind!=='gold' && kind!=='post';
   const lightBg=bg===0xece9df||bg===0xedeff2||bg===0xe9bc54;
   const tint=kind==='food'?0xeecd9f:kind==='phone'?0xe1e7eb:0xdbc9ab;
   const counter=kind==='gold'?brass:kind==='post'?0x23654b:0x957052;
@@ -95,10 +100,11 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
   if(title) f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
   else {
     // No evidence for a tenant: a divided transom, not a blank billboard.
-    f.box(frame,0,floor+3.38,-.04,width-.15,1.4,.21);
+    const transom=kind==='cafe'?5.16:3.38;
+    f.box(frame,0,floor+transom,-.04,width-.15,1.4,.21);
     const lights=Math.ceil(width/2.6), pitch=(width-.32)/lights;
-    for(let i=0;i<lights;i++) f.box(0x456675,(i+.5-lights/2)*pitch,floor+3.39,.093,pitch-.088,1.18,.075,'glass');
-    f.box(bg,0,floor+3.99,.17,width-.14,.19,.37);
+    for(let i=0;i<lights;i++) f.box(0x456675,(i+.5-lights/2)*pitch,floor+transom+.01,.093,pitch-.088,1.18,.075,'glass');
+    f.box(bg,0,floor+transom+.61,.17,width-.14,.19,.37);
   }
   f.box(iron,0,floor+fascia+.01,.19,width,.11,.57);
   f.box(0xf8e9c5,0,floor+fascia-1.48,.22,width-.32,.07,.28,'lit');
@@ -111,13 +117,18 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
     f.box(0xa1c6cf,side*(gap+pane)*.5,floor+top*.5,-.018,pane,top,.065,'pane');
     const center=side*(gap+pane)*.5;
     f.box(0xb39c74,center,floor+.87,.022,pane,.04,.04,'flat');
-    if(kind!=='cafe') {
+    if(kind==='cafe') {
+      for(let i=1;i<=3;i++) f.box(frame,side*(gap/2+i*pane/4),floor+top/2,0,.109,top,.21);
+      f.box(frame,center,floor+3.09,0,pane,.135,.19);
+      // The open leaves are part of the mounted room, not a second pair here.
+      continue;
+    } else {
       // Split the 4–7 m shop windows at mullions; jambs and reveals stay outside the opening.
       f.box(frame,center,floor+.09,.05,pane,.18,.2);
       const n=Math.ceil(pane/2.1);
       for(let i=1;i<n;i++)f.box(frame,side*(gap/2+i*pane/n),floor+1.35,.033,.069,2.56,.17,'flat');
       f.box(0xa99d90,side*(half-.14),floor+2.06,.16,.28,4.09,.46);
-      if(kind==='phone') {
+      if(!neutral && kind==='phone') {
         const w=pane*.64;
         f.box(0xd5d7d9,center,floor+.44,-1.12,w,.88,.74,'box');
         f.box(ivory,center,floor+.92,-1.12,w+.17,.09,.9);
@@ -135,7 +146,20 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
   if(kind==='cafe')return;
   f.box(iron,0,floor+2.61,0,width,.12,.23);
   f.box(0x60838e,0,floor+2.75,-.02,width-.18,.18,.135,'glass');
-  f.box(tint,0,floor+1.98,-depth+.12,width,3.98,.26,'box');
+  f.box(neutral ? 0xdcd8ce : tint,0,floor+1.98,-depth+.12,width,3.98,.26,'box');
+  if(neutral) {
+    // Preserve the architectural bay without inventing merchandise or tenant fixtures.
+    for(const side of [-1,1]) {
+      f.box(iron,side*(half-.21),floor+.11,-depth/2,.10,.22,depth,'flat');
+      f.box(0xfff4ce,side*width*.24,floor+3.93,-depth*.5,.2,.09,depth*.72,'lit');
+      for(const v of [.34,.73]) {
+        f.box(0xd1c6b4,side*(half-.32),floor+2,-depth*v,.36,4,.52,'box');
+        f.box(0x8e877e,side*(half-.34),floor+.19,-depth*v,.42,.38,.57);
+      }
+    }
+    for(const v of [.34,.73]) f.box(ivory,0,floor+3.82,-depth*v,width-.4,.36,.52);
+    return;
+  }
   for(const side of [-1,1]) {
     const u=side*(half-.52);
     f.box(0xeee5d2,u,floor+1.36,-depth*.55,.72,2.68,depth*.64,'box');
@@ -196,8 +220,27 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
     // Recessed concrete cornice, drip rail and separate roof membrane.
     f.box(0xb9ab99,0,height+.11,-depth*.5,width,.24,depth+.43);
     f.box(style==='grille'?0x205799:ivory,0,height-.19,.065,width,.48,.43);
-    f.box(sill,0,height+.4,-depth+.2,width,.56,.4);
-    if(j%2===0) {
+    if(!b.roof) f.box(sill,0,height+.4,-depth+.2,width,.56,.4);
+    if (b.roof) {
+      const blue=b.roof==='blue', slate=blue?0x426786:0x434e54;
+      // A shared roof datum over separate entrances, not a stair head per bay.
+      const roof=height+terrainField.getHeight((west+east)/2,front)-f.base+1.16;
+      f.box(wall,0,(height+.21+roof)/2,-depth*.5,width,roof-height-.21,depth);
+      f.box(slate,0,roof+.09,-depth*.5,width,.18,depth+.41,'box');
+      for (const v of [0,-depth]) f.box(iron,0,roof+.29,v,width,.28,.23);
+      for (let i=0;i<15;i++) f.box(blue?0x688ea5:0x596368,(i+.5-7.5)*width/15,roof+.2,-depth/2,.039,.046,depth,'flat');
+      if(b.roof==='lantern') {
+        f.box(0x305aaa,0,roof+.35,-depth+2.03,width,.31,3.92);
+        if(j===1) {
+          k.rod(sill,f.at(0,roof+.17,-8),f.at(0,roof+1.06,-8),3.24);
+          k.rod(0xd6bd8c,f.at(0,roof+1,-8),f.at(0,roof+1.35,-8),2.99);
+          for(let n=0;n<8;n++) {
+            const a=n*Math.PI/4;
+            k.rod(frame,f.at(0,roof+1.4,-8),f.at(Math.cos(a)*3,roof+1.4,-8+Math.sin(a)*3),.047);
+          }
+        }
+      }
+    } else if(j%2===0) {
       f.box(0x9b9e9a,0,height+.78,-depth*.64,width*.51,1.15,2.7);
       for(let i=0;i<4;i++) f.box(iron,0,height+.51+i*.2,-depth*.64+1.38,width*.45,.09,.055,'flat');
     }

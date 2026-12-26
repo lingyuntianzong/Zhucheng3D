@@ -6,12 +6,14 @@ import type { Block } from './frontage';
 export const cafeDoor = { x: -260, z: 508, y: .18, yaw: 0 };
 const paper=0xece9df, red=0xb62b30, blue=0x20569b, coal=0x31353d, tea=0x7a4833;
 export const east: Block[] = [
-  {west:-245,east:-186,front:509,depth:21,height:15,wall:0xdcd6c9,style:'band',shops:[
-    ['',blue,'books'],['',paper,'books'],['',tea,'books'],['',0x1f6752,'books']]},
-  {west:cafeDoor.x-9,east:cafeDoor.x+9,front:cafeDoor.z,depth:19,height:11,wall:0xb99476,style:'band',shops:[['老城书咖 · 示意店址',0x324e43,'cafe']]},
+  // Z18: short slate roof by the alley, longer roof under the round skylight west of it.
+  {west:-212,east:-186,front:509,depth:14,height:8.3,wall:0xe1d8c7,style:'band',roof:'slate',shops:[
+    ['',blue],['',paper]]},
+  {west:cafeDoor.x-9,east:cafeDoor.x+45,front:cafeDoor.z,depth:19,height:11,wall:0xd4cabb,style:'band',roof:'lantern',shops:[
+    ['',tea],['',paper],['',0x324e43,'cafe']]},
   {west:-341,east:-271,front:506,depth:32,height:18.5,wall:0xe4d7c1,style:'arcade',steps:2,shops:[
     ['',red],['',0xac5765,'clothes'],['',0xa42627,'clothes'],['',0x323447,'clothes'],['',red,'food']]},
-  {west:-284,east:-236,front:550,south:true,depth:19,height:14.8,wall:0xe4dfd0,style:'band',shops:[
+  {west:-284,east:-236,front:550,south:true,depth:19,height:14.8,wall:0xe4dfd0,style:'band',roof:'blue',shops:[
     ['',0x6f392f,'books'],['',blue],['',coal]]},
   {west:-342,east:-286,front:553,south:true,depth:46,height:17.7,wall:0xc4a069,style:'gold',steps:2,shops:[
     ['',red],['',0x9c241e,'clothes'],['',tea,'gold'],['品牌女装工厂店',0x579493,'clothes']]},

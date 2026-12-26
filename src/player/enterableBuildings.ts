@@ -1,3 +1,4 @@
+import { legacyBuildings } from '../world/ordinaryBuildings';
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset, WorldManifest } from '../types/world';
 import { terrainField } from '../world/terrain';
@@ -401,6 +402,7 @@ function addRoomShell(
   wallMat: THREE.Material,
   ceilingMat: THREE.Material,
   trimMat?: THREE.Material,
+  glazedFront = false,
 ): void {
   const w = maxX - minX;
   const d = maxZ - minZ;
@@ -425,8 +427,11 @@ function addRoomShell(
   north.receiveShadow = true;
   const wing = (w + thick * 2 - 3) / 2;
   for (const side of [-1, 1]) {
-    const south = new THREE.Mesh(new THREE.BoxGeometry(wing, height, thick), wallMat);
-    south.position.set(side * (1.5 + wing / 2), height / 2, maxZ + thick / 2);
+    // The street building already supplies solid glass. Keep only the spandrel
+    // above that glass, not an opaque wall directly behind the display window.
+    const opening = glazedFront ? 4.35 : 0;
+    const south = new THREE.Mesh(new THREE.BoxGeometry(wing, height - opening, thick), wallMat);
+    south.position.set(side * (1.5 + wing / 2), (height + opening) / 2, maxZ + thick / 2);
     south.receiveShadow = true;
     parent.add(south);
     if (trimMat) {
@@ -506,10 +511,13 @@ export class EnterableBuildingsManager {
       this.mount({ id, x, y, z, yaw, theme, name: anchor.name, subtitle: '沿门厅步入 · 室内为推演布置' },
         room, width, depth, height);
     }
+    // Keep the historic debug ID; the aerial roof does not establish a tenant.
+    const cafe = legacyBuildings();
     const { x, y, z, yaw } = cafeDoor;
     this.mount({ id: 'heping_cafe', x, y: terrainField.getHeight(x, z) + y, z, yaw,
-      name: '老城书咖', theme: 'heping_cafe', subtitle: '沿街书咖 · 示意店址与布置' },
-      this.buildHepingCafeInterior(), 15, 13, 5.24);
+      name: cafe ? '老城书咖' : '人民东路沿街门厅', theme: 'heping_cafe',
+      subtitle: cafe ? '沿街书咖 · 示意店址与布置' : '门位与室内为推演，商户未核实' },
+      cafe ? this.buildHepingCafeInterior() : this.buildStreetLobby(), 15, 13, 5.24);
     this.applyLighting('sunny');
   }
 
@@ -1390,6 +1398,40 @@ export class EnterableBuildingsManager {
       animatedLanterns,
       animatedAccents: [],
     };
+  }
+
+  private buildStreetLobby(): BuiltInterior {
+    const group = new THREE.Group();
+    const stone = new THREE.MeshStandardMaterial({color:0xd7d0bf});
+    const trim = new THREE.MeshStandardMaterial({color:0x494743});
+    const floor = new THREE.MeshStandardMaterial({map:createTileFloorTexture('#c9c3b8','#817c78','#a09b96',4,4,3)});
+    const lamp = new THREE.MeshStandardMaterial({color:0xfff8de, emissive:0xffebc4});
+    addRoomShell(group,-7,7,-5,7,4.8,floor,stone,stone,trim,true);
+    addOpenDoor(group,7,0x474e51,0x776656);
+    const strip = (mat:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);
+      group.add(m);
+    };
+    for(const side of [-1,1]) {
+      // Close the return to the glazing; the other three walls stop at z=7.
+      strip(stone,side*7.25,2.175,7.25,.5,4.35,.50);
+      strip(trim,side*4.25,.11,7.25,5.5,.22,.5);
+      strip(trim,side*6.94,1,1,.12,.12,12);
+      for(const z of [-3,1,5]) {
+        strip(stone,side*6.78,2.4,z,.42,4.8,.68);
+        strip(trim,side*6.75,.23,z,.5,.46,.74);
+        strip(lamp,side*3.2,4.72,z,3.84,.12,.24);
+      }
+    }
+    for (const z of [-3,1,5]) strip(stone,0,4.57,z-.56,14,.46,.41);
+    for (let i=-4;i<=4;i++) strip(trim,i*1.45,2.23,-4.978,.025,4.46,.04);
+    const pointLights = [-2,4].map(z=>{
+      const light=new THREE.PointLight(0xffefcd,2,18,1.3);
+      light.position.set(0,3.87,z);
+      return {light,dayIntensity:2,duskIntensity:2.3,nightIntensity:2.6};
+    });
+    return {group,pointLights,windowMats:[],animatedLanterns:[],animatedAccents:[]};
   }
 
   /**

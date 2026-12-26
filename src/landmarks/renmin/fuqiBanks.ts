@@ -1,10 +1,9 @@
 import * as T from 'three';
 import type { BuildingTuple } from '../../types/world';
 import { terrainField } from '../../world/terrain';
-import { createLandmarkFacadeMaterial } from '../signage';
 import type { Kit, XYZ } from './kit';
 
-// 0005-534/540 and 0010-003: set-back riverside residential group. Existing
+// 0005-534/540 and 0010-007: set-back riverside residential group. Existing
 // infill centres anchor the front row, not surveyed heights or apartment plans.
 export const bankTowers: BuildingTuple[] = [
   [-1088.73,475.37,20,17,52,-.068,1], [-1082.38,440.77,23,17,55,-.094,1],
@@ -12,28 +11,55 @@ export const bankTowers: BuildingTuple[] = [
 ];
 
 function apartments(k: Kit, facades: T.MeshStandardMaterial[]) {
-  const mat = createLandmarkFacadeMaterial('#dad4c9','#3b4a56',16,6);
-  facades.push(mat);
-  k.define('fuqi_tower',new T.BoxGeometry(),mat,true,true);
-  for (const [x,z,w,d,h,yaw] of bankTowers) {
+  const night = new T.MeshStandardMaterial({roughness:.31, emissive:0xffd79b, emissiveIntensity:0});
+  facades.push(night);
+  k.define('fuqi_lit_pane',new T.BoxGeometry(),night,false);
+  k.define('fuqi_tower',new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.87}),true,true);
+  for (const [block,[x,z,w,d,h,yaw]] of bankTowers.entries()) {
     const base=terrainField.getHeight(x,z);
     const box = (c:number,u:number,y:number,v:number,a:number,b:number,t:number,key='trim') => {
       const px=x+u*Math.cos(yaw)+v*Math.sin(yaw), pz=z-u*Math.sin(yaw)+v*Math.cos(yaw);
       k.box(c,px,y+base-terrainField.getHeight(px,pz),pz,a,b,t,key,yaw);
     };
-    box(0xffffff,0,h/2,0,w,h,d,'fuqi_tower');
+    box(0xdad8d1,0,h/2,0,w,h,d,'fuqi_tower');
     box(0x82746e,0,.94,0,w+.83,5.7,d+.85,'box');
     box(0x69534e,0,h,0,w+.45,.63,d+.45);
     box(0xddd9d0,0,h+1.13,0,w*.56,2.2,d*.49);
     for (let j=0;j<5;j++) box(0x625553,w*(j-2)*.116,h+2.58,0,.21,1.24,d*.71);
     for (const v of [-d*.34,d*.34]) box(0x746159,0,h+3.28,v,w*.65,.23,.44);
-    for (const s of [-1,1]) {
-      // Narrow vertical dark brown ribs and stacked projecting glazed bays.
-      box(0x665453,s*w*.49,h/2,d*.5,.69,h,.41);
-      box(0x7c6660,w*.5,h/2,s*d*.465,.34,h,.75);
-      box(0x94786d,s*w*.256,h/2,d*.5,.61,h,.4);
-      box(0x415260,w*.5,h*.503,s*d*.246,.86,h*.98,d*.251);
-      for(let i=2;i<=16;i++) box(0x8f7b73,w*.5,h*i/16,s*d*.246,1.14,.24,d*.274);
+    // South faces carry alternating white piers and projecting dark oriels.
+    // The river-facing gable has a much narrower strip of glass. The view
+    // from the bridge does not resolve rear windows or individual floor plans.
+    const podium=3.79, pitch=(h-podium)/15;
+    for(const side of [-1,1]) for(const gable of [false,true]) {
+      const span=gable?d:w, edge=(gable?w:d)/2;
+      const part=(color:number,u:number,y:number,out:number,width:number,height:number,depth:number,key='flat')=>{
+        const v=side*(edge+out);
+        if(gable) box(color,v,y,u,depth,height,width,key);
+        else box(color,u,y,v,width,height,depth,key);
+      };
+      const columns=gable?3:6, bay=span/columns;
+      for(let j=0;j<columns;j++) {
+        const u=bay*(j+.5-columns/2);
+        const oriel=gable ? j===1 : j===1 || j===4;
+        const width=oriel?bay*.85:bay*(gable?.32:.63), projection=oriel?.53:.075;
+        if(oriel) part(0x635854,u,(h+podium)/2,.5*projection,width+.25,h-podium,projection,'trim');
+        for(let r=0;r<15;r++) {
+          const y=podium+(r+.5)*pitch, wh=pitch*(oriel?.76:.59);
+          const lit=(r*13+j*7+block*3+side+(gable?3:0))%11<4;
+          part(oriel?0x364755:0x526471,u,y,projection,width,wh,.115,lit?'fuqi_lit_pane':'flat');
+          part(0xe5e2d9,u,y-wh/2-.075,(projection+.21)/2,width+.31,.15,projection+.21);
+          part(0x292f35,u,y,projection+.07,.05,wh,.052);
+          if(oriel) {
+            part(0xa8a29a,u,y+wh/2+.07,projection,width+.25,.14,.22);
+            part(0x343b42,u,y+.19*wh,projection+.075,width,.045,.049);
+          }
+        }
+      }
+      for(const s of [-1,1]) {
+        part(0x71625e,s*(span/2-.34),(h+podium)/2,.12,.53,h-podium,.28,'trim');
+        part(0xedece5,s*bay*(gable?.51:1.98),(h+podium)/2,.16,.32,h-podium,.38,'trim');
+      }
     }
   }
 }

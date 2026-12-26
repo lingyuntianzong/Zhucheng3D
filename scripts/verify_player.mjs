@@ -201,7 +201,7 @@ const SHOTS = [
     waitMs: 850,
   },
   {
-    name: '10_interior_heping_cafe',
+    name: '10_interior_street_lobby',
     url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=walk_tp&lighting=dusk`,
     evalJs: `(${walkThreshold.toString()})(window.__ZHUCHENG_PLAYER__.getPortals().find(d=>d.id==='heping_cafe'), false)`,
     waitMs: 850,

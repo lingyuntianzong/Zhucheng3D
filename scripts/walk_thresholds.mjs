@@ -11,6 +11,9 @@ export async function walkThreshold(door, returnTrip = true) {
   p.teleportFoot(x + sin * start, y + .04, z + cos * start, yaw);
   p.setLookAngles(yaw, -.04);
   for (let i = 0; i < 12; i++) await next();
+  // Exterior may be several steps below the interior datum. At 90+ FPS
+  // twelve frames can end before gravity settles us on the pavement.
+  for (let i = 0; i < 180 && !p.getState().grounded; i++) await next();
   let s = p.getState();
   if (depth(s) >= 0 || s.activeInteriorId || !s.grounded) throw new Error(`${id}: invalid start at ${depth(s)} / ${s.y}`);
   const result = {id, start: depth(s), inside: 0, end: 0, maxStep: 0, maxRise: 0, frames: 0};
@@ -32,6 +35,7 @@ export async function walkThreshold(door, returnTrip = true) {
     }
     p.setSimulatedInput(null);
     for (let i = 0; i < 8; i++) await next();
+    for (let i = 0; i < 90 && p.getState().speedMs > .01; i++) await next();
     s = p.getState();
   }
   try {

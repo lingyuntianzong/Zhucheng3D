@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } from '../types/world';
 import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
+import { GroundFloors, rectangleRing } from './groundFloors';
 import { buildChunkRoadDetails } from './roadDetails';
 import { terrainField } from './terrain';
+import { addUrbanTrees } from './urbanTrees';
 import { medianBed, onRenmin, underFuqi } from './renminRoad';
 
 const ROAD_Y_OFFSET: Record<RoadTier, number> = {
@@ -42,6 +44,8 @@ export interface ExclusionZone {
 export interface BuiltChunk {
   group: THREE.Group;
   buildings: BuildingTuple[];
+  /** Only closed buildings need a solid pedestrian proxy. Vehicles still use buildings. */
+  footBuildings?: BuildingTuple[];
   roads: RoadFeature[];
   dispose: () => void;
 }
@@ -876,7 +880,9 @@ function isConvexCWRing(ring: [number, number][]): boolean {
  * - flatRoofs (for high-rises & complex non-convex footprints)
  * - pitchedRoofs (hipped terracotta/slate/industrial-blue tile roofs on 3-7F compact footprints!)
  */
-function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
+function buildExtrudedBuildingsGeometry(
+  polys: BuildingPolyFeature[], boxes: BuildingTuple[], floors: GroundFloors,
+): {
   walls: THREE.BufferGeometry | null;
   roofs: THREE.BufferGeometry | null;
   pitchedRoofs: THREE.BufferGeometry | null;
@@ -906,7 +912,7 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
   const TILE_W = 16.0;
   const TILE_H = 13.6;
 
-  for (const b of polys) {
+  for (const [index, b] of polys.entries()) {
     const pts = b.pts;
     if (pts.length < 3) continue;
     const h = b.h;
@@ -919,9 +925,7 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
       if (cy < minCornerY) minCornerY = cy;
       if (cy > maxCornerY) maxCornerY = cy;
     }
-    const baseY = minCornerY - 4.5;
     const topY = maxCornerY + h;
-    const wallH = topY - baseY;
 
     // Ensure consistent signed area in (x, z): negative signed area means CW in (x, z) => outward normals on right
     let signed2 = 0;
@@ -933,6 +937,8 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
     const ring = signed2 > 0 ? [...pts].reverse() : pts;
 
     computeCorridorBuildingTint(b.cx, b.cz, h, b.s, tmpColor);
+    const baseY = floors.add(ring, boxes[index], topY, tmpColor, true) ?? minCornerY - 4.5;
+    const wallH = topY - baseY;
     // Subtle ground-contact ambient occlusion darkening at building base
     const rTop = tmpColor.r;
     const gTop = tmpColor.g;
@@ -1146,10 +1152,6 @@ UNIT_SOLAR_TANK.rotateZ(Math.PI * 0.5);
 const UNIT_SOLAR_PANEL = new THREE.BoxGeometry(1.75, 0.08, 1.45);
 const SOLAR_TANK_MAT = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.35, metalness: 0.65 });
 const SOLAR_PANEL_MAT = new THREE.MeshStandardMaterial({ color: 0x1d3b5e, roughness: 0.25, metalness: 0.45 });
-const UNIT_TRUNK = new THREE.CylinderGeometry(0.18, 0.3, 2.5, 6);
-// Smooth low-poly organic spheres for lush anime-style fluffy tree canopies (no sharp jagged gems!)
-const UNIT_CROWN_MAIN = new THREE.SphereGeometry(1.7, 10, 8);
-const UNIT_CROWN_PUFF = new THREE.SphereGeometry(1.25, 9, 7);
 // Authentic Zhucheng modern white Y-shaped (V-arm) arterial street lamp geometries (ref IMG_20260905_102422.jpg!)
 const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.08, 0.13, 8.2, 6);
 const UNIT_LAMP_BASE = new THREE.BoxGeometry(0.32, 1.35, 0.32);
@@ -1352,8 +1354,17 @@ export function buildChunkMesh(
     ]);
   }
 
+  // Preserve polygon → vehicle box indices, then append infill before choosing
+  // entrances so both kinds of neighbours participate in the clearance check.
+  const filteredBuildings = data.buildings.filter(([x, z]) => !isExcluded(x, z));
+  colliderBoxes.push(...filteredBuildings);
+  const floors = new GroundFloors(
+    colliderBoxes, globalManifestRoads.length ? globalManifestRoads : data.roads,
+    gx === undefined || gz === undefined ? undefined :
+      (x, z) => Math.floor(x / chunkSize) === gx && Math.floor(z / chunkSize) === gz,
+  );
   if (filteredPolys.length > 0) {
-    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys);
+    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys, colliderBoxes, floors);
     if (walls) {
       ownedGeoms.push(walls);
       const wallMesh = new THREE.Mesh(walls, materials.buildingPolySide);
@@ -1379,14 +1390,6 @@ export function buildChunkMesh(
   // 4B. Procedural SAT-verified zero-clipping infill buildings via InstancedMesh
   //     Mid-low-rise residential/industrial get pitched tile roofs (terracotta / slate / industrial blue);
   //     High-rises get crisp rooftop architectural penthouses & corridor-matched crown accents!
-  const filteredBuildings: BuildingTuple[] = [];
-  for (const b of data.buildings) {
-    if (!isExcluded(b[0], b[1])) {
-      filteredBuildings.push(b);
-      colliderBoxes.push(b);
-    }
-  }
-
   if (filteredBuildings.length > 0) {
     const count = filteredBuildings.length;
     const matArray = [
@@ -1413,16 +1416,17 @@ export function buildChunkMesh(
     const color = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
-      const [bx, bz, bw, bd, bh, rotY, styleIdx] = filteredBuildings[i];
+      const b = filteredBuildings[i];
+      const [bx, bz, bw, bd, bh, rotY, styleIdx] = b;
       const gy = terrainField.getHeight(bx, bz);
-      const skirt = 4.2;
-      dummy.position.set(bx, gy + bh * 0.5 - skirt * 0.5, bz);
+      const topY = gy + bh;
+      computeCorridorBuildingTint(bx, bz, bh, styleIdx, color);
+      const baseY = floors.add(rectangleRing(b), b, topY, color) ?? gy - 4.2;
+      dummy.position.set(bx, (baseY + topY) * 0.5, bz);
       dummy.rotation.set(0, rotY, 0);
-      dummy.scale.set(bw, bh + skirt, bd);
+      dummy.scale.set(bw, topY - baseY, bd);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
-
-      computeCorridorBuildingTint(bx, bz, bh, styleIdx, color);
       inst.setColorAt(i, color);
     }
     inst.instanceMatrix.needsUpdate = true;
@@ -1517,6 +1521,7 @@ export function buildChunkMesh(
       group.add(caps);
     }
   }
+  const { footBuildings, disposeFloors } = floors.finish(group, ownedGeoms);
 
   const isInsideAnyWater = (px: number, pz: number): boolean => {
     if (terrainField.isInWaterBasin(px, pz)) return true;
@@ -1526,29 +1531,7 @@ export function buildChunkMesh(
     return false;
   };
 
-  // 5. Lush multi-lobe stylized trees (soft smooth crowns, never inside any road lane OR water body!)
-  const treeCoords: [number, number, number][] = [];
-  for (const pk of data.parks) {
-    const pts = pk.pts;
-    if (pts.length < 3) continue;
-    let cx = 0;
-    let cz = 0;
-    for (const [px, pz] of pts) {
-      cx += px;
-      cz += pz;
-    }
-    cx /= pts.length;
-    cz /= pts.length;
-    const stride = Math.max(1, Math.floor(pts.length / 8));
-    for (let i = 0; i < pts.length && treeCoords.length < 90; i += stride) {
-      const tx = pts[i][0] * 0.72 + cx * 0.28;
-      const tz = pts[i][1] * 0.72 + cz * 0.28;
-      if (isInsideAnyWater(tx, tz) || isExcluded(tx, tz)) continue;
-      const scale = 0.88 + ((i * 37) % 10) * 0.05;
-      treeCoords.push([tx, tz, scale]);
-    }
-  }
-
+  // 5. Shared road-clearance test for trees, street lighting and intersection details.
   const isInsideAnyRoad = (px: number, pz: number, extraMargin: number): boolean => {
     for (const road of data.roads) {
       const rpts = road.pts;
@@ -1605,88 +1588,64 @@ export function buildChunkMesh(
     return false;
   };
 
+  const treeCoords: [number, number, number][] = [];
+  const plant = (x: number, z: number, scale: number) => {
+    if (treeCoords.length >= 160 || isExcluded(x, z)) return;
+    if (intersectionCenters.some(([ix, iz]) => (x - ix) ** 2 + (z - iz) ** 2 < 18 ** 2)) return;
+    if (treeCoords.some(([tx, tz]) => (x - tx) ** 2 + (z - tz) ** 2 < 5.5 ** 2)) return;
+    if (isInsideAnyRoad(x, z, 1.4) || isInsideAnyWater(x, z)) return;
+    // Leave the facade and its ground-floor approach clear even on concave park boundaries.
+    for (const [bx, bz, w, d, , yaw] of colliderBoxes) {
+      const dx = x - bx, dz = z - bz, c = Math.cos(yaw), s = Math.sin(yaw);
+      if (Math.abs(dx * c - dz * s) < w / 2 + 3.6 * scale &&
+          Math.abs(dx * s + dz * c) < d / 2 + 3.6 * scale) return;
+    }
+    treeCoords.push([x, z, scale]);
+  };
+
+  for (const pk of data.parks) {
+    const pts = pk.pts;
+    if (pts.length < 3) continue;
+    let cx = 0;
+    let cz = 0;
+    for (const [px, pz] of pts) {
+      cx += px;
+      cz += pz;
+    }
+    cx /= pts.length;
+    cz /= pts.length;
+    const stride = Math.max(1, Math.floor(pts.length / 8));
+    for (let i = 0; i < pts.length && treeCoords.length < 90; i += stride) {
+      const tx = pts[i][0] * 0.72 + cx * 0.28;
+      const tz = pts[i][1] * 0.72 + cz * 0.28;
+      if (pointInPoly2D(tx, tz, pts)) plant(tx, tz, 0.88 + ((i * 37) % 10) * 0.05);
+    }
+  }
+
+  // Short, regularly planted runs around the existing verge sites, not an
+  // unbounded number of trees along multi-kilometre OSM ways. Leave the
+  // hand-modelled Renmin corridor and bridge approaches to the landmarks.
   for (const r of data.roads) {
-    if (r.tier !== 'arterial' && r.tier !== 'secondary') continue;
-    if (r.bridge) continue;
-    if (r.pts.length < 2 || treeCoords.length >= 160) continue;
+    if (r.bridge || (r.tier !== 'arterial' && r.tier !== 'secondary')) continue;
     const hw = r.width * 0.5 + 2.8;
-    for (let i = 0; i < r.pts.length - 1 && treeCoords.length < 160; i++) {
-      const [x1, z1] = r.pts[i];
-      const [x2, z2] = r.pts[i + 1];
+    for (let i = 1; i < r.pts.length && treeCoords.length < 160; i++) {
+      const [x1, z1] = r.pts[i - 1];
+      const [x2, z2] = r.pts[i];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 28) continue;
-      const nx = -(z2 - z1) / len;
-      const nz = (x2 - x1) / len;
-      const mx = (x1 + x2) * 0.5;
-      const mz = (z1 + z2) * 0.5;
-      const p1x = mx + nx * hw;
-      const p1z = mz + nz * hw;
-      const p2x = mx - nx * hw;
-      const p2z = mz - nz * hw;
-      // Avoid scattering generic chunk roadside trees inside bespoke landmark frontages (prevents duplicate trees!)
-      const nearLandmark = (tx: number, tz: number) =>
-        exclusions.some((ex) => (tx - ex.x) ** 2 + (tz - ex.z) ** 2 < (ex.radius * 0.98) ** 2);
-      if (!isInsideAnyRoad(p1x, p1z, 1.4) && !isInsideAnyWater(p1x, p1z) && !nearLandmark(p1x, p1z)) {
-        treeCoords.push([p1x, p1z, 0.96]);
-      }
-      if (!isInsideAnyRoad(p2x, p2z, 1.4) && !isInsideAnyWater(p2x, p2z) && !nearLandmark(p2x, p2z)) {
-        treeCoords.push([p2x, p2z, 0.96]);
+      const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+      const halfRun = len >= 48 ? 1 : 0;
+      for (let j = -halfRun; j <= halfRun; j++) {
+        const x = (x1 + x2) * 0.5 + ux * j * 8.2;
+        const z = (z1 + z2) * 0.5 + uz * j * 8.2;
+        if (onRenmin(r) && x >= -1107 && x <= 0) continue;
+        plant(x - uz * hw, z + ux * hw, 0.96);
+        plant(x + uz * hw, z - ux * hw, 0.96);
       }
     }
   }
 
-  if (treeCoords.length > 0) {
-    const n = treeCoords.length;
-    const trunks = new THREE.InstancedMesh(UNIT_TRUNK, materials.treeTrunk, n);
-    const crownBase = new THREE.InstancedMesh(UNIT_CROWN_MAIN, materials.treeFoliage, n);
-    const crownTop = new THREE.InstancedMesh(UNIT_CROWN_PUFF, materials.treeFoliageHi, n * 2);
-    crownBase.castShadow = true;
-    crownTop.castShadow = true;
-    const dummy = new THREE.Object3D();
-    const c1 = new THREE.Color();
-    const c2 = new THREE.Color();
-
-    for (let i = 0; i < n; i++) {
-      const [tx, tz, sc] = treeCoords[i];
-      const gy = terrainField.getLandHeight(tx, tz);
-      const rot = i * 1.37;
-      // Embed trunk 0.45m below land height so tree roots never float above terrain on slopes!
-      dummy.position.set(tx, gy + 0.95 * sc, tz);
-      dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(sc, sc * 1.18, sc);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-
-      // Main lower rounded canopy
-      dummy.position.set(tx, gy + 3.35 * sc, tz);
-      dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
-      dummy.updateMatrix();
-      crownBase.setMatrixAt(i, dummy.matrix);
-
-      // Two overlapping sunlit upper puffs for organic anime silhouette
-      dummy.position.set(tx + Math.cos(rot) * 0.65 * sc, gy + 4.3 * sc, tz + Math.sin(rot) * 0.65 * sc);
-      dummy.scale.set(sc * 1.0, sc * 0.92, sc * 1.0);
-      dummy.updateMatrix();
-      crownTop.setMatrixAt(i * 2, dummy.matrix);
-
-      dummy.position.set(tx - Math.cos(rot) * 0.72 * sc, gy + 3.85 * sc, tz - Math.sin(rot) * 0.72 * sc);
-      dummy.scale.set(sc * 0.88, sc * 0.82, sc * 0.88);
-      dummy.updateMatrix();
-      crownTop.setMatrixAt(i * 2 + 1, dummy.matrix);
-
-      c1.setHex(i % 3 === 0 ? 0x4b9e56 : i % 3 === 1 ? 0x5aa85f : 0x43914f);
-      c2.setHex(i % 3 === 0 ? 0x73c46c : i % 3 === 1 ? 0x82cf75 : 0x67b863);
-      crownBase.setColorAt(i, c1);
-      crownTop.setColorAt(i * 2, c2);
-      crownTop.setColorAt(i * 2 + 1, c2);
-    }
-    trunks.instanceMatrix.needsUpdate = true;
-    crownBase.instanceMatrix.needsUpdate = true;
-    crownTop.instanceMatrix.needsUpdate = true;
-    if (crownBase.instanceColor) crownBase.instanceColor.needsUpdate = true;
-    if (crownTop.instanceColor) crownTop.instanceColor.needsUpdate = true;
-    group.add(trunks, crownBase, crownTop);
-  }
+  const treeBatches = addUrbanTrees(group, treeCoords);
 
   // 6. Street lamps along arterial & secondary roads (never inside any road lane)
   const lampCoords: [number, number, number][] = [];
@@ -1797,8 +1756,11 @@ export function buildChunkMesh(
   return {
     group,
     buildings: colliderBoxes,
+    footBuildings,
     roads: data.roads,
     dispose() {
+      disposeFloors();
+      for (const batch of treeBatches) batch.dispose(); // per-chunk instance buffers, not shared tree geometry
       for (const g of ownedGeoms) g.dispose();
     },
   };

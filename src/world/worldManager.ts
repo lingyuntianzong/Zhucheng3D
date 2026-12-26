@@ -291,7 +291,10 @@ export class WorldManager {
       for (let dz = -1; dz <= 1; dz++) {
         const built = this.loadedChunks.get(`${cgx + dx}_${cgz + dz}`);
         if (!built) continue;
-        for (const b of built.buildings) {
+        // A car still meets a solid footprint. On foot, open lobbies contribute
+        // their actual walls and floors via the streamed collision geometry.
+        const colliders = includeVehicleBoxes ? built.buildings : (built.footBuildings ?? built.buildings);
+        for (const b of colliders) {
           const ddx = b[0] - x;
           const ddz = b[1] - z;
           if (ddx * ddx + ddz * ddz <= rSq) {

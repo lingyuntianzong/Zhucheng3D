@@ -19,7 +19,7 @@
 "1gzjzel":{"osm":"w835176525","type":"hospital"},
 "ui9fuh":{"osm":"w835176530","type":"hospital"},
 "1nqj181":{"osm":"w1557878621","type":"kindergarten"},
-"fsmt5t":{"osm":"w1559015236","type":"yes","use":"amenity=bicycle_parking"},
+"fsmt5t":{"osm":"w1559015236","type":"yes","use":"amenity=bicycle_parking","bikeShed":true},
 "1o7nhad":{"osm":"w1526305006","type":"yes","use":"amenity=police"},
 "161waz3":{"osm":"w717856763","type":"other"},
 "133kcij":{"osm":"w1526305010","type":"yes"},

@@ -1,4 +1,4 @@
-// Offline only. No GIS writers, network, canvas, WebGL, browser or Vite server.
+// Offline only. No GIS writers, network, real canvas, WebGL, browser or Vite server.
 // node scripts/audit_buildings.mjs [--walk] [--write]   (--write refreshes the embedded ledger data)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -159,6 +159,36 @@ function checkCourts(group,b,courts) {
   }
   courtBuildings++;
 }
+function checkShelter(group,b,block,owner) {
+  assert.equal(b.pts.length,4);
+  const mesh=group.getObjectByName('osm_bicycle_shelter');
+  assert(mesh?.isInstancedMesh && !mesh.userData.nonCollidable);
+  group.updateMatrixWorld(true);
+  const columns=block.vehicleBoxes.filter(box=>!block.colliderBoxes.includes(box));
+  assert(!block.vehicleBoxes.includes(owner) && columns.length===45);
+  const ray=new T.Raycaster();
+  // All car proxies must match real steel columns at eye level.
+  for(const [x,z] of columns) {
+    ray.set(new T.Vector3(x-1,terrainField.getHeight(x,z)+1.6,z),new T.Vector3(1,0,0));
+    const hit=ray.intersectObject(mesh,false)[0];
+    assert(hit && Math.abs(hit.distance-.91)<.01);
+  }
+  // Walkways between column lines: clear across both axes and roof above.
+  for (const [u,v,dx,dz,len] of [[-17,3,1,0,34],[3,-30,0,1,60]]) {
+    const origin=mesh.localToWorld(new T.Vector3(u,0,v));
+    const direction=new T.Vector3(dx,0,dz).applyQuaternion(mesh.quaternion);
+    origin.y=terrainField.getHeight(origin.x,origin.z)+1.7;
+    ray.set(origin,direction);ray.far=len;
+    assert.equal(ray.intersectObject(mesh,false).length,0);
+    for(let i=3;i<len-2;i+=2) {
+      const o=origin.clone().addScaledVector(direction,i);
+      o.y=terrainField.getHeight(o.x,o.z);
+      ray.set(o,new T.Vector3(0,1,0));
+      const hit=ray.intersectObject(mesh,false)[0];
+      assert(hit && hit.distance>2.3 && hit.distance<5,'shelter headroom');
+    }
+  }
+}
 function run(data, {gx,gz}, legacy) {
   const group = new T.Group(), owned = [], doors = new Map();
   const block = buildOrdinaryBlock(data, materials, masks, manifest.minimap.roads, manifest.chunkSize,
@@ -166,7 +196,10 @@ function run(data, {gx,gz}, legacy) {
   const {filteredPolys, filteredBuildings, colliderBoxes, footBuildings} = block;
   const retained = [...filteredPolys,...filteredBuildings];
   assert.equal(retained.length, colliderBoxes.length);
-  const courts = new Set(legacy ? [] : colliderBoxes.filter((_,i)=>footprintSource(retained[i]).courts?.length));
+  const courts = new Set(legacy ? [] : colliderBoxes.filter((_,i)=>{
+    const ref=footprintSource(retained[i]);
+    return ref.courts?.length || ref.bikeShed;
+  }));
   assert.deepEqual(footBuildings, colliderBoxes.filter(b => !doors.has(b) && !courts.has(b)));
   assert.equal(footBuildings.length + doors.size + courts.size, retained.length);
   const boxes = group.getObjectByName('legacy_building_boxes');
@@ -184,7 +217,8 @@ function run(data, {gx,gz}, legacy) {
       const sealed=!doors.has(colliderBoxes[i]);
       const ground=Math.max(...b.pts.map(([x,z])=>terrainField.getHeight(x,z)));
       if(source.courts) checkCourts(group,b,source.courts);
-      for (const loop of [b.pts,...source.courts??[]]) for (const [j,[x,z]] of loop.entries()) {
+      if(source.bikeShed) checkShelter(group,b,block,colliderBoxes[i]);
+      else for (const loop of [b.pts,...source.courts??[]]) for (const [j,[x,z]] of loop.entries()) {
         const [u,v] = loop[(j+1)%loop.length];
         if (Math.hypot(u-x,v-z) < .25) continue;
         const cols=Math.round(uv.getX(vert+2)*6), levels=Math.round(uv.getY(vert+2)*4);
@@ -244,7 +278,7 @@ for (const entry of manifest.chunks) {
     const mask = [...new Set(masks.filter(m => isMasked([m],x,z)).map(m=>m.id))].join('/');
     assert.equal(old.has(b), !mask);
     if (poly && !mask && !current.has(b)) assert(ref.construction || ref.osm.includes('/'));
-    const state = mask ? '遮罩' : !poly ? '仅旧版' : ref.construction ? '工地' : !current.has(b) ? '重合' : current.get(b).door ? '有首层' : '封闭';
+    const state = mask ? '遮罩' : !poly ? '仅旧版' : ref.construction ? '工地' : !current.has(b) ? '重合' : ref.bikeShed ? '开放棚' : current.get(b).door ? '有首层' : '封闭';
     const key = `${entry.gx}_${entry.gz}/${poly?'P':'B'}${i}`;
     rows.push([key, x,z,h, poly?'外环':ref?'包围盒':'补全', ref?.osm ?? '', [ref?.type,ref?.use].filter(Boolean).join(' · '), ref?.levels ?? 0,
       ref?.inner ? 1 : 0, state, mask, current.get(b)?.door ?? null, current.get(b)?.bays ?? 0,
@@ -252,19 +286,20 @@ for (const entry of manifest.chunks) {
   }
 }
 assert.equal(rows.length, manifest.stats.buildingsTotal);
+assert.deepEqual(rows.filter(r=>r[9]==='开放棚').map(r=>r[5]),['w1559015236']);
 assert.equal(rows.filter(r=>r[4]==='包围盒').length, Object.keys(sources.boxes).length);
 const summary = {osmBase:sources.osmBase, origin:manifest.origin, gba:manifest.stats.buildingsGbaHeights,
   masks:masks.length, batchCount, nearBays, trimPieces, trimBatches, courtCount, courtBuildings, profiles};
 console.log({...summary,clearShellAxes});
 for (const kind of ['外环','包围盒','补全']) {
   const a = rows.filter(r => r[4]===kind);
-  console.log(kind, {source:a.length, masked:a.filter(r=>r[10]).length, current:a.filter(r=>r[11]||r[9]==='封闭').length,
+  console.log(kind, {source:a.length, masked:a.filter(r=>r[10]).length, current:a.filter(r=>r[11]||r[9]==='封闭'||r[9]==='开放棚').length,
     open:a.filter(r=>r[11]).length, facade:a.filter(r=>r[12]).length, legacy:a.filter(r=>r[13]).length,
     legacyOpen:a.filter(r=>r[13]===2).length, levels:a.filter(r=>r[7]).length,
-    retainedLevels:a.filter(r=>r[7]&&(r[11]||r[9]==='封闭')).length});
+    retainedLevels:a.filter(r=>r[7]&&(r[11]||r[9]==='封闭'||r[9]==='开放棚')).length});
 }
 console.log('Sealed with geometric upper windows:',rows.filter(r=>r[9]==='封闭'&&r[12]).length);
-console.log('Additional use tags:',rows.filter(r=>r[6].includes('=')&&(r[11]||r[9]==='封闭')).length);
+console.log('Additional use tags:',rows.filter(r=>r[6].includes('=')&&(r[11]||r[9]==='封闭'||r[9]==='开放棚')).length);
 if(walkMode){
   for(const built of cache.values()) built.dispose();
   console.log(JSON.stringify(walked));

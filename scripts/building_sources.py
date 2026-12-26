@@ -68,6 +68,10 @@ def match_osm():
                     if tags.get(tag) in values:
                         record['use'] = tag + '=' + tags[tag]
                         break
+            if record.get('use') == 'amenity=bicycle_parking' and tags.get('bicycle_parking') == 'shed' and tags.get('covered') == 'yes':
+                if len(ring) != 8 or record['osm'] != 'w1559015236':
+                    raise ValueError('Review new shelter footprint before applying the twin-span layout')
+                record['bikeShed'] = True
             if tags.get('height') or tags.get('building:height'):
                 raise ValueError('New explicit metre height; review the audit classification before updating')
             if 'building:levels' in tags:

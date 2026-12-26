@@ -10,16 +10,16 @@
 <p><b>范围</b>　只统计主城区块中的普通楼，不含独立地标、手工沿街楼、滨河天际线。按打包记录计数，不能解读为现状建筑普查。遮罩用锚点半径和地标附加圆对打包中心做严格小于判断，命中多个圆仍只计一次。命中不代表手工建筑与其一一对应。</p>
 <p><b>边界</b>　原始 OSM 逐点转本地米制，按原脚本去重、0.8 m 简化、统一绕序后与打包外环顺序匹配。不是地籍或实地测绘；原包只有外环；现从同批原始数据补回有唯一外环归属的内院。院内采用实际边界墙，没有臆造通往街道的入口；车辆仍按整楼外包围盒处理。w606434406 标记为施工地块，不当作楼；r10744162、r10744163 共用同一外环，默认只显示首条，两者的内环不一致，未挖院，也不能据此分配楼高。</p>
 <p><b>矩形</b>　旧版 4,439 个矩形中，6 个与 OSM 按最长边拟合的中心、宽深及旋角一致，但没有保留真实外环；另 4,433 个与 041e721 中未匹配 OSM 的沿路随机补全七元组逐条一致。默认都不生成，<code>?buildings=legacy</code> 可对比旧版。两种模式都执行地标遮罩。</p>
-<p><b>高度</b>　字段 h 是模型墙高，不含估算坡屋顶、地形和裙边。该批无直接米高标签。13 条有 OSM 层数，h 与层数 × 3.2 + 1.2 m 相符，其余不逐栋归因。旧流水线混用 GlobalBuildingAtlas（GBA）估高与程序推断；清单汇总的 1,486 次 GBA 高度更新不能追溯到具体记录。压缩时删除了来源字段，升级外环时又按 18 m 内最近中心继承高度。</p>
+<p><b>高度</b>　字段 h 是原包墙高，不含估算坡屋顶、地形和裙边。w1559015236 有自行车棚与覆盖标签，默认不用旧 17.38 m 墙高，按轮廓建开放棚，双跨和高侧地面以上 2.9 m 檐高均为推演。该批无直接米高标签。13 条有 OSM 层数，h 与层数 × 3.2 + 1.2 m 相符，其余不逐栋归因。旧流水线混用 GlobalBuildingAtlas（GBA）估高与程序推断；清单汇总的 1,486 次 GBA 高度更新不能追溯到具体记录。压缩时删除了来源字段，升级外环时又按 18 m 内最近中心继承高度。</p>
 <p><b>首层与外观</b>　“有首层”是按轮廓、道路、邻楼、地形和净空算出的通用入口，不是实测门址或实际商户。默认入口均已做离线双向步行测试，未在完整主城逐栋实走，手工地标等仍可能影响通行。近景凹窗、竖梃、挑窗台及檐线参照北关路街区、府东名邸和南环路实景，按用途与可用墙长分格；低层住宅长边使用四分宽窗，短墙与高层住宅用普通分窗，公建用深色窄窗；无层数时约按 3.25 m 估分层，远景沿用简化材质。配色、开间、室内及屋顶都是示意；只采纳外环自身的用途标签，不把旁边的商户当作整栋楼。无可靠用途、内环冲突或过短墙段不套窗；外露墙面按轮廓收边。封闭仅指不生成通街入口，不表示没有层窗或内院。玻璃后没有上层室内。首层也不代表建筑对公众开放。</p>
 <p><b>复核</b>　仓库根目录运行 <code>node scripts/audit_buildings.mjs</code>，离线重跑两种模式的全部建筑批次，校验几何、碰撞代理与这份清单；加 <code>--write</code> 更新数据。<code>--walk</code> 用实际人物控制器逐门进出，使用本区普通楼、道路、树木、灯柱、地形和水体，门轴距区块边界 12 m 内也加载相邻区块；不含手工地标和全局滨水构件。要重新核对原始外环，需同时间戳的本机 <code>scripts/cache/osm_raw.json</code> 和完整 Git 历史：<code>py -I -B scripts/building_sources.py --history</code>（另加 <code>--write</code> 仅重建来源索引）。没有原始缓存时，Node 只复核已保存的匹配索引，不会重取 OSM。</p>
 </details>
-<form id="filters"><input id="query" type="search" aria-label="查找记录" placeholder="查记录号、OSM ID、坐标、用途或遮罩名"><select id="status" aria-label="按主城状态筛选"><option value="">全部状态</option><option>有首层</option><option>封闭</option><option>遮罩</option><option>工地</option><option>重合</option><option>仅旧版</option></select><select id="kind" aria-label="按依据筛选"><option value="">全部依据</option><option>外环</option><option>包围盒</option><option>补全</option><option>有层数</option><option>有几何层窗</option><option>未套层窗</option><option>已还原内环</option><option>另有用途标签</option></select><button type="reset">清除筛选</button></form>
+<form id="filters"><input id="query" type="search" aria-label="查找记录" placeholder="查记录号、OSM ID、坐标、用途或遮罩名"><select id="status" aria-label="按主城状态筛选"><option value="">全部状态</option><option>有首层</option><option>封闭</option><option>开放棚</option><option>遮罩</option><option>工地</option><option>重合</option><option>仅旧版</option></select><select id="kind" aria-label="按依据筛选"><option value="">全部依据</option><option>外环</option><option>包围盒</option><option>补全</option><option>有层数</option><option>有几何层窗</option><option>未套层窗</option><option>已还原内环</option><option>另有用途标签</option></select><button type="reset">清除筛选</button></form>
 <nav><output id="count" aria-live="polite"></output><button id="back">上一页</button><button id="next">下一页</button></nav>
-<div class="scroll" tabindex="0"><table><thead><tr><th>记录号 · 点开核对</th><th>中心 X，Z（米）</th><th>来源</th><th>OSM 编号</th><th>墙高 h（米）</th><th>高度依据</th><th>默认主城</th><th>几何窗格数</th><th>旧版</th></tr></thead><tbody></tbody></table></div>
+<div class="scroll" tabindex="0"><table><thead><tr><th>记录号 · 点开核对</th><th>中心 X，Z（米）</th><th>来源</th><th>OSM 编号</th><th>原包 h（米）</th><th>高度依据</th><th>默认主城</th><th>几何窗格数</th><th>旧版</th></tr></thead><tbody></tbody></table></div>
 <dialog><button id="close">关闭</button><h2></h2><div></div></dialog>
 <footer>按距和平街口的直线距离排列。P 是 buildingPolys，B 是 buildings，索引从 0 开始。点记录号看边界、门轴及遮罩。<br>© <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap 贡献者（ODbL）</a>，快照 <span id="stamp"></span>。模型墙高含 GlobalBuildingAtlas LoD1 估计值（CC BY-NC 4.0）。</footer>
-<script type="application/json" id="ledger">[{"osmBase":"2026-12-25T23:49:51Z","origin":{"lat":36,"lon":119.405},"gba":1486,"masks":47,"batchCount":1192,"nearBays":203709,"trimPieces":12133,"trimBatches":221,"courtCount":8,"courtBuildings":6,"profiles":{"ribbon":110304,"standard":56937,"civic":36468}},[
+<script type="application/json" id="ledger">[{"osmBase":"2026-12-25T23:49:51Z","origin":{"lat":36,"lon":119.405},"gba":1486,"masks":47,"batchCount":1192,"nearBays":203709,"trimPieces":12079,"trimBatches":220,"courtCount":8,"courtBuildings":6,"profiles":{"ribbon":110304,"standard":56937,"civic":36468}},[
 ["-5_-8/B0",-4001.86,-7446.03,9.69,"补全","","",0,0,"仅旧版","",null,0,2,[21.5,23.44,0.122]],
 ["-5_-7/B0",-4010.51,-6144.37,13.95,"补全","","",0,0,"仅旧版","",null,0,2,[24.12,24.84,-1.424]],
 ["-5_-3/B0",-4009.2,-2814.62,22.2,"补全","","",0,0,"仅旧版","",null,0,2,[17.41,14.79,0.118]],
@@ -1032,7 +1032,7 @@
 ["-3_2/P3",-2302,2492.9,11.04,"外环","w835176525","hospital",0,0,"有首层","",[-2296,2.737,2529.66,0.0647044,6],114,2,[[-2326.55,2458.56],[-2314.52,2530.86],[-2277.48,2528.46],[-2289.26,2453.75]]],
 ["-3_2/P4",-2620.2,2521.9,42.03,"外环","w835176530","hospital",0,0,"有首层","",[-2673.045,0.307,2533.58,-1.2946743,6],876,2,[[-2678.29,2515.07],[-2667.8,2552.09],[-2568.83,2539.16],[-2566.03,2503.19],[-2620.23,2500.05]]],
 ["-3_2/P5",-2032.7,2438.1,15.56,"外环","w1557878621","kindergarten",0,0,"封闭","",null,356,1,[[-2088.59,2428.19],[-2085.68,2448.36],[-2083.31,2471.56],[-1950.69,2440.91],[-1955.31,2401.44]]],
-["-3_2/P6",-2327.8,2601.4,17.38,"外环","w1559015236","yes · amenity=bicycle_parking",0,0,"封闭","",null,0,2,[[-2340.25,2630.71],[-2310.15,2627.92],[-2315.35,2572.02],[-2345.43,2574.81]]],
+["-3_2/P6",-2327.8,2601.4,17.38,"外环","w1559015236","yes · amenity=bicycle_parking",0,0,"开放棚","",null,0,2,[[-2340.25,2630.71],[-2310.15,2627.92],[-2315.35,2572.02],[-2345.43,2574.81]]],
 ["-3_2/B0",-2173.38,2955.42,26.95,"补全","","",0,0,"仅旧版","",null,0,2,[19.03,17.03,1.656]],
 ["-3_2/B1",-2176.2,2905.16,15.76,"补全","","",0,0,"仅旧版","",null,0,2,[27.41,16.35,1.656]],
 ["-3_2/B2",-2229.79,2884.5,28.56,"补全","","",0,0,"仅旧版","",null,0,2,[21.07,16.58,1.656]],
@@ -6027,7 +6027,7 @@
 const $ = selector=>document.querySelector(selector);
 const [meta, rows] = JSON.parse($('#ledger').textContent);
 const n = fn=>rows.filter(fn).length;
-$('#intro').innerHTML = `打包 ${rows.length} 条；默认显示 <b>${n(r=>r[11]||r[9]==='封闭')} 栋</b>，其中 ${n(r=>r[11])} 栋生成可进入首层，${n(r=>r[9]==='封闭')} 栋封闭，${n(r=>r[12])} 栋有近景几何层窗。${meta.courtBuildings} 栋按内环保留 ${meta.courtCount} 个院子。<br>${meta.masks} 个遮罩圆排除 ${n(r=>r[10])} 条（外环 ${n(r=>r[10]&&r[4]==='外环')}、矩形 ${n(r=>r[10]&&r[4]!=='外环')}）。旧版显示 ${n(r=>r[13])} 栋，其中 ${n(r=>r[13]===2)} 栋有首层。`;
+$('#intro').innerHTML = `打包 ${rows.length} 条；默认显示 <b>${n(r=>r[11]||r[9]==='封闭'||r[9]==='开放棚')} 栋</b>，其中 ${n(r=>r[11])} 栋生成可进入首层，${n(r=>r[9]==='封闭')} 栋封闭，${n(r=>r[9]==='开放棚')} 处为开放式车棚，${n(r=>r[12])} 栋有近景几何层窗。${meta.courtBuildings} 栋按内环保留 ${meta.courtCount} 个院子。<br>${meta.masks} 个遮罩圆排除 ${n(r=>r[10])} 条（外环 ${n(r=>r[10]&&r[4]==='外环')}、矩形 ${n(r=>r[10]&&r[4]!=='外环')}）。旧版显示 ${n(r=>r[13])} 栋，其中 ${n(r=>r[13]===2)} 栋有首层。`;
 $('#stamp').textContent = meta.osmBase;
 const dist = r=>Math.hypot(r[1]+365,r[2]-510);
 rows.sort((a,b)=>dist(a)-dist(b));
@@ -6045,7 +6045,8 @@ function inspect(r, tr){
   const line = text=>{const p=document.createElement('p');p.textContent=text;box.append(p);return p;};
   line(`public/data/chunks/chunk_${chunk}.json → ${type==='外环'?'buildingPolys':'buildings'}[${index.slice(1)}]`);
   line(`打包中心 (${x}, ${z})；WGS84 约 ${lat}° N，${lon}° E。`);
-  line(`${type} ${osm} ${kind} ${courts?'· 已恢复内环 '+courts.length+' 个':inner?'· 含未采用内环':''}。模型墙高 ${h} m，${height(r)}。`);
+  line(`${type} ${osm} ${kind} ${courts?'· 已恢复内环 '+courts.length+' 个':inner?'· 含未采用内环':''}。原包墙高 ${h} m，${height(r)}。`);
+  if(status==='开放棚')line('bicycle_parking=shed · covered=yes。开放棚不使用原包高度，棚高、双跨、立柱间距为推演。');
   if(mask)line('命中地标遮罩：'+mask);
   line(`旧版：${old[legacy]}；默认近景几何窗格：${bays}。`);
   if(door){const [x,y,z,yaw,steps]=door;line(`模拟门轴（${steps} 阶，yaw 为朝内弧度）：`);line(JSON.stringify({id, x,y,z,yaw,shop:true,approach:Math.max(1.85,+(1.25+.34*(steps-1)).toFixed(2))}));}
@@ -6068,7 +6069,7 @@ function show(){
 }
 function search(){
   const q=$('#query').value.trim().toLowerCase(),s=$('#status').value,k=$('#kind').value;
-  filtered=rows.filter(r=>(!s||s===r[9])&&(!k||k===r[4]||k==='有层数'&&r[7]||k==='有几何层窗'&&r[12]||k==='未套层窗'&&(r[11]||r[9]==='封闭')&&!r[12]||k==='已还原内环'&&r[15]||k==='另有用途标签'&&(r[11]||r[9]==='封闭')&&r[6].includes('='))&&(!q||r.slice(0,11).join(' ').toLowerCase().includes(q)));
+  filtered=rows.filter(r=>(!s||s===r[9])&&(!k||k===r[4]||k==='有层数'&&r[7]||k==='有几何层窗'&&r[12]||k==='未套层窗'&&(r[11]||r[9]==='封闭'||r[9]==='开放棚')&&!r[12]||k==='已还原内环'&&r[15]||k==='另有用途标签'&&(r[11]||r[9]==='封闭'||r[9]==='开放棚')&&r[6].includes('='))&&(!q||r.slice(0,11).join(' ').toLowerCase().includes(q)));
   page=0;show();
 }
 $('#filters').oninput=search;$('#filters').onsubmit=e=>e.preventDefault();$('#filters').onreset=()=>queueMicrotask(search);

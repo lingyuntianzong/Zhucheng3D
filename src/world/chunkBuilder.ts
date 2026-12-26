@@ -3,6 +3,7 @@ import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } 
 import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
 import { GroundFloors, rectangleRing, type Entrance } from './groundFloors';
 import { footprintSource, legacyBuildings, ordinaryBuildings } from './ordinaryBuildings';
+import { bicycleShelter } from './bicycleShelter';
 import { OrdinaryFacades } from './ordinaryFacades';
 import { buildChunkRoadDetails } from './roadDetails';
 import { terrainField } from './terrain';
@@ -915,6 +916,8 @@ function buildExtrudedBuildingsGeometry(
   for (const [index, b] of polys.entries()) {
     const pts = b.pts;
     if (pts.length < 3) continue;
+    const source = facades && footprintSource(b);
+    if (source?.bikeShed) continue; // open sides, column collisions, no extruded shell
     const h = b.h;
     // Sample real Skadi DEM elevation across footprint corners:
     // Bury base 4.5m below lowest corner so zero buildings ever float on a hillside!
@@ -937,7 +940,6 @@ function buildExtrudedBuildingsGeometry(
     const ring = signed2 > 0 ? [...pts].reverse() : pts;
 
     computeCorridorBuildingTint(b.cx, b.cz, h, b.s, tmpColor);
-    const source = facades && footprintSource(b);
     // No invented lobby in a garage, arena, or compound with missing inner rings.
     const closed = source && (source.inner || source.type === 'garages' || source.type === 'stadium' || SPECIAL_USES.has(source.use ?? ''));
     const ceiling = closed ? undefined : floors.add(ring, boxes[index], topY, tmpColor, true);
@@ -1397,15 +1399,24 @@ export function buildOrdinaryBlock(
   const { footBuildings, disposeFloors } = floors.finish(group, ownedGeoms);
   // The sealed outer and inward-facing walls already collide. A pedestrian
   // box over them would add an invisible floor and block the open courtyard.
+  const facadeBatches = facades?.finish(group) ?? [];
+  // Keep the original footprint for planting and entrance setbacks. Only the
+  // actual pillars should obstruct a car or walker under an open shelter.
+  let vehicleBoxes = colliderBoxes;
   if (!legacy) for (let i=0; i<filteredPolys.length; i++) {
-    if (!footprintSource(filteredPolys[i])?.courts?.length) continue;
+    const source = footprintSource(filteredPolys[i]);
+    if (source?.bikeShed) {
+      const {mesh, columns} = bicycleShelter(filteredPolys[i]);
+      group.add(mesh);
+      facadeBatches.push(mesh);
+      vehicleBoxes = vehicleBoxes.filter(b => b !== colliderBoxes[i]).concat(columns);
+    } else if (!source?.courts?.length) continue;
     const j = footBuildings.indexOf(colliderBoxes[i]);
     if (j >= 0) footBuildings.splice(j,1);
   }
 
-  const facadeBatches = facades?.finish(group) ?? [];
   return {
-    colliderBoxes, footBuildings, filteredPolys, filteredBuildings,
+    colliderBoxes, vehicleBoxes, footBuildings, filteredPolys, filteredBuildings,
     disposeBuildings() {
       disposeFloors();
       for (const batch of facadeBatches) batch.dispose();
@@ -1549,7 +1560,7 @@ export function buildChunkMesh(
     group.add(mesh);
   });
 
-  const { colliderBoxes, footBuildings, disposeBuildings } = buildOrdinaryBlock(
+  const { colliderBoxes, vehicleBoxes, footBuildings, disposeBuildings } = buildOrdinaryBlock(
     data, materials, exclusions, globalManifestRoads, chunkSize, gx, gz, group, ownedGeoms,
   );
 
@@ -1785,7 +1796,7 @@ export function buildChunkMesh(
 
   return {
     group,
-    buildings: colliderBoxes,
+    buildings: vehicleBoxes,
     footBuildings,
     roads: data.roads,
     dispose() {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadTier } from '../types/world';
-import { BUILDING_PALETTE, WorldMaterials } from './materials';
+import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } from '../types/world';
+import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
+import { buildChunkRoadDetails } from './roadDetails';
 
 const ROAD_Y_OFFSET: Record<RoadTier, number> = {
   local: 0.004,
@@ -18,6 +19,7 @@ export interface ExclusionZone {
 export interface BuiltChunk {
   group: THREE.Group;
   buildings: BuildingTuple[];
+  roads: RoadFeature[];
   dispose: () => void;
 }
 
@@ -153,13 +155,81 @@ export function buildPolygonsGeometry(polys: [number, number][][], yLevel: numbe
 }
 
 /**
+ * Build a verified CCW outward-upward unit hipped roof geometry (ridge along X, footprint [-0.53..0.53], y in [0..1])
+ * for ultra-fast InstancedMesh pitched roofs on procedural residential/industrial buildings.
+ */
+function createUnitHippedRoofGeometry(): THREE.BufferGeometry {
+  const s = 0.53;
+  const r = 0.27;
+  const b0: [number, number, number] = [-s, 0, -s];
+  const b1: [number, number, number] = [s, 0, -s];
+  const b2: [number, number, number] = [s, 0, s];
+  const b3: [number, number, number] = [-s, 0, s];
+  const rL: [number, number, number] = [-r, 1, 0];
+  const rR: [number, number, number] = [r, 1, 0];
+
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  let v = 0;
+
+  const pushTri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
+    pos.push(...a, ...b, ...c);
+    uvs.push(0, 0, 1, 0, 0.5, 1);
+    idx.push(v, v + 1, v + 2);
+    v += 3;
+  };
+  const pushQuad = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number],
+  ) => {
+    pos.push(...a, ...b, ...c, ...d);
+    uvs.push(0, 0, 2, 0, 1.5, 1.2, 0.5, 1.2);
+    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    v += 4;
+  };
+
+  // Verified CCW outward-upward faces
+  pushQuad(b3, b2, rR, rL); // South (+Z)
+  pushQuad(b1, b0, rL, rR); // North (-Z)
+  pushTri(b2, b1, rR); // East (+X)
+  pushTri(b0, b3, rL); // West (-X)
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Check if a CW-oriented 2D ring (signed2 < 0) is convex (tolerance allows slight colinearity) */
+function isConvexCWRing(ring: [number, number][]): boolean {
+  const n = ring.length;
+  if (n < 3 || n > 8) return false;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % n];
+    const [x2, z2] = ring[(i + 2) % n];
+    const cross = (x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1);
+    if (cross > 0.25) return false;
+  }
+  return true;
+}
+
+/**
  * Extrude real multi-vertex OSM building footprints (L-shapes, U-shapes, courtyards) into
- * 2 ultra-fast merged BufferGeometries (walls with world-scale UVs + vertex colors + subtle base AO,
- * and flat crisp roofs). Zero OBB bounding-box clipping!
+ * 3 ultra-fast merged BufferGeometries:
+ * - walls (world-scale UVs + corridor-aware architectural tint + base AO)
+ * - flatRoofs (for high-rises & complex non-convex footprints)
+ * - pitchedRoofs (hipped terracotta/slate/industrial-blue tile roofs on 3-7F compact footprints!)
  */
 function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
   walls: THREE.BufferGeometry | null;
   roofs: THREE.BufferGeometry | null;
+  pitchedRoofs: THREE.BufferGeometry | null;
 } {
   const wPos: number[] = [];
   const wNorm: number[] = [];
@@ -173,7 +243,15 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
   const rIdx: number[] = [];
   let rVert = 0;
 
+  const pPos: number[] = [];
+  const pNorm: number[] = [];
+  const pUv: number[] = [];
+  const pCol: number[] = [];
+  const pIdx: number[] = [];
+  let pVert = 0;
+
   const tmpColor = new THREE.Color();
+  const roofColor = new THREE.Color();
   const baseY = -0.15;
   // Facade tile = 16m wide × 13.6m tall (4 stories of 3.4m)
   const TILE_W = 16.0;
@@ -194,9 +272,7 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
     }
     const ring = signed2 > 0 ? [...pts].reverse() : pts;
 
-    const palette = BUILDING_PALETTE[b.s % BUILDING_PALETTE.length];
-    const shade = 0.92 + ((Math.abs(Math.floor(b.cx * 7 + b.cz * 13)) % 14) * 0.01);
-    tmpColor.copy(palette).multiplyScalar(shade);
+    computeCorridorBuildingTint(b.cx, b.cz, h, b.s, tmpColor);
     // Subtle ground-contact ambient occlusion darkening at building base
     const rTop = tmpColor.r;
     const gTop = tmpColor.g;
@@ -206,6 +282,9 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
     const bBot = bTop * 0.86;
 
     // Extruded perimeter walls
+    let bestLen = 0;
+    let ux = 1;
+    let uz = 0;
     for (let i = 0; i < ring.length; i++) {
       const [x1, z1] = ring[i];
       const [x2, z2] = ring[(i + 1) % ring.length];
@@ -213,15 +292,18 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
       const dz = z2 - z1;
       const len = Math.hypot(dx, dz);
       if (len < 0.25) continue;
+      if (len > bestLen) {
+        bestLen = len;
+        ux = dx / len;
+        uz = dz / len;
+      }
 
-      // For ring with signed2 < 0 in (x, z) (e.g. (0,0)->(0,1)->(1,1)->(1,0)), outward normal is (-dz, 0, dx)
+      // For ring with signed2 < 0 in (x, z), outward normal is (-dz, 0, dx)
       const nx = -dz / len;
       const nz = dx / len;
       const u1 = len / TILE_W;
       const v1 = h / TILE_H;
 
-      // Quad vertices: v0=(p1,bot), v1=(p2,bot), v2=(p2,top), v3=(p1,top)
-      // Winding (v0, v1, v2) & (v0, v2, v3): cross((v1-v0),(v2-v0)) = (dx,0,dz) x (dx,h,dz) = (-h*dz, 0, h*dx) == +outward!
       wPos.push(
         x1, baseY, z1,
         x2, baseY, z2,
@@ -235,34 +317,133 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
       wVert += 4;
     }
 
-    // Triangulated flat roof cap
-    const shape = new THREE.Shape();
-    shape.moveTo(ring[0][0], -ring[0][1]);
-    for (let i = 1; i < ring.length; i++) {
-      shape.lineTo(ring[i][0], -ring[i][1]);
-    }
-    shape.closePath();
+    // Attempt pitched hipped roof for mid-low-rise compact convex OSM buildings (eliminates flat matchbox skyline!)
+    let builtPitched = false;
+    if (h >= 7.5 && h <= 24.5 && isConvexCWRing(ring)) {
+      const vx = -uz;
+      const vz = ux;
+      let uMin = Infinity;
+      let uMax = -Infinity;
+      let vMin = Infinity;
+      let vMax = -Infinity;
+      for (const [px, pz] of ring) {
+        const u = px * ux + pz * uz;
+        const v = px * vx + pz * vz;
+        if (u < uMin) uMin = u;
+        if (u > uMax) uMax = u;
+        if (v < vMin) vMin = v;
+        if (v > vMax) vMax = v;
+      }
+      const spanL = uMax - uMin;
+      const spanW = vMax - vMin;
+      if (spanW >= 5.0 && spanW <= 28.0 && spanL <= 95.0) {
+        const isIndustrial = (b.cz <= -3650 || b.cx >= 2100) && h <= 13.5;
+        const roofH = isIndustrial
+          ? Math.min(2.2, Math.max(1.1, spanW * 0.11))
+          : Math.min(3.8, Math.max(1.6, spanW * 0.22));
+        const inset = Math.min(spanL * 0.46, spanW * 0.46);
+        const rU0 = uMin + inset;
+        const rU1 = uMax - inset;
+        const vMid = (vMin + vMax) * 0.5;
+        const ridgeY = topY + roofH;
 
-    const sg = new THREE.ShapeGeometry(shape);
-    const posAttr = sg.getAttribute('position');
-    const idx = sg.getIndex();
-    if (posAttr && posAttr.count >= 3) {
-      for (let i = 0; i < posAttr.count; i++) {
-        rPos.push(posAttr.getX(i), topY, -posAttr.getY(i));
-        rNorm.push(0, 1, 0);
-      }
-      if (idx) {
-        for (let i = 0; i < idx.count; i++) {
-          rIdx.push(idx.getX(i) + rVert);
+        computeRoofTileColor(b.cx, b.cz, h, roofColor);
+        const rr = roofColor.r;
+        const rg = roofColor.g;
+        const rb = roofColor.b;
+
+        const ridgePt = (px: number, pz: number): [number, number, number] => {
+          const u = Math.max(rU0, Math.min(rU1, px * ux + pz * uz));
+          return [u * ux + vMid * vx, ridgeY, u * uz + vMid * vz];
+        };
+
+        for (let i = 0; i < ring.length; i++) {
+          const [x1, z1] = ring[i];
+          const [x2, z2] = ring[(i + 1) % ring.length];
+          const edgeLen = Math.hypot(x2 - x1, z2 - z1);
+          if (edgeLen < 0.25) continue;
+
+          const q1 = ridgePt(x1, z1);
+          const q2 = ridgePt(x2, z2);
+          const ridgeDiff = Math.hypot(q2[0] - q1[0], q2[2] - q1[2]);
+
+          // Compute crisp outward-upward face normal
+          const e1x = x2 - x1;
+          const e1z = z2 - z1;
+          const e2x = q1[0] - x1;
+          const e2y = ridgeY - topY;
+          const e2z = q1[2] - z1;
+          // cross(e1, e2): (0*e2z - e1z*e2y, e1z*e2x - e1x*e2z, e1x*e2y - 0*e2x)
+          let fnx = -e1z * e2y;
+          let fny = e1z * e2x - e1x * e2z;
+          let fnz = e1x * e2y;
+          const flen = Math.hypot(fnx, fny, fnz) || 1;
+          fnx /= flen;
+          fny /= flen;
+          fnz /= flen;
+          if (fny < 0) {
+            fnx = -fnx;
+            fny = -fny;
+            fnz = -fnz;
+          }
+
+          if (ridgeDiff < 0.15) {
+            // Triangle slope meeting a ridge endpoint
+            pPos.push(x1, topY, z1, x2, topY, z2, q1[0], q1[1], q1[2]);
+            pNorm.push(fnx, fny, fnz, fnx, fny, fnz, fnx, fny, fnz);
+            pUv.push(0, 0, edgeLen / 8, 0, edgeLen / 16, spanW / 12);
+            pCol.push(rr, rg, rb, rr, rg, rb, rr * 1.06, rg * 1.06, rb * 1.06);
+            pIdx.push(pVert, pVert + 1, pVert + 2);
+            pVert += 3;
+          } else {
+            // Trapezoidal slope quad along the ridge
+            pPos.push(x1, topY, z1, x2, topY, z2, q2[0], q2[1], q2[2], q1[0], q1[1], q1[2]);
+            pNorm.push(fnx, fny, fnz, fnx, fny, fnz, fnx, fny, fnz, fnx, fny, fnz);
+            pUv.push(0, 0, edgeLen / 8, 0, ridgeDiff / 8, spanW / 12, 0, spanW / 12);
+            pCol.push(
+              rr, rg, rb,
+              rr, rg, rb,
+              rr * 1.06, rg * 1.06, rb * 1.06,
+              rr * 1.06, rg * 1.06, rb * 1.06,
+            );
+            pIdx.push(pVert, pVert + 1, pVert + 2, pVert, pVert + 2, pVert + 3);
+            pVert += 4;
+          }
         }
-      } else {
-        for (let i = 0; i < posAttr.count; i++) {
-          rIdx.push(i + rVert);
-        }
+        builtPitched = true;
       }
-      rVert += posAttr.count;
     }
-    sg.dispose();
+
+    // Flat roof cap for high-rises & non-convex footprints (also closes base under pitched roofs if needed)
+    if (!builtPitched) {
+      const shape = new THREE.Shape();
+      shape.moveTo(ring[0][0], -ring[0][1]);
+      for (let i = 1; i < ring.length; i++) {
+        shape.lineTo(ring[i][0], -ring[i][1]);
+      }
+      shape.closePath();
+
+      const sg = new THREE.ShapeGeometry(shape);
+      const posAttr = sg.getAttribute('position');
+      const idx = sg.getIndex();
+      if (posAttr && posAttr.count >= 3) {
+        for (let i = 0; i < posAttr.count; i++) {
+          rPos.push(posAttr.getX(i), topY, -posAttr.getY(i));
+          rNorm.push(0, 1, 0);
+        }
+        if (idx) {
+          for (let i = 0; i < idx.count; i++) {
+            rIdx.push(idx.getX(i) + rVert);
+          }
+        } else {
+          for (let i = 0; i < posAttr.count; i++) {
+            rIdx.push(i + rVert);
+          }
+        }
+        rVert += posAttr.count;
+      }
+      sg.dispose();
+    }
   }
 
   let walls: THREE.BufferGeometry | null = null;
@@ -283,11 +464,22 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
     roofs.setIndex(rIdx);
   }
 
-  return { walls, roofs };
+  let pitchedRoofs: THREE.BufferGeometry | null = null;
+  if (pPos.length > 0) {
+    pitchedRoofs = new THREE.BufferGeometry();
+    pitchedRoofs.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+    pitchedRoofs.setAttribute('normal', new THREE.Float32BufferAttribute(pNorm, 3));
+    pitchedRoofs.setAttribute('uv', new THREE.Float32BufferAttribute(pUv, 2));
+    pitchedRoofs.setAttribute('color', new THREE.Float32BufferAttribute(pCol, 3));
+    pitchedRoofs.setIndex(pIdx);
+  }
+
+  return { walls, roofs, pitchedRoofs };
 }
 
 // Shared unit geometries for InstancedMesh (created once, never disposed per chunk)
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_HIP_ROOF = createUnitHippedRoofGeometry();
 const UNIT_TRUNK = new THREE.CylinderGeometry(0.18, 0.3, 2.5, 6);
 // Smooth low-poly organic spheres for lush anime-style fluffy tree canopies (no sharp jagged gems!)
 const UNIT_CROWN_MAIN = new THREE.SphereGeometry(1.7, 10, 8);
@@ -439,7 +631,7 @@ export function buildChunkMesh(
   }
 
   if (filteredPolys.length > 0) {
-    const { walls, roofs } = buildExtrudedBuildingsGeometry(filteredPolys);
+    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys);
     if (walls) {
       ownedGeoms.push(walls);
       const wallMesh = new THREE.Mesh(walls, materials.buildingPolySide);
@@ -453,9 +645,18 @@ export function buildChunkMesh(
       roofMesh.receiveShadow = true;
       group.add(roofMesh);
     }
+    if (pitchedRoofs) {
+      ownedGeoms.push(pitchedRoofs);
+      const pitchedMesh = new THREE.Mesh(pitchedRoofs, materials.buildingPitchedRoof);
+      pitchedMesh.castShadow = true;
+      pitchedMesh.receiveShadow = true;
+      group.add(pitchedMesh);
+    }
   }
 
-  // 4B. Procedural SAT-verified zero-clipping infill buildings via InstancedMesh + rooftop parapet caps
+  // 4B. Procedural SAT-verified zero-clipping infill buildings via InstancedMesh
+  //     Mid-low-rise residential/industrial get pitched tile roofs (terracotta / slate / industrial blue);
+  //     High-rises get crisp rooftop architectural penthouses & corridor-matched crown accents!
   const filteredBuildings: BuildingTuple[] = [];
   for (const b of data.buildings) {
     if (!isExcluded(b[0], b[1])) {
@@ -478,9 +679,13 @@ export function buildChunkMesh(
     inst.castShadow = true;
     inst.receiveShadow = true;
 
-    // Rooftop parapet / penthouse cap gives every infill building a clean architectural skyline
-    const caps = new THREE.InstancedMesh(UNIT_BOX, materials.buildingParapet, count);
-    caps.receiveShadow = true;
+    const pitchedList: BuildingTuple[] = [];
+    const capList: BuildingTuple[] = [];
+    for (const b of filteredBuildings) {
+      const bh = b[4];
+      if (bh >= 7.5 && bh <= 24.5) pitchedList.push(b);
+      else capList.push(b);
+    }
 
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
@@ -493,28 +698,69 @@ export function buildChunkMesh(
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
 
-      // Subtle inset rooftop mechanical / stair penthouse on taller buildings, parapet rim on shorter ones
-      const isTall = bh > 15;
-      const capW = isTall ? bw * 0.42 : bw * 0.88;
-      const capD = isTall ? bd * 0.42 : bd * 0.88;
-      const capH = isTall ? 1.8 : 0.65;
-      dummy.position.set(bx, bh - 0.15 + capH * 0.5, bz);
-      dummy.scale.set(capW, capH, capD);
-      dummy.updateMatrix();
-      caps.setMatrixAt(i, dummy.matrix);
-
-      const base = BUILDING_PALETTE[styleIdx % BUILDING_PALETTE.length];
-      const shade = 0.93 + ((Math.abs(Math.floor(bx * 7 + bz * 13)) % 14) * 0.01);
-      color.copy(base).multiplyScalar(shade);
+      computeCorridorBuildingTint(bx, bz, bh, styleIdx, color);
       inst.setColorAt(i, color);
     }
     inst.instanceMatrix.needsUpdate = true;
-    caps.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    group.add(inst, caps);
+    group.add(inst);
+
+    if (pitchedList.length > 0) {
+      const hipInst = new THREE.InstancedMesh(UNIT_HIP_ROOF, materials.buildingPitchedRoofInst, pitchedList.length);
+      hipInst.castShadow = true;
+      hipInst.receiveShadow = true;
+      const rCol = new THREE.Color();
+      for (let i = 0; i < pitchedList.length; i++) {
+        const [bx, bz, bw, bd, bh, rotY] = pitchedList[i];
+        const ridgeAlongW = bw >= bd;
+        const longSide = ridgeAlongW ? bw : bd;
+        const shortSide = ridgeAlongW ? bd : bw;
+        const isIndustrial = (bz <= -3650 || bx >= 2100) && bh <= 13.5;
+        const roofH = isIndustrial
+          ? Math.min(2.1, Math.max(1.1, shortSide * 0.11))
+          : Math.min(3.6, Math.max(1.6, shortSide * 0.22));
+        dummy.position.set(bx, bh - 0.16, bz);
+        dummy.rotation.set(0, ridgeAlongW ? rotY : rotY + Math.PI * 0.5, 0);
+        dummy.scale.set(longSide, roofH, shortSide);
+        dummy.updateMatrix();
+        hipInst.setMatrixAt(i, dummy.matrix);
+
+        computeRoofTileColor(bx, bz, bh, rCol);
+        hipInst.setColorAt(i, rCol);
+      }
+      hipInst.instanceMatrix.needsUpdate = true;
+      if (hipInst.instanceColor) hipInst.instanceColor.needsUpdate = true;
+      group.add(hipInst);
+    }
+
+    if (capList.length > 0) {
+      const caps = new THREE.InstancedMesh(UNIT_BOX, materials.buildingParapet, capList.length);
+      caps.receiveShadow = true;
+      for (let i = 0; i < capList.length; i++) {
+        const [bx, bz, bw, bd, bh, rotY] = capList[i];
+        const isTall = bh > 24.5;
+        const capW = isTall ? bw * 0.44 : bw * 0.88;
+        const capD = isTall ? bd * 0.44 : bd * 0.88;
+        const capH = isTall ? 2.2 : 0.65;
+        dummy.position.set(bx, bh - 0.15 + capH * 0.5, bz);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(capW, capH, capD);
+        dummy.updateMatrix();
+        caps.setMatrixAt(i, dummy.matrix);
+      }
+      caps.instanceMatrix.needsUpdate = true;
+      group.add(caps);
+    }
   }
 
-  // 5. Lush multi-lobe stylized trees (soft smooth crowns, never inside any road lane)
+  const isInsideAnyWater = (px: number, pz: number): boolean => {
+    for (const wp of globalWaterPolys) {
+      if (wp.length >= 3 && pointInPoly2D(px, pz, wp)) return true;
+    }
+    return false;
+  };
+
+  // 5. Lush multi-lobe stylized trees (soft smooth crowns, never inside any road lane OR water body!)
   const treeCoords: [number, number, number][] = [];
   for (const pk of data.parks) {
     const pts = pk.pts;
@@ -531,6 +777,7 @@ export function buildChunkMesh(
     for (let i = 0; i < pts.length && treeCoords.length < 90; i += stride) {
       const tx = pts[i][0] * 0.72 + cx * 0.28;
       const tz = pts[i][1] * 0.72 + cz * 0.28;
+      if (isInsideAnyWater(tx, tz)) continue;
       const scale = 0.88 + ((i * 37) % 10) * 0.05;
       treeCoords.push([tx, tz, scale]);
     }
@@ -579,8 +826,8 @@ export function buildChunkMesh(
       const p1z = mz + nz * hw;
       const p2x = mx - nx * hw;
       const p2z = mz - nz * hw;
-      if (!isInsideAnyRoad(p1x, p1z, 1.4)) treeCoords.push([p1x, p1z, 0.96]);
-      if (!isInsideAnyRoad(p2x, p2z, 1.4)) treeCoords.push([p2x, p2z, 0.96]);
+      if (!isInsideAnyRoad(p1x, p1z, 1.4) && !isInsideAnyWater(p1x, p1z)) treeCoords.push([p1x, p1z, 0.96]);
+      if (!isInsideAnyRoad(p2x, p2z, 1.4) && !isInsideAnyWater(p2x, p2z)) treeCoords.push([p2x, p2z, 0.96]);
     }
   }
 
@@ -690,9 +937,16 @@ export function buildChunkMesh(
     group.add(poles, heads);
   }
 
+  // 7. Phase 3C City-wide intersection zebra crossings, stop lines, L-cantilever signal gantries & blue overhead signs
+  const roadDetails = buildChunkRoadDetails(data, materials, exclusions, isInsideAnyRoad);
+  if (roadDetails) {
+    group.add(roadDetails);
+  }
+
   return {
     group,
     buildings: colliderBoxes,
+    roads: data.roads,
     dispose() {
       for (const g of ownedGeoms) g.dispose();
     },

@@ -67,6 +67,12 @@ const VIEW_PRESETS = {
   weihe_park: [
     { name: 'weihe_park_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_park&view=fly&lighting=sunny` },
   ],
+  city_details: [
+    { name: 'city_skyline_delisi', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=sunny`, cam: { x: -130.0, y: 48.0, z: 265.0, lx: 190.0, ly: 18.0, lz: 110.0 } },
+    { name: 'city_mizhou_arterial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=sunny`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
+    { name: 'city_renmin_heping_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -245.0, y: 68.0, z: 680.0, lx: -380.0, ly: 8.0, lz: 420.0 } },
+    { name: 'city_dusk_intersections', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=dusk`, cam: { x: -750.0, y: 14.0, z: 515.0, lx: -560.0, ly: 6.0, lz: 535.0 } },
+  ],
 };
 
 async function waitForUrl(url, timeoutMs = 15000) {

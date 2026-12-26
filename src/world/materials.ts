@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LightingPreset, RoadTier } from '../types/world';
 import { PresetConfig } from './lighting';
+import { updateGantrySignLighting } from './roadDetails';
 
 /** Refined stylized architectural color palette for Zhucheng buildings (6 natural groups) */
 export const BUILDING_PALETTE = [
@@ -11,6 +12,63 @@ export const BUILDING_PALETTE = [
   new THREE.Color(0xcfd9da), // 4: Muted industrial steel-grey
   new THREE.Color(0xebd8c8), // 5: Warm terracotta-cream lakeside residential
 ];
+
+/** Corridor-aware Zhucheng architectural wall tinting (grounded in Batch 2 refs/skyline_overview/) */
+export function computeCorridorBuildingTint(
+  cx: number,
+  cz: number,
+  h: number,
+  styleIdx: number,
+  out: THREE.Color,
+): THREE.Color {
+  const hash = Math.abs(Math.floor(cx * 7 + cz * 13));
+  const shade = 0.93 + (hash % 13) * 0.01;
+
+  // 1. Delisi Century City corridor east of Chaoran Tai: iconic warm terracotta-orange high-rises!
+  if (h >= 24 && cx >= 55 && cx <= 540 && cz >= -260 && cz <= 360) {
+    out.setHex(hash % 2 === 0 ? 0xebaa82 : 0xf0b892).multiplyScalar(shade);
+    return out;
+  }
+
+  // 2. Mizhou Rd / Xinghua Rd / Renmin Rd commercial downtown towers: sleek blue-silver modern facades
+  if (h >= 24 && cx >= -960 && cx <= 1250 && cz >= 220 && cz <= 1350) {
+    out.setHex(hash % 3 === 0 ? 0xc2d5e7 : hash % 3 === 1 ? 0xd2e0ec : 0xe4eaef).multiplyScalar(shade);
+    return out;
+  }
+
+  // 3. Nanhu / Fengxiang Lake southern residential zone: warm travertine & sandstone
+  if (cz >= 1850) {
+    out.setHex(hash % 3 === 0 ? 0xf2e4d3 : hash % 3 === 1 ? 0xecd9c5 : 0xf6eee3).multiplyScalar(shade);
+    return out;
+  }
+
+  // 4. Northern Economic Development Zone industrial / logistics belt
+  if (cz <= -3650 && h <= 14) {
+    out.setHex(hash % 2 === 0 ? 0xdde4ea : 0xe6e9ec).multiplyScalar(shade);
+    return out;
+  }
+
+  // Default: rich natural urban variation
+  out.copy(BUILDING_PALETTE[styleIdx % BUILDING_PALETTE.length]).multiplyScalar(shade);
+  return out;
+}
+
+/** Pick authentic Zhucheng roof tile color (terracotta red / slate grey / industrial blue) */
+export function computeRoofTileColor(cx: number, cz: number, h: number, out: THREE.Color): THREE.Color {
+  const hash = Math.abs(Math.floor(cx * 11 + cz * 17));
+  // Northern / eastern industrial factory zones: signature bright steel-blue & industrial red roofs
+  if ((cz <= -3650 || cx >= 2100) && h <= 13.5) {
+    return out.setHex(hash % 3 === 0 ? 0xb84e3d : 0x3571b5);
+  }
+  // Nanhu / Fengxiang lakeside villas & old-town blocks: higher proportion of warm terracotta tiles
+  const redThreshold = cz >= 1750 ? 7 : 6; // 60~70% terracotta, 30~40% slate grey
+  if (hash % 10 < redThreshold) {
+    const reds = [0xbe5a3f, 0xc9684b, 0xae4d38, 0xc36143];
+    return out.setHex(reds[hash % reds.length]);
+  }
+  const slates = [0x4c5866, 0x586575, 0x45505d];
+  return out.setHex(slates[hash % slates.length]);
+}
 
 function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -342,6 +400,34 @@ function createAnimatedWaterMaterial(): {
   return { material, uniforms };
 }
 
+/** Crisp tiled roof texture modulated by vertex/instance color (terracotta red, slate grey, industrial blue) */
+function createRoofTileTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#eceef0';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle tile course ribs & shading rows
+  for (let y = 0; y < 256; y += 16) {
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    ctx.fillRect(0, y, 256, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(0, y + 3, 256, 2);
+  }
+  for (let x = 0; x < 256; x += 24) {
+    ctx.fillStyle = 'rgba(0,0,0,0.05)';
+    ctx.fillRect(x, 0, 2, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export interface WorldMaterials {
   ground: THREE.MeshStandardMaterial;
   water: THREE.ShaderMaterial;
@@ -350,12 +436,19 @@ export interface WorldMaterials {
   buildingSide: THREE.MeshStandardMaterial;
   buildingPolySide: THREE.MeshStandardMaterial;
   buildingRoof: THREE.MeshStandardMaterial;
+  buildingPitchedRoof: THREE.MeshStandardMaterial;
+  buildingPitchedRoofInst: THREE.MeshStandardMaterial;
   buildingParapet: THREE.MeshStandardMaterial;
   treeTrunk: THREE.MeshStandardMaterial;
   treeFoliage: THREE.MeshStandardMaterial;
   treeFoliageHi: THREE.MeshStandardMaterial;
   lampPole: THREE.MeshStandardMaterial;
   lampHead: THREE.MeshStandardMaterial;
+  roadMarking: THREE.MeshStandardMaterial;
+  trafficPole: THREE.MeshStandardMaterial;
+  trafficHousing: THREE.MeshStandardMaterial;
+  trafficRed: THREE.MeshStandardMaterial;
+  trafficGreen: THREE.MeshStandardMaterial;
   updateTime: (elapsedSeconds: number) => void;
   updateLighting: (cfg: PresetConfig, preset: LightingPreset, sunDir: THREE.Vector3) => void;
 }
@@ -412,10 +505,57 @@ export function createWorldMaterials(): WorldMaterials {
     metalness: 0.04,
   });
 
+  const roofTileTex = createRoofTileTexture();
+  const buildingPitchedRoof = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    map: roofTileTex,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  const buildingPitchedRoofInst = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: roofTileTex,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+
   const buildingParapet = new THREE.MeshStandardMaterial({
     color: 0xd0d6de,
     roughness: 0.82,
     metalness: 0.05,
+  });
+
+  const roadMarking = new THREE.MeshStandardMaterial({
+    color: 0xf4f6f9,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+
+  const trafficPole = new THREE.MeshStandardMaterial({
+    color: 0xecf0f5,
+    roughness: 0.42,
+    metalness: 0.36,
+  });
+
+  const trafficHousing = new THREE.MeshStandardMaterial({
+    color: 0x20252b,
+    roughness: 0.58,
+    metalness: 0.2,
+  });
+
+  const trafficRed = new THREE.MeshStandardMaterial({
+    color: 0xff3b30,
+    emissive: new THREE.Color(0xff281c),
+    emissiveIntensity: 0.95,
+    roughness: 0.25,
+  });
+
+  const trafficGreen = new THREE.MeshStandardMaterial({
+    color: 0x2fd668,
+    emissive: new THREE.Color(0x22cc55),
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
   });
 
   const treeTrunk = new THREE.MeshStandardMaterial({
@@ -459,12 +599,19 @@ export function createWorldMaterials(): WorldMaterials {
     buildingSide,
     buildingPolySide,
     buildingRoof,
+    buildingPitchedRoof,
+    buildingPitchedRoofInst,
     buildingParapet,
     treeTrunk,
     treeFoliage,
     treeFoliageHi,
     lampPole,
     lampHead,
+    roadMarking,
+    trafficPole,
+    trafficHousing,
+    trafficRed,
+    trafficGreen,
     updateTime(elapsedSeconds: number) {
       waterObj.uniforms.uTime.value = elapsedSeconds;
     },
@@ -482,6 +629,9 @@ export function createWorldMaterials(): WorldMaterials {
       buildingPolySide.emissiveIntensity = cfg.buildingEmissiveIntensity;
       ground.color.setHex(cfg.groundColor);
       lampHead.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 0.9 : 0.0;
+      trafficRed.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 1.5 : 0.95;
+      trafficGreen.emissiveIntensity = preset === 'night' ? 2.4 : preset === 'dusk' ? 1.4 : 0.9;
+      updateGantrySignLighting(preset === 'night' ? 0.72 : preset === 'dusk' ? 0.34 : 0.14);
     },
   };
 }

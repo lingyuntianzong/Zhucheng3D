@@ -138,15 +138,17 @@ export function xiguan(k:Kit,l:Letters) {
 }
 
 export function longcheng(k:Kit,l:Letters) {
-  const t=new Face(k,l,-824.8,498);
-  t.box(0x594440,0,8.55,-2.65,6.1,17.8,5.3,'box');
-  for(let i=0;i<17;i++)t.box(0x3a302e,0,i+1,.02,6.1,.038,.05,'flat');
-  t.text(1.2,10.64,.19,2.25,11.8,'龍\n城\n市\n場',0x594440,0xffd176);
+  // Keep the base entirely in the market gap, clear of the easternmost shop.
+  const tower=new Face(k,l,-818.8,498);
+  tower.box(0x594440,0,8.55,-2.65,6.1,17.8,5.3,'box');
+  for(let i=0;i<17;i++)tower.box(0x3a302e,0,i+1,.02,6.1,.038,.05,'flat');
+  tower.text(1.2,10.64,.19,2.25,11.8,'龍\n城\n市\n場',0x594440,0xffd176);
   for(let i=0;i<24;i++) {
     const a=i*pi/12,b=(i+1)*pi/12;
-    k.rod(0xe1a94d,t.at(-2.3+1.62*Math.cos(a),14+1.62*Math.sin(a),.43),t.at(-2.3+1.62*Math.cos(b),14+1.62*Math.sin(b),.43),.119);
+    k.rod(0xe1a94d,tower.at(-2.3+1.62*Math.cos(a),14+1.62*Math.sin(a),.43),tower.at(-2.3+1.62*Math.cos(b),14+1.62*Math.sin(b),.43),.119);
   }
-  t.text(-2.35,14,.52,1.92,1.95,'龍',0x594440,0xf1c065);
+  tower.text(-2.35,14,.52,1.92,1.95,'龍',0x594440,0xf1c065);
+  const t=new Face(k,l,-824.8,498);
   t.box(0x433c39,28,10.68,-.61,11.8,7.73,.87);
   t.box(0x1c2226,28,10.68,.09,11.45,7.44,.93);
   t.text(-31,9.3,-1.4,36,3.3,'家 纺   ·   床 上 用 品',0x446f97);

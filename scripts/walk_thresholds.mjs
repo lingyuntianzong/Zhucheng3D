@@ -49,11 +49,21 @@ export async function walkThreshold(door, returnTrip = true) {
   }
 }
 
-export async function walkAll(doors = window.__ZHUCHENG_PLAYER__.getPortals()) {
-  const results = [];
+export async function walkAll(doors = window.__ZHUCHENG_PLAYER__.getPortals(), results = []) {
   for (const door of doors) {
     try { results.push(await walkThreshold(door)); }
     catch (error) { results.push({id: door.id, error: String(error)}); }
   }
   return results;
+}
+
+// Pass the exported block data (compiled or served by Vite) rather than a second
+// list of shop coordinates. Tests start just outside, including stepped entries.
+export function streetDoors({ east, square, westGate, market }) {
+  return [...east, ...square, ...westGate, ...market].flatMap(b => b.shops.map(([name, , kind], j) => {
+    const x = b.east - (b.east - b.west) * (j + .5) / b.shops.length;
+    const y = window.__ZHUCHENG_TERRAIN__.getHeight(x, b.front) + .18 + .14 * (b.steps ?? 0);
+    return { id: kind === 'cafe' ? 'heping_cafe' : `${name}@${x.toFixed(2)}`,
+      x, y, z: b.front, yaw: b.south ? Math.PI : 0, shop: kind !== 'cafe' };
+  }));
 }

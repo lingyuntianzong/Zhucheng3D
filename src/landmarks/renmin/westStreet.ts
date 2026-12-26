@@ -130,7 +130,7 @@ export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:numbe
     }
   }
   if(west===-926) {
-    addFuqiRail(k,[[-926,509.9],[-896,510.07],[-886,507.55],[-818,507.98]],.164,true);
+    addFuqiRail(k,[[-926,509.9],[-896,510.07],[-886,507.55],[-819,507.98]],.164,true);
     addFuqiRail(k,[[-804,508.08],[-768,508.3]]);
     const s=new Face(k,l,-883,508.4,pi/2);
     s.box(iron,0,1.62,0,.078,3.1,.078,'box');s.text(0,2.59,.09,1.26,1.09,'非机动车\n下车推行',0xeeeeea,0x245899);

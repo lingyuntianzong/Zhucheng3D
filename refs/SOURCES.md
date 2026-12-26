@@ -48,3 +48,7 @@
 - `skyline_overview/02_nanhu_fengxiang_south.png` — Esri World Imagery 城南南湖与枫香湖滨水高层/洋房区（`z=16`）
 - `skyline_overview/03_weihe_corridor_north.png` — Esri World Imagery 城北潍河滨水高层走廊与经济开发区工业带（`z=16`）
 - `skyline_overview/notes.md` — 全城天际线与片区建筑风貌建模规范
+
+## `未分类实拍图/` (2 张用户现场实拍 · 诸城主干道街景标杆)
+- `未分类实拍图/IMG_20260905_102416.jpg` — 城北主干道跨线桥行车实拍（GPS `36.0364°N, 119.4067°E`）：白色 Y 形现代双臂路灯、黄黑斜纹防撞墙、白色防抛网、蓝菱花中央护栏与重卡货车车流
+- `未分类实拍图/IMG_20260905_102422.jpg` — 城北主干道交叉口实拍：标志性白色 Y 形双臂路灯列阵、白色电子警察横杆、路口白底路面导向箭头、`文明礼让每一步 安全出行每一天` 蓝底标语牌与黄底黑边十字警告标志（已全面融入 `chunkBuilder.ts` / `roadDetails.ts` / `traffic.ts` 全城主干道）

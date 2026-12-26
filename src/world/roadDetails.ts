@@ -94,6 +94,24 @@ function getOverheadSignMaterial(roadName: string): THREE.MeshStandardMaterial {
   ctx.font = '700 28px "Segoe UI", sans-serif';
   ctx.fillText(info.sub, textCenterX, 318);
 
+  // Iconic Zhucheng yellow-black crossroad warning triangle (+) on bottom-right corner (ref IMG_20260905_102422.jpg!)
+  ctx.save();
+  ctx.translate(932, 312);
+  ctx.beginPath();
+  ctx.moveTo(0, -48);
+  ctx.lineTo(48, 34);
+  ctx.lineTo(-48, 34);
+  ctx.closePath();
+  ctx.fillStyle = '#f2be26';
+  ctx.fill();
+  ctx.strokeStyle = '#181c22';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(-5, -16, 10, 38);
+  ctx.fillRect(-19, -2, 38, 10);
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -110,9 +128,44 @@ function getOverheadSignMaterial(roadName: string): THREE.MeshStandardMaterial {
   return mat;
 }
 
+/** Shared blue civil-traffic slogan board ("文明礼让每一步 安全出行每一天" from IMG_20260905_102422.jpg!) */
+let sloganMatCache: THREE.MeshStandardMaterial | null = null;
+function getSloganSignMaterial(): THREE.MeshStandardMaterial {
+  if (sloganMatCache) return sloganMatCache;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#1460b4';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, 488, 232);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 58px "Microsoft YaHei", "PingFang SC", sans-serif';
+  ctx.fillText('文明礼让每一步', 256, 86);
+  ctx.fillText('安全出行每一天', 256, 172);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  sloganMatCache = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.4,
+    emissive: new THREE.Color('#2074cf'),
+    emissiveMap: tex,
+    emissiveIntensity: 0.16,
+  });
+  return sloganMatCache;
+}
+
 export function updateGantrySignLighting(emissiveIntensity: number): void {
   for (const mat of gantryTexCache.values()) {
     mat.emissiveIntensity = emissiveIntensity;
+  }
+  if (sloganMatCache) {
+    sloganMatCache.emissiveIntensity = emissiveIntensity;
   }
 }
 
@@ -166,12 +219,16 @@ function segmentCrossing(a: RoadSeg, b: RoadSeg): [number, number] | null {
 
 // Shared unit geometries (allocated once globally)
 const UNIT_STRIPE = new THREE.BoxGeometry(1, 0.016, 1);
+const UNIT_ARROW_PLANE = new THREE.PlaneGeometry(1.45, 3.6);
+UNIT_ARROW_PLANE.rotateX(-Math.PI * 0.5);
 const UNIT_GANTRY_POLE = new THREE.CylinderGeometry(0.14, 0.19, 6.7, 8);
 const UNIT_GANTRY_ARM = new THREE.CylinderGeometry(0.1, 0.12, 7.6, 8);
 const UNIT_SIGNAL_BOX = new THREE.BoxGeometry(1.42, 0.48, 0.36);
+const UNIT_EPOLICE_CAM = new THREE.BoxGeometry(0.32, 0.24, 0.42);
 const UNIT_SIGNAL_LAMP = new THREE.SphereGeometry(0.13, 7, 7);
 const UNIT_SIGN_POST = new THREE.CylinderGeometry(0.22, 0.28, 7.6, 8);
 const UNIT_SIGN_TRUSS = new THREE.BoxGeometry(1, 0.42, 0.34);
+const UNIT_SLOGAN_BOARD = new THREE.BoxGeometry(2.5, 1.25, 0.1);
 
 /**
  * Phase 3C City-Wide Road Details Generator (per chunk, ultra-fast InstancedMesh batching):
@@ -270,8 +327,9 @@ export function buildChunkRoadDetails(
   const group = new THREE.Group();
   const dummy = new THREE.Object3D();
 
-  // ---------------- 2. Zebra Crossings, Stop Bars & White L-Cantilever Traffic Signal Gantries ----------------
+  // ---------------- 2. Zebra Crossings, Stop Bars, Painted Lane Arrows & White L-Cantilever Signal Gantries ----------------
   const stripes: { x: number; z: number; sx: number; sz: number; rotY: number }[] = [];
+  const laneArrows: { x: number; z: number; rotY: number }[] = [];
   const gantries: { x: number; z: number; rotY: number; greenFirst: boolean }[] = [];
 
   for (let ci = 0; ci < clusters.length; ci++) {
@@ -316,6 +374,17 @@ export function buildChunkRoadDetails(
           sz: 0.48,
           rotY: yaw,
         });
+
+        // Painted white forward lane arrows 7.8m behind the stop line (ref IMG_20260905_102422.jpg!)
+        const arrowRotY = Math.atan2(ax.ux * dir, ax.uz * dir); // Points inward toward the intersection!
+        const laneOffs = zebraW >= 10.0 ? [-2.6, 2.6] : [0];
+        for (const lOff of laneOffs) {
+          const axPos = cx + ax.ux * dir * 9.5 + nx * lOff;
+          const azPos = cz + ax.uz * dir * 9.5 + nz * lOff;
+          if (isInsideAnyRoad(axPos, azPos, 0.5)) {
+            laneArrows.push({ x: axPos, z: azPos, rotY: arrowRotY });
+          }
+        }
       }
     }
 
@@ -349,11 +418,26 @@ export function buildChunkRoadDetails(
     group.add(inst);
   }
 
+  if (laneArrows.length > 0) {
+    const arrowInst = new THREE.InstancedMesh(UNIT_ARROW_PLANE, materials.laneArrow, laneArrows.length);
+    for (let i = 0; i < laneArrows.length; i++) {
+      const ar = laneArrows[i];
+      dummy.position.set(ar.x, 0.039, ar.z);
+      dummy.rotation.set(0, ar.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      arrowInst.setMatrixAt(i, dummy.matrix);
+    }
+    arrowInst.instanceMatrix.needsUpdate = true;
+    group.add(arrowInst);
+  }
+
   if (gantries.length > 0) {
     const n = gantries.length;
     const poles = new THREE.InstancedMesh(UNIT_GANTRY_POLE, materials.trafficPole, n);
     const arms = new THREE.InstancedMesh(UNIT_GANTRY_ARM, materials.trafficPole, n);
     const boxes = new THREE.InstancedMesh(UNIT_SIGNAL_BOX, materials.trafficHousing, n * 2);
+    const cams = new THREE.InstancedMesh(UNIT_EPOLICE_CAM, materials.trafficPole, n * 2);
     const reds = new THREE.InstancedMesh(UNIT_SIGNAL_LAMP, materials.trafficRed, n * 4);
     const greens = new THREE.InstancedMesh(UNIT_SIGNAL_LAMP, materials.trafficGreen, n * 4);
     poles.castShadow = true;
@@ -380,7 +464,7 @@ export function buildChunkRoadDetails(
       dummy.updateMatrix();
       arms.setMatrixAt(i, dummy.matrix);
 
-      // Two signal boxes along the arm at +2.8m and +5.8m (double-sided glowing lenses!)
+      // Two signal boxes + E-police camera units mounted on top of arm (ref IMG_20260905_102422.jpg!)
       const offsets = [2.8, 5.8];
       for (let b = 0; b < 2; b++) {
         const idx = i * 2 + b;
@@ -393,6 +477,10 @@ export function buildChunkRoadDetails(
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         boxes.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(g.x + ax * (dist - 0.8), 6.72, g.z + az * (dist - 0.8));
+        dummy.updateMatrix();
+        cams.setMatrixAt(idx, dummy.matrix);
 
         const redOff = g.greenFirst ? -0.42 : 0.42;
         const greenOff = -redOff;
@@ -408,13 +496,24 @@ export function buildChunkRoadDetails(
           greens.setMatrixAt(lIdx, dummy.matrix);
         }
       }
+
+      // Mount Zhucheng blue civil-traffic slogan board on every 2nd intersection pole!
+      if (i % 2 === 0) {
+        const sloganMat = getSloganSignMaterial();
+        const edgeMat = materials.trafficPole;
+        const sb = new THREE.Mesh(UNIT_SLOGAN_BOARD, [edgeMat, edgeMat, edgeMat, edgeMat, sloganMat, sloganMat]);
+        sb.position.set(g.x + ax * 1.4, 4.45, g.z + az * 1.4);
+        sb.rotation.y = g.rotY;
+        group.add(sb);
+      }
     }
     poles.instanceMatrix.needsUpdate = true;
     arms.instanceMatrix.needsUpdate = true;
     boxes.instanceMatrix.needsUpdate = true;
+    cams.instanceMatrix.needsUpdate = true;
     reds.instanceMatrix.needsUpdate = true;
     greens.instanceMatrix.needsUpdate = true;
-    group.add(poles, arms, boxes, reds, greens);
+    group.add(poles, arms, boxes, cams, reds, greens);
   }
 
   // ---------------- 3. Blue Overhead Arterial Gantry Directional Signboards ----------------

@@ -450,6 +450,33 @@ function createLightPoolTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Crisp painted white road-surface forward directional lane arrow texture (ref IMG_20260905_102422.jpg!) */
+function createLaneArrowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 256);
+
+  ctx.fillStyle = 'rgba(246, 249, 252, 0.9)';
+  // Sleek elongated Chinese road arrow pointing toward -Z (top of canvas)
+  ctx.beginPath();
+  ctx.moveTo(64, 14);
+  ctx.lineTo(106, 98);
+  ctx.lineTo(80, 98);
+  ctx.lineTo(80, 240);
+  ctx.lineTo(48, 240);
+  ctx.lineTo(48, 98);
+  ctx.lineTo(22, 98);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export interface WorldMaterials {
   ground: THREE.MeshStandardMaterial;
   water: THREE.ShaderMaterial;
@@ -468,6 +495,7 @@ export interface WorldMaterials {
   lampHead: THREE.MeshStandardMaterial;
   lampGlowPool: THREE.MeshBasicMaterial;
   roadMarking: THREE.MeshStandardMaterial;
+  laneArrow: THREE.MeshBasicMaterial;
   trafficPole: THREE.MeshStandardMaterial;
   trafficHousing: THREE.MeshStandardMaterial;
   trafficRed: THREE.MeshStandardMaterial;
@@ -601,17 +629,25 @@ export function createWorldMaterials(): WorldMaterials {
     flatShading: false,
   });
 
+  // Authentic Zhucheng white modern arterial Y-lamp steel mast (ref IMG_20260905_102422.jpg!)
   const lampPole = new THREE.MeshStandardMaterial({
-    color: 0x4c5560,
-    roughness: 0.55,
-    metalness: 0.4,
+    color: 0xf1f4f8,
+    roughness: 0.38,
+    metalness: 0.32,
   });
 
   const lampHead = new THREE.MeshStandardMaterial({
-    color: 0xeef3f8,
-    emissive: new THREE.Color(0xffd78e),
+    color: 0xf5f8fc,
+    emissive: new THREE.Color(0xffdf9a),
     emissiveIntensity: 0.0,
-    roughness: 0.35,
+    roughness: 0.3,
+  });
+
+  const laneArrow = new THREE.MeshBasicMaterial({
+    map: createLaneArrowTexture(),
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
   });
 
   const lampGlowPool = new THREE.MeshBasicMaterial({
@@ -640,6 +676,7 @@ export function createWorldMaterials(): WorldMaterials {
     lampHead,
     lampGlowPool,
     roadMarking,
+    laneArrow,
     trafficPole,
     trafficHousing,
     trafficRed,

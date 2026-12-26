@@ -484,8 +484,11 @@ const UNIT_TRUNK = new THREE.CylinderGeometry(0.18, 0.3, 2.5, 6);
 // Smooth low-poly organic spheres for lush anime-style fluffy tree canopies (no sharp jagged gems!)
 const UNIT_CROWN_MAIN = new THREE.SphereGeometry(1.7, 10, 8);
 const UNIT_CROWN_PUFF = new THREE.SphereGeometry(1.25, 9, 7);
-const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.07, 0.12, 8.4, 6);
-const UNIT_LAMP_HEAD = new THREE.BoxGeometry(1.15, 0.2, 0.36);
+// Authentic Zhucheng modern white Y-shaped (V-arm) arterial street lamp geometries (ref IMG_20260905_102422.jpg!)
+const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.08, 0.13, 8.2, 6);
+const UNIT_LAMP_BASE = new THREE.BoxGeometry(0.32, 1.35, 0.32);
+const UNIT_LAMP_ARM = new THREE.CylinderGeometry(0.055, 0.075, 2.35, 6);
+const UNIT_LAMP_HEAD = new THREE.BoxGeometry(0.92, 0.14, 0.28);
 const UNIT_LAMP_POOL = new THREE.PlaneGeometry(11.5, 11.5);
 UNIT_LAMP_POOL.rotateX(-Math.PI * 0.5);
 
@@ -926,32 +929,60 @@ export function buildChunkMesh(
   }
 
   if (lampCoords.length > 0) {
-    const poles = new THREE.InstancedMesh(UNIT_LAMP_POLE, materials.lampPole, lampCoords.length);
-    const heads = new THREE.InstancedMesh(UNIT_LAMP_HEAD, materials.lampHead, lampCoords.length);
-    const pools = new THREE.InstancedMesh(UNIT_LAMP_POOL, materials.lampGlowPool, lampCoords.length);
+    const n = lampCoords.length;
+    const poles = new THREE.InstancedMesh(UNIT_LAMP_POLE, materials.lampPole, n);
+    const bases = new THREE.InstancedMesh(UNIT_LAMP_BASE, materials.lampPole, n);
+    const arms = new THREE.InstancedMesh(UNIT_LAMP_ARM, materials.lampPole, n * 2);
+    const heads = new THREE.InstancedMesh(UNIT_LAMP_HEAD, materials.lampHead, n * 2);
+    const pools = new THREE.InstancedMesh(UNIT_LAMP_POOL, materials.lampGlowPool, n);
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < lampCoords.length; i++) {
+
+    for (let i = 0; i < n; i++) {
       const [lx, lz, lyaw] = lampCoords[i];
-      dummy.position.set(lx, 4.2, lz);
+      // Perpendicular vector across road width: right = (cos(yaw), 0, -sin(yaw))
+      const rx = Math.cos(lyaw);
+      const rz = -Math.sin(lyaw);
+
+      dummy.position.set(lx, 4.1, lz);
       dummy.rotation.set(0, lyaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       poles.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(lx, 8.35, lz);
+      // Sleek decorative lower plinth collar (matching Zhucheng Y-lamp bases!)
+      dummy.position.set(lx, 0.68, lz);
       dummy.updateMatrix();
-      heads.setMatrixAt(i, dummy.matrix);
+      bases.setMatrixAt(i, dummy.matrix);
+
+      // Twin symmetric upward-swept V-arms forming the iconic Zhucheng Y-lamp crown!
+      for (let side = 0; side < 2; side++) {
+        const sgn = side === 0 ? 1 : -1;
+        const idx = i * 2 + side;
+        dummy.position.set(lx + rx * sgn * 0.92, 8.58, lz + rz * sgn * 0.92);
+        dummy.rotation.set(0, lyaw, sgn * -1.16);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        arms.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(lx + rx * sgn * 1.98, 9.02, lz + rz * sgn * 1.98);
+        dummy.rotation.set(0, lyaw, sgn * -0.18);
+        dummy.updateMatrix();
+        heads.setMatrixAt(idx, dummy.matrix);
+      }
 
       // Soft warm ground light pool beneath street lamp (visible at dusk & night)
       dummy.position.set(lx, 0.052, lz);
       dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       pools.setMatrixAt(i, dummy.matrix);
     }
     poles.instanceMatrix.needsUpdate = true;
+    bases.instanceMatrix.needsUpdate = true;
+    arms.instanceMatrix.needsUpdate = true;
     heads.instanceMatrix.needsUpdate = true;
     pools.instanceMatrix.needsUpdate = true;
-    group.add(poles, heads, pools);
+    group.add(poles, bases, arms, heads, pools);
   }
 
   // 7. Phase 3C City-wide intersection zebra crossings, stop lines, L-cantilever signal gantries & blue overhead signs

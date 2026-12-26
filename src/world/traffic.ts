@@ -8,7 +8,7 @@ interface RoadPath {
   isMajor: boolean;
 }
 
-type VehicleKind = 'sedan' | 'suv' | 'bus';
+type VehicleKind = 'sedan' | 'suv' | 'bus' | 'truck';
 
 interface TrafficVehicle {
   kind: VehicleKind;
@@ -32,6 +32,7 @@ const SEDAN_COLORS = [
 ];
 const SUV_COLORS = [0x2c3440, 0xebeff3, 0x3b5978, 0x6c7580, 0x7c4a3a, 0x375f4d];
 const BUS_COLORS = [0x1c8b78, 0x2272b8, 0x2e9a62]; // Iconic Zhucheng green & sky-blue urban buses
+const TRUCK_CAB_COLORS = [0x1c58a6, 0xc22f28, 0xe8edf2]; // Iconic blue/red Chinese freight trucks (ref IMG_20260905_102416.jpg!)
 
 const LANE_OFFSET = 2.4;
 
@@ -45,6 +46,7 @@ export class TrafficSystem {
   private readonly sedans: TrafficVehicle[] = [];
   private readonly suvs: TrafficVehicle[] = [];
   private readonly buses: TrafficVehicle[] = [];
+  private readonly trucks: TrafficVehicle[] = [];
 
   private readonly sedanBody: THREE.InstancedMesh | null = null;
   private readonly sedanCabin: THREE.InstancedMesh | null = null;
@@ -52,6 +54,8 @@ export class TrafficSystem {
   private readonly suvCabin: THREE.InstancedMesh | null = null;
   private readonly busBody: THREE.InstancedMesh | null = null;
   private readonly busWindowBand: THREE.InstancedMesh | null = null;
+  private readonly truckCab: THREE.InstancedMesh | null = null;
+  private readonly truckTrailer: THREE.InstancedMesh | null = null;
   private readonly headInst: THREE.InstancedMesh | null = null;
   private readonly tailInst: THREE.InstancedMesh | null = null;
 
@@ -116,21 +120,26 @@ export class TrafficSystem {
         const dist = (k * step + jitter) % path.total;
 
         let kind: VehicleKind = 'sedan';
-        if (path.isMajor && seed % 9 === 0) {
+        if (path.isMajor && seed % 11 === 0) {
+          kind = 'truck';
+        } else if (path.isMajor && seed % 9 === 0) {
           kind = 'bus';
         } else if (seed % 4 === 1) {
           kind = 'suv';
         }
 
         const speed =
-          kind === 'bus'
-            ? 8.0 + ((seed * 3) % 4) // ~29 ~ 43 km/h city bus pace
-            : kind === 'suv'
-              ? 9.5 + ((seed * 5) % 6)
-              : 10.2 + ((seed * 7) % 8); // ~36 ~ 64 km/h
+          kind === 'truck'
+            ? 8.2 + ((seed * 3) % 4)
+            : kind === 'bus'
+              ? 8.0 + ((seed * 3) % 4) // ~29 ~ 43 km/h city bus pace
+              : kind === 'suv'
+                ? 9.5 + ((seed * 5) % 6)
+                : 10.2 + ((seed * 7) % 8); // ~36 ~ 64 km/h
 
         const v: TrafficVehicle = { kind, path, dist, speed, dir, seg: 0 };
-        if (kind === 'bus') this.buses.push(v);
+        if (kind === 'truck') this.trucks.push(v);
+        else if (kind === 'bus') this.buses.push(v);
         else if (kind === 'suv') this.suvs.push(v);
         else this.sedans.push(v);
 
@@ -196,6 +205,25 @@ export class TrafficSystem {
       this.group.add(bb, bw);
     }
 
+    if (this.trucks.length > 0) {
+      const trailerMat = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.55, metalness: 0.2 });
+      const tc = new THREE.InstancedMesh(new THREE.BoxGeometry(2.38, 2.2, 2.35), bodyMat, this.trucks.length);
+      const tt = new THREE.InstancedMesh(new THREE.BoxGeometry(2.45, 2.55, 6.8), trailerMat, this.trucks.length);
+      tc.castShadow = true;
+      tt.castShadow = true;
+      tt.receiveShadow = true;
+      tc.frustumCulled = false;
+      tt.frustumCulled = false;
+      this.trucks.forEach((_, i) => {
+        col.setHex(TRUCK_CAB_COLORS[i % TRUCK_CAB_COLORS.length]);
+        tc.setColorAt(i, col);
+      });
+      if (tc.instanceColor) tc.instanceColor.needsUpdate = true;
+      this.truckCab = tc;
+      this.truckTrailer = tt;
+      this.group.add(tc, tt);
+    }
+
     const headInst = new THREE.InstancedMesh(lightBarGeo, this.headMat, totalSpawned);
     const tailInst = new THREE.InstancedMesh(lightBarGeo, this.tailMat, totalSpawned);
     headInst.frustumCulled = false;
@@ -219,6 +247,7 @@ export class TrafficSystem {
     const sCount = Math.round(this.sedans.length * this.activeRatio);
     const uCount = Math.round(this.suvs.length * this.activeRatio);
     const bCount = Math.round(this.buses.length * this.activeRatio);
+    const tCount = Math.round(this.trucks.length * this.activeRatio);
 
     if (this.sedanBody) this.sedanBody.count = sCount;
     if (this.sedanCabin) this.sedanCabin.count = sCount;
@@ -226,8 +255,10 @@ export class TrafficSystem {
     if (this.suvCabin) this.suvCabin.count = uCount;
     if (this.busBody) this.busBody.count = bCount;
     if (this.busWindowBand) this.busWindowBand.count = bCount;
-    if (this.headInst) this.headInst.count = sCount + uCount + bCount;
-    if (this.tailInst) this.tailInst.count = sCount + uCount + bCount;
+    if (this.truckCab) this.truckCab.count = tCount;
+    if (this.truckTrailer) this.truckTrailer.count = tCount;
+    if (this.headInst) this.headInst.count = sCount + uCount + bCount + tCount;
+    if (this.tailInst) this.tailInst.count = sCount + uCount + bCount + tCount;
   }
 
   cycleDensity(): TrafficDensity {
@@ -374,12 +405,40 @@ export class TrafficSystem {
       lightIdx++;
     }
 
+    // 4. Heavy Cargo Trucks (蓝色/红色重卡货车 — ref IMG_20260905_102416.jpg!)
+    const tCount = this.truckCab ? this.truckCab.count : 0;
+    for (let i = 0; i < tCount; i++) {
+      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.trucks[i], clampedDt);
+      d.rotation.set(0, yaw, 0);
+      d.scale.set(1, 1, 1);
+
+      d.position.set(px + fx * 3.45, 1.45, pz + fz * 3.45);
+      d.updateMatrix();
+      this.truckCab!.setMatrixAt(i, d.matrix);
+
+      d.position.set(px - fx * 1.25, 1.65, pz - fz * 1.25);
+      d.updateMatrix();
+      this.truckTrailer!.setMatrixAt(i, d.matrix);
+
+      d.scale.set(1.3, 1.2, 1);
+      d.position.set(px + fx * 4.65, 0.78, pz + fz * 4.65);
+      d.updateMatrix();
+      this.headInst.setMatrixAt(lightIdx, d.matrix);
+
+      d.position.set(px - fx * 4.68, 0.85, pz - fz * 4.68);
+      d.updateMatrix();
+      this.tailInst.setMatrixAt(lightIdx, d.matrix);
+      lightIdx++;
+    }
+
     if (this.sedanBody) this.sedanBody.instanceMatrix.needsUpdate = true;
     if (this.sedanCabin) this.sedanCabin.instanceMatrix.needsUpdate = true;
     if (this.suvBody) this.suvBody.instanceMatrix.needsUpdate = true;
     if (this.suvCabin) this.suvCabin.instanceMatrix.needsUpdate = true;
     if (this.busBody) this.busBody.instanceMatrix.needsUpdate = true;
     if (this.busWindowBand) this.busWindowBand.instanceMatrix.needsUpdate = true;
+    if (this.truckCab) this.truckCab.instanceMatrix.needsUpdate = true;
+    if (this.truckTrailer) this.truckTrailer.instanceMatrix.needsUpdate = true;
     this.headInst.instanceMatrix.needsUpdate = true;
     this.tailInst.instanceMatrix.needsUpdate = true;
   }

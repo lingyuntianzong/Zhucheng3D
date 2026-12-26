@@ -3,7 +3,7 @@ import type { AnchorSpec, BuildingTuple } from '../../types/world';
 import { terrainField } from '../../world/terrain';
 import { edgeZ, medianZ as median } from '../../world/renminRoad';
 import { Kit } from './kit';
-import { bankRoads, bankX } from '../../world/fuqiPassage';
+import { bankWalls } from '../../world/fuqiWalls';
 import { addFuqiRail } from './fuqiRail';
 import { addFuqiBanks, bankTowers } from './fuqiBanks';
 
@@ -35,25 +35,18 @@ export const fuqiMasks = [
 // The lower roads are inferred from OSM. Follow the bend at each station and
 // return to dry land at the top of each ramp. Do not drape these on the deck.
 function retainingWalls(k: Kit) {
-  for (const road of bankRoads) for (const side of sides) {
-    for (let z=439; z<610; z+=2) {
-      const x=bankX(road,z)+side*5.14;
-      const delta=bankX(road,z+1)-bankX(road,z-1);
-      const yaw=Math.atan2(delta,2), len=Math.hypot(delta,2)+.06;
-      const land=terrainField.getLandHeight(x,z), floor=terrainField.getBankHeight(x-side*.5,z);
-      if (land-floor<.04) continue;
-      const base=terrainField.getHeight(x,z);
-      k.box(0x888681,x,(land+floor)/2-base-.1,z,.61,land-floor+.43,len,'box',yaw);
-      k.box(0xc3bfb4,x,land-base+.16,z,.74,.16,len,'trim',yaw);
-      // Cover the coarsely triangulated bank just outside the wall.
-      const outer=x+side*5.25;
-      const end=terrainField.getLandHeight(x+side*10.5,z);
-      const q = new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(side*(end-land),10.5),'YXZ'));
-      k.put('trim',0x788760,[outer,(land+end)/2-terrainField.getHeight(outer,z)-.17,z],[10.65,.38,len+.09],q);
-      if (z%8===1 && land-floor>1.1) {
-        k.box(0x505355,x-side*.327,floor-base+.73,z,.075,.32,.42,'trim',yaw);
-        k.box(0xffbb54,x-side*.372,floor-base+.73,z,.03,.14,.37,'lit_marker',yaw);
-      }
+  for (const {side,x,z,width,yaw,len,land,floor,top,bottom} of bankWalls()) {
+    const base=terrainField.getHeight(x,z);
+    k.box(0x888681,x,(top+bottom)/2-base,z,width,top-bottom,len,'box',yaw);
+    k.box(0xc3bfb4,x,land-base+.16,z,.74,.16,len,'trim',yaw);
+    // Cover the coarsely triangulated bank just outside the wall.
+    const outer=x+side*5.25;
+    const end=terrainField.getLandHeight(x+side*10.5,z);
+    const q = new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(side*(end-land),10.5),'YXZ'));
+    k.put('trim',0x788760,[outer,(land+end)/2-terrainField.getHeight(outer,z)-.17,z],[10.65,.38,len+.09],q);
+    if (z%8===1 && land-floor>1.1) {
+      k.box(0x505355,x-side*.327,floor-base+.73,z,.075,.32,.42,'trim',yaw);
+      k.box(0xffbb54,x-side*.372,floor-base+.73,z,.03,.14,.37,'lit_marker',yaw);
     }
   }
 }

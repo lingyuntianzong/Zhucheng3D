@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { BuildingTuple } from '../types/world';
 import { WaterPhysicsMap, WaterSample } from '../world/waterPhysics';
 import { terrainField } from '../world/terrain';
+import { bankWalls } from '../world/fuqiWalls';
 import {
   buildVoxelSupercar,
   buildVoxelWheel,
@@ -600,6 +601,30 @@ export class VehicleController {
       this.world.removeBody(b);
     }
     this.buildingBodies.length = 0;
+
+    // Keep the short retaining-wall segments out of the 55-building budget.
+    // Compound bodies cover the next refresh plus a fast frame and the car nose.
+    // Unlike building skirts their tops must stay entirely below the bridge.
+    const walls = new Map<number, CANNON.Body>();
+    for (const w of bankWalls(px, pz, 48)) {
+      const top = terrainField.isOnBridge(w.x,w.z)
+        ? Math.min(w.top, terrainField.getHeight(w.x,w.z) - .78) : w.top;
+      if (top <= w.bottom) continue;
+      const key = w.side * (w.x < -1000 ? 1 : 2);
+      let body = walls.get(key);
+      const y = (top + w.bottom) / 2;
+      if (!body) {
+        body = new CANNON.Body({ mass: 0, position: new CANNON.Vec3(w.x,y,w.z) });
+        walls.set(key, body);
+      }
+      body.addShape(new CANNON.Box(new CANNON.Vec3(w.width/2, (top-w.bottom)/2, w.len/2)),
+        new CANNON.Vec3(w.x-body.position.x, y-body.position.y, w.z-body.position.z),
+        new CANNON.Quaternion().setFromEuler(0,w.yaw,0));
+    }
+    for (const wall of walls.values()) {
+      this.world.addBody(wall);
+      this.buildingBodies.push(wall);
+    }
 
     // Look ahead further along velocity at hyper-speed so colliders are always ready before arrival
     const lookaheadDist = Math.min(95, speedMs * 0.35);

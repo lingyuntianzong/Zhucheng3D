@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { BuildingTuple } from '../../types/world';
 import { edgeZ, medianZ } from '../../world/renminRoad';
 import { terrainField } from '../../world/terrain';
 import { Kit, iron, ivory } from './kit';
@@ -53,7 +54,8 @@ function stall(k:Kit,l:Letters,x:number,z:number) {
     k.put('trim',i%2?0xf3cd82:0xb7403c,f.at(Math.sin(a)*.75,2.61,-.45+Math.cos(a)*.75),[.81,.088,1.58],new T.Quaternion().setFromEuler(new T.Euler(.29,a,0,'YXZ')));
   }
 }
-function car(k:Kit,l:Letters,x:number,z:number) {
+function car(k:Kit,l:Letters,x:number,z:number,proxies:BuildingTuple[]) {
+  proxies.push([x,z,1.83,4.4,1.7,-.24,1]);
   const f=new Face(k,l,x,z,-.24), paint=k.pick([ivory,0xe2e0d6,0x454959,0x232b32,0x9f9e98,0xae3937]);
   f.box(paint,0,.81,0,1.83,.69,4.4,'box'); f.box(0x364655,0,1.35,-.17,1.69,.6,2.63,'box');
   f.box(paint,0,1.66,-.19,1.72,.094,2.44);
@@ -71,11 +73,15 @@ function crossing(k:Kit,l:Letters,x:number,half:number,street:string) {
   const z=medianZ(x);
   for(const s of [-1,1]) {
     const px=x+s*(half+4.4), pz=edgeZ(px,s<0)+s*1.29;
+    // The crossing sits beyond the small GIS intersection patches. Carry the
+    // asphalt under all stripes so neither the cycle line nor a curb cuts them.
+    k.box(0x3f4955,px,.039,medianZ(px),5.3,.007,24.25,'flat');
+    k.box(0x3f4955,x,.039,z+s*16,2*half+.6,.007,5.2,'flat');
     for(let i=0;i<22;i++)k.box(ivory,px,.048,medianZ(px)+(i-10.5)*1.12,4.7,.006,.52,'flat');
     for(let i=-Math.floor(half)+1;i<half;i++) k.box(ivory,x+i,.048,z+s*16,.49,.006,4.55,'flat');
     k.box(ivory,px+s*3.68,.048,z-s*6,.39,.006,11.97,'flat');
     k.rod(0xa7abad,[px,.1,pz],[px,7,pz],.15,'pole');
-    k.rod(0xbabfbd,[px,6.85,pz],[px,6.85,z+s*1.75],.12);
+    k.rod(0xbabfbd,[px,6.85,pz],[px,6.85,z+s*7.8],.12);
     const f=new Face(k,l,px,z+s*6.58,-s*pi/2);
     f.box(0x252b2e,0,6.4,0,2.36,.82,.32);
     for(let i=-1;i<=1;i++)k.rod(i===1?0x39bc6c:0x343839,f.at(i*.72,6.4,.16),f.at(i*.72,6.4,.226),.26,i===1?'signal':'rod');
@@ -85,16 +91,27 @@ function crossing(k:Kit,l:Letters,x:number,half:number,street:string) {
   }
 }
 
-export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:number) {
+export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:number,proxies:BuildingTuple[]) {
   leafSpray(k);
   k.define('signal',new T.CylinderGeometry(1,1,1,10),new T.MeshBasicMaterial(),false);
   for(const [x,h,title] of crossings) if(x>=west&&x<east)crossing(k,l,x,h,title);
+  // Merge consecutive 2 m bays, never bridging a pedestrian crossing.
+  const fenceAt=(x:number)=>x< -171&&!insideJunction(x,true,9);
+  for(let i=west;i<east;) {
+    if(!fenceAt(i+1)) { i+=2; continue; }
+    const a=i;
+    while(i<east && i-a<12 && fenceAt(i+1)) i+=2;
+    const dz=medianZ(i)-medianZ(a);
+    proxies.push([(a+i)/2,(medianZ(a)+medianZ(i))/2,Math.hypot(i-a,dz)+.04,.17,1.08,-Math.atan2(dz,i-a),1]);
+  }
   for(let i=west;i<east;i+=2) {
     const x=i+1, z=medianZ(x), yaw=-Math.atan2(medianZ(x+1)-medianZ(x-1),2);
-    if(x<-171&&!insideJunction(x,true,9)) {
+    if(fenceAt(x)) {
       const f=new Face(k,l,x,z,yaw);
       f.box(0x787f7d,-1,.128,0,.33,.21,.37,'box');
-      f.box(ivory,-1,.67,0,.104,1.06,.117); f.box(0x3877a4,-1,1.2,0,.14,.09,.145);
+      f.box(ivory,-1,.67,0,.104,1.06,.117,'box');
+      f.box(ivory,0,.646,0,2.02,.046,.056,'box');
+      f.box(0x3877a4,-1,1.2,0,.14,.09,.145);
       for(const y of [.27,1.05])f.box(ivory,0,y,0,2.02,.067,.069);
       for(let j=0;j<9;j++)f.box(ivory,(j-4)*.2,.67,0,.038,.73,.039,'flat');
     }
@@ -138,8 +155,8 @@ export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:numbe
   if(west===-582) {
     for(let i=0;i<33;i++) {
       const x=-468-i*3.04;
-      if(i%7!==3)car(k,l,x,500);
-      if(i%5!==2)car(k,l,x,edgeZ(x)-5.1);
+      if(i%7!==3)car(k,l,x,500,proxies);
+      if(i%5!==2)car(k,l,x,edgeZ(x)-5.1,proxies);
     }
     for(const x of [-460,-511,-570])stall(k,l,x,504.6);
   }

@@ -37,7 +37,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       k.define('lit',new T.BoxGeometry(),k.lamps,false);
       for(const b of blocks)row(k,letters,b,vehicleBoxes);
       details(k,letters);
-      westStreet(k,letters,blocks,west,eastLimit);
+      westStreet(k,letters,blocks,west,eastLimit,vehicleBoxes);
       lights.push({lamps:k.lamps,windows:k.windows,signs:letters.finish()});
       root.add(k.finish());
     }

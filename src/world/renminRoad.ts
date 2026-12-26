@@ -51,5 +51,16 @@ export function trafficRoads(roads:MinimapData['roads']) {
     }
     lanes.push(pts);
   }
+  // Four paths meet at the two south stop lines. Follow the OSM direction on
+  // each carriageway, not alternating directions on both sides of the street.
+  for(const [x,z] of [[-371.38,535.41],[-359.48,535.35]]) {
+    const along=({pts,tier}:typeof rest[number])=>tier==='secondary' && Math.abs(pts[0][1]-pts.at(-1)![1])>200;
+    const inbound=rest.find(r=>along(r)&&r.pts.at(-1)![0]===x&&r.pts.at(-1)![1]===z);
+    const outbound=rest.find(r=>along(r)&&r.pts[0][0]===x&&r.pts[0][1]===z);
+    if(!inbound||!outbound) continue;
+    lanes.push([...inbound.pts,...outbound.pts.slice(1)]);
+    rest.splice(rest.indexOf(inbound),1);
+    rest.splice(rest.indexOf(outbound),1);
+  }
   return [...lanes.map(pts=>({tier:'secondary' as const,pts,oneWay:true})),...rest.map(r=>({...r,oneWay:false}))];
 }

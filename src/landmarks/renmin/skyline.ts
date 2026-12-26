@@ -1,6 +1,8 @@
 import * as T from 'three';
+import { terrainField } from '../../world/terrain';
 import { Kit, iron, ivory } from './kit';
-import { Face, Letters, brass, frame, sill, stone } from './frontage';
+import { Face, Letters, frame, sill } from './frontage';
+import { clothingCorner, roundedGlass, shunbang } from './commercialFacades';
 
 const pi=Math.PI;
 // Upper volumes are inset into the solid podiums. Four elevations, rather than
@@ -35,14 +37,54 @@ function tower(k:Kit,l:Letters,x:number,z:number,w:number,d:number,base:number,r
 
 export function hepingEast(k:Kit,l:Letters) {
   const a=new Face(k,l,-306,506);
-  a.box(0x994036,0,14,.42,66,4,.68);
-  a.text(0,14,.88,23,3.73,'人 民 商 场',0x994036,0xffe9a9);
-  for(let j=-4;j<=4;j++)a.box(0xe7ded2,j*7.5,9,.66,.62,9,1.4);
+  // 0005-000 shows the green glass turn and red fascia; only the map
+  // identifies the department store. No shop names inferred from the reflection.
+  a.box(0x994036,0,4.91,.41,64,1.24,.78);
+  a.box(ivory,0,4.29,.48,64,.13,1.12);
+  for(let j=-2;j<=2;j++) {
+    const x=j*14;
+    for(const side of [-1,1])a.box(0xe7ded2,x+side*6.61,10.5,.66,.53,11.9,1.4);
+    a.box(sill,x,16.34,.55,13.87,.59,1.34);
+    a.box(0x754239,x,4.58,.53,13.61,.083,1.43);
+  }
+  roundedGlass(new Face(k,l,-339.5,504.5,-pi/2,a.base),3.4,.21,18.42,5);
+  const west=new Face(k,l,-341,490,-pi/2,a.base);
+  for(let i=-4;i<=4;i++) {
+    const u=i*3.43;
+    west.box(0x2f515a,u,2.29,.12,3.33,3.73,.31,'glass');
+    west.box(frame,u+1.67,2.26,.31,.16,4,.33);
+    for(let j=0;j<4;j++)west.window(u,6.29+j*3.32,.1,2.79,2.06);
+  }
+  west.box(0x993830,0,4.72,.55,31.96,1.25,1.16);
+  // Street still: gold ribs pass *behind* the dark red lettering and the
+  // roof letters sit on open steel brackets. The ground-floor uses display glass.
   const gold=new Face(k,l,-314,553,pi);
-  gold.text(0,12.5,.8,28,4.1,'商 业 大 厦',0x903728,0xffdf87);
-  const end=new Face(k,l,-342,576,-pi/2);
-  for(let i=0;i<54;i++)end.box(i%2?brass:0xe3ba5a,(i-26.5)*.85,10.7,.34,.27,13.85,.7);
-  end.text(-10,10,.92,21,3.2,'鑫 源 金 店',0x99222c,0xffd782);
+  const end=new Face(k,l,-342,576,-pi/2,gold.base);
+  for(const p of [gold,end]) {
+    const span=p===gold?56:46,n=Math.round(span/.39);
+    p.box(0x695533,0,11,.13,span,12.79,.26);
+    for(let i=0;i<n;i++)p.box(i%3?0xbb995f:0xd6b57c,(i+.5-n/2)*span/n,11,.42,.135,12.79,.46);
+    for(const y of [4.56,17.43])p.box(0xbe9a5e,0,y,.45,span+.92,.24,.96);
+    for(const s of [-1,1])p.box(0xc9a667,s*(span/2-.2),11,.38,.38,12.87,.72);
+  }
+  gold.signs.add(gold.at(6,10.6,.74),22,3.69,pi,'鑫 源 金 店',null,0x7c231e);
+  gold.signs.add(gold.at(6,8.44,.74),21,.82,pi,'X I N  Y U A N    J I N  D I A N',null,0x342e2d);
+  for(let j=0;j<4;j++) {
+    const u=(j-1.5)*6;
+    gold.signs.add(gold.at(u,19.67,.21),3.26,3.63,pi,'商业大厦'[j],null,0x6e2a24);
+    for(const s of [-1,1]) {
+      const x=u+s*.91;
+      k.rod(iron,gold.at(x,17.75,-1.86),gold.at(x,20.24,.04),.051);
+      gold.box(iron,x,18.91,.04,.083,2.85,.085);
+    }
+  }
+  for(let i=-7;i<=7;i++) {
+    const u=i*3;
+    end.box(0x3d565d,u,2.09,.08,2.91,3.56,.19,'glass');
+    end.box(frame,u+1.46,2.14,.22,.11,3.91,.27);
+  }
+  end.box(0x7f7063,0,.36,.24,46,.43,.6);
+  end.box(0x929897,0,4.07,.38,46,.81,.78);
   // Glazed street access canopy at the north-east corner. The underground
   // passage beyond the visible landing is not surveyed; it is not a portal.
   const g=new Face(k,l,-340,511);
@@ -61,33 +103,28 @@ export function hepingEast(k:Kit,l:Letters) {
       if(i<6) k.put('pane',0x86adb4,g.at(u+.825,2.53+.61*Math.cos(a),2.19*Math.sin(a)),[1.66,.066,.452],tilt);
     }
   }
-  g.text(0,2.17,1.7,9.6,.65,'地下人行通道',0x225480);
+  // 0005-012 / 048 / 054: the snack sign belongs to the low stair cover,
+  // not to a neighbouring shop. Do not turn this unsurveyed stair into a portal.
+  const head=new Face(k,l,-335,511,pi/2,g.base);
+  head.text(0,2.43,.09,3.34,.48,'海派网红零食',0xab303a);
+  for(const s of [-1,1]) {
+    g.box(0xc7c2b6,0,1.02,s*1.69,10.22,.12,.22);
+    for(let j=-3;j<=3;j++)g.box(0xd7d2c5,j*1.65,.74,s*1.69,.16,.98,.21);
+  }
 }
 
 export function hepingWest(k:Kit,l:Letters) {
   // 0005 00:24–00:54: blue-framed return, stepped advertising boxes and
   // the older rounded, green-glazed hotel rising behind the clothing store.
-  const f=new Face(k,l,-418.5,501), blue=0x205eac;
-  for(const face of [f,new Face(k,l,-385,474,pi/2)]) {
-    const span=face===f?67:54;
-    face.box(blue,0,20,.44,span+.5,1.5,.82);
-    face.box(blue,0,5.6,.44,span+.5,1.24,.82);
-    for(let j=0;j<=4;j++)face.box(blue,(j/4-.5)*span,12.8,.57,.91,15.38,1.14);
-    for(let j=0;j<4;j++) {
-      const x=(j-1.5)*span/4;
-      face.box(stone,x,12.73,.38,span/4-1,12.94,.18);
-      face.text(x,12.8,.68,span*.2,10.9,['服 装\n超 市','全 家 服 饰\n衣 世 界','时 尚\n新 品','衣 世 界\n服 装 超 市'][j],j%2?0xaf4334:0x245d99,0xffe1a0);
-    }
-    face.text(0,5.72,1.18,26,1.65,'衣世界服装超市',0x1d5088);
-    face.text(0,20,1.18,21,1.65,'衣 世 界   服 装 超 市',blue);
-  }
-  const returnWall=new Face(k,l,-385,474,pi/2);
+  const f=new Face(k,l,-418.5,501);
+  const returnWall=new Face(k,l,-385,474,pi/2,f.base);
+  clothingCorner(f,returnWall);
   for(let j=-8;j<=8;j++) {
     returnWall.box(0x476474,j*3.12,2.35,.06,2.98,3.31,.18,'glass');
     returnWall.box(iron,j*3.12+1.5,2.35,.16,.125,3.64,.24);
     returnWall.box(sill,j*3.12,.66,.21,3.12,.23,.43);
   }
-  returnWall.text(0,4.4,.72,43,1.08,'联德手机连锁     ·     衣世界服装超市',blue);
+  returnWall.text(0,4.4,.72,19,1.08,'衣世界服装超市',0x23548a);
   tower(k,l,-421,471,48,34,20,37.19,5,false);
   for(let j=0;j<13;j++) {
     const t=(j-6)*.225;
@@ -101,8 +138,13 @@ export function hepingWest(k:Kit,l:Letters) {
     k.rod(sill,f.at(u,35,-11.24),f.at(u,35,-10.94),.91);
     k.rod(frame,f.at(u,35,-10.94),f.at(u,35,-10.83),.72);
   }
-  f.text(-3,39,-13,19,2.63,'亚 朵 客 房',0xe7e1d6,0x302e30);
+  f.signs.add(f.at(-3,39,-13),19,2.63,0,'亚 朵 客 房',null,0x302e30);
+  for(let j=-4;j<=4;j++)f.box(iron,-3+j*2,38.26,-13.14,.099,2.51,.11);
   tower(k,l,-408,570,34,25,14.8,51.17,11,true);
+  // Southwest tower: vertical piers on the east, rounded blue glazing on top.
+  const south=new Face(k,l,-408,570);
+  roundedGlass(new Face(k,l,-397,563.5,pi/2,south.base),8.5,47.84,52.19,2);
+  for(let j=0;j<6;j++) south.box(0xb4ac9f,18.28,33.89,-2+j*2.64,.94,38.51,.62);
   tower(k,l,-502,574,64,25,15.6,35,6,false);
   // Hui Feng's return faces Heping Street; the side bays away from the
   // filmed corner are extrapolated from the horizontal street facade.
@@ -113,29 +155,20 @@ export function hepingWest(k:Kit,l:Letters) {
     hui.box(0xc5bcac,u+1.56,2.17,.23,.19,4.08,.41);
     for(let j=0;j<3;j++)hui.window(u,6.17+j*3.36,.11,2.91,2.04);
   }
-  hui.text(0,4.03,.48,35,1.35,'佰 思 特 购 物 广 场',0x972526);
-  const mall=new Face(k,l,-516.5,493);
+  hui.box(0xbdb6a8,0,4.11,.47,37,1.18,1.04);
+  // 0005-090..102: opposite Shunbang, NOT on the return facing Heping.
+  const plaza=new Face(k,l,-520,551,pi);
+  plaza.box(0x533e37,0,10.1,.38,45,10.96,.63);
+  for(let i=-3;i<=3;i++) {
+    const u=i*6.29;
+    plaza.box(0xb59882,u,10.38,.79,5.84,9.21,.21);
+    plaza.box([0x587589,0x765250,0xa27958][(i+3)%3],u,10.4,.96,5.24,8.67,.18,'flat');
+    for(const s of [-1,1])plaza.box(0x997662,u+s*3,10.18,.91,.17,10.37,.86);
+  }
+  plaza.text(0,6.12,1.18,25,2.11,'佰思特购物广场',0x553a2f);
   tower(k,l,-519,464,88,34,24.5,34.43,3,false);
-  // Project the upper stone curtain over the portico, keeping the bays open.
-  mall.box(0xc8b7a4,0,15.02,1.98,117,20.4,4.06,'box');
-  for(let i=0;i<10;i++) {
-    const u=-58.5+i*13;
-    k.rod(0xb9aa9a,mall.at(u,.12,3),mall.at(u,4.88,3),.57,'pole');
-    k.rod(0x908880,mall.at(u,.12,3),mall.at(u,.65,3),.64);
-    mall.box(0xcebea9,u,14.99,4.25,.78,20.43,.8);
-    for(let j=0;j<5;j++)k.rod(0x807367,mall.at(u,.88+j*.75,3),mall.at(u,.904+j*.75,3),.584);
-    if(i>0 && i<9) mall.text(u,2.1,3.59,.73,2.43,i%2?'国\n补\n开\n始':'手\n机\n换\n新',i%2?0xc9362a:0x19568c);
-    if(i<9) for(let j=0;j<4;j++)mall.box(0xfff6dd,u+1.6+3.22*j,4.79,2.51,.31,.05,.31,'lit');
-  }
-  for(let i=0;i<52;i++)mall.box(0x928579,(i-25.5)*2.24,14.8,4.02,.035,20.6,.04,'flat');
-  for(let i=0;i<14;i++)mall.box(0xa79787,0,4.6+i*1.52,4.02,117,.038,.04,'flat');
-  for(let j=0;j<7;j++) {
-    mall.box(0x635f59,(j-3)*13,17,4.43,11,9.4,.86);
-    mall.box(j%3===0?0xe1c379:0xe1d8c6,(j-3)*13,17,4.9,10.4,8.8,.17);
-  }
-  mall.text(-36,7.06,4.89,38,2.71,'舜 邦 · 时 代 广 场',0xbaac98,0xfff7e6);
-  mall.text(49,6.3,4.95,18,2.67,'中国移动  5G',0x2767a1);
-  mall.box(iron,0,25.36,1.6,118,.43,7.45);
+  // DEM rises ~1 m toward the east; set the soffit above the highest fascia.
+  shunbang(new Face(k,l,-516.5,493,0,terrainField.getHeight(-458,493)));
 }
 
 export function xiguan(k:Kit,l:Letters) {
@@ -158,18 +191,37 @@ export function xiguan(k:Kit,l:Letters) {
     side.box(ivory,0,y-.92,.24,24.1,.16,.47);
   }
   side.box(0xf4f1eb,0,5.3,.36,24,3.58,.28);
-  side.text(-7,5.36,.62,2.72,2.72,'mi',0xe95522);
-  side.text(2.24,5.36,.61,12.8,2.22,'小 米 之 家',0xf4f1eb,0x625e59);
-  mi.text(-11.75,4.88,.32,11.54,2.53,'oppo',0xdcdcd8,0x595b59);
+  // 0005-216 faces the *side* shops on Xiguan. 234 instead shows LianDe on Renmin.
+  side.text(-8,5.36,.62,2.72,2.72,'mi',0xe95522);
+  side.text(-1.94,5.36,.61,5.6,2.22,'oppo',0xdcdcd8,0x595b59);
+  side.text(2.39,5.36,.61,2.99,2.82,'奥盛\n电讯',0xdcdcd8,0x595b59);
+  side.text(7.91,5.36,.61,7.73,2.82,'新华眼镜',0xa52326);
   const post=new Face(k,l,-627.5,552,pi);
   post.text(0,6,.5,44.92,3.02,'中 国 邮 政    CHINA  POST',0x176542,0xffeb96);
   for(let i=0;i<6;i++)post.box(0xb0b4ac,(i-2.5)*7.4,13.1,.33,.51,11.8,.72);
-  const corner=new Face(k,l,-726,503);
-  corner.text(0,9.94,.57,31.88,5.8,'华 宇 家 居 广 场',0x732981);
-  new Face(k,l,-742,491.5,-pi/2).text(0,9.94,.57,22.9,5.8,'华 宇 家 居',0x732981);
+  // The raised corner stair core with the vertical green lettering (0005-192).
+  const core=new Face(k,l,-610,552,pi);
+  core.box(0xd4d2ca,0,15.56,.41,8.25,16.02,1.22);
+  core.box(0x38616a,-3.04,16.54,1.11,1.14,13.11,.22,'glass');
+  for(let i=1;i<8;i++)core.box(0x999d97,0,7.54+2*i,1.04,8.21,.04,.049,'flat');
+  core.signs.add(core.at(.36,16.18,1.13),2.17,11.93,pi,'中\n国\n邮\n政',null,0x116140);
+  const sidePost=new Face(k,l,-605,566.5,pi/2,core.base);
+  for(let j=-3;j<=3;j++)for(let i=0;i<4;i++)sidePost.window(j*3.98,5.94+3.54*i,.03,3.07,2);
 }
 
 export function longcheng(k:Kit,l:Letters) {
+  // Looking west in 0005-336..354: the purple frame is behind the crossing,
+  // east of the jewellery screen. Keep the foreground stalls off the shop doors.
+  const huayu=new Face(k,l,-778,498);
+  huayu.box(frame,0,10.43,.33,23.88,5.06,.36);
+  huayu.text(0,10.43,.56,23.6,4.81,'华宇家居体验馆\n华宇家居广场',0x643273,0xffdb7c);
+  for(let i=-3;i<=3;i++) {
+    const u=i*3.8;
+    huayu.box(iron,u,11,.21,.12,4,.17);
+    k.rod(iron,huayu.at(u,12.91,.25),huayu.at(u,9.66,-3.22),.058);
+    huayu.box(iron,u,13.01,.84,.084,.076,1.29);
+    huayu.box(ivory,u,12.96,1.44,.33,.095,.23,'lit');
+  }
   // Keep the base entirely in the market gap, clear of the easternmost shop.
   const tower=new Face(k,l,-818.8,498);
   tower.box(0x594440,0,8.55,-2.65,6.1,17.8,5.3,'box');
@@ -202,8 +254,19 @@ export function longcheng(k:Kit,l:Letters) {
   // screen frame, not another copy of the ground-floor shop names.
   t.box(0x872f33,27.3,5.57,.36,20.9,1.94,.21);
   for(let i=0;i<7;i++)t.box(0x56262a,17.2+3.38*i,5.57,.48,.072,1.94,.08);
-  t.text(-4.4,6.38,-1.35,13.9,2.03,'家 纺 城',0x384781,0xf5dfab);
-  t.text(-31,9.3,-1.4,36,3.3,'家 纺   ·   床 上 用 品',0x446f97);
+  // Low ochre strip with small square openings, steel billboard legs and
+  // paired floods. No invented textile mall sign (0005-390..414).
+  t.box(0xc6a058,-3.14,6.15,-1.45,11.81,3.57,.18);
+  for(let j=-2;j<=2;j++)t.box(0x403832,-3.14+j*2.1,5.93,-1.32,1.05,.98,.19,'glass');
+  t.box(0x94a9b3,-31.12,10.74,-1.31,39.74,4.81,.28);
+  t.box(0xc8c6bb,-22,10.74,-1.13,21.12,4.71,.1);
+  for(let j=0;j<11;j++) {
+    const u=-50.28+j*3.82;
+    t.box(iron,u,10.33,-1.56,.12,5.84,.27);
+    k.rod(iron,t.at(u,12.98,-1.56),t.at(u,10.44,-4.15),.053);
+    t.box(iron,u,8.27,-.97,.06,.07,1.14);
+    t.box(iron,u,8.39,-.46,.44,.25,.15);
+  }
   // Red pitched tile roof at the eastern abutment, seen in 0010 looking back.
   for(const s of [-1,1]) {
     const r=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),s*.315);
@@ -211,5 +274,15 @@ export function longcheng(k:Kit,l:Letters) {
     for(let j=0;j<75;j++)k.put('flat',0xbe6f52,t.at(-92.2+j*.5,9.55,-11.5+s*4),[.087,.12,8.7],r);
   }
   t.box(0x94432e,-73.7,10.85,-11.5,38.4,.38,.42);
-  new Face(k,l,-880,552,pi).text(0,8.87,.77,53,3.9,'康 明 眼 镜 总 店',0xb22926);
+  const optician=new Face(k,l,-880,552,pi);
+  optician.box(0xdbdbd4,0,8.17,.47,34,4.59,.61);
+  optician.signs.add(optician.at(0,8.29,.86),27.2,2.83,pi,'康 明 眼 镜 总 店',null,0x9b2228);
+  optician.text(0,11.98,.69,34,2.82,'康明眼镜总店',0x213762);
+  for(let j=-4;j<=4;j++) {
+    const u=j*4;
+    optician.box(iron,u,6.01,1.21,.09,.09,1.91);
+    k.rod(iron,optician.at(u,5.81,.43),optician.at(u,6.97,2.05),.048);
+    k.rod(iron,optician.at(u,13.34,.51),optician.at(u,11.92,-1.76),.058);
+  }
+  optician.box(iron,0,6.08,2.12,34,.14,.16);
 }

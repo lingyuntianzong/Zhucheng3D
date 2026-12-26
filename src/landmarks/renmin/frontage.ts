@@ -24,7 +24,7 @@ export class Letters {
     this.page.width=2048; this.page.height=2048;
     this.pen=this.page.getContext('2d')!;
   }
-  add(pos:XYZ,w:number,h:number,yaw:number,text:string,bg:number,fg=0xfff8e8) {
+  add(pos:XYZ,w:number,h:number,yaw:number,text:string,bg:number|null,fg=0xfff8e8) {
     const lines=text.split('\n');
     const density=Math.min(36,560/w,248/h);
     const cw=Math.max(76,Math.round(w*density)), ch=Math.max(52,Math.round(h*density));
@@ -32,7 +32,8 @@ export class Letters {
     if(this.y+ch+6>2048) throw new Error(`招牌图集溢出: ${text}`);
     const g=this.pen,u=this.x+3,v=this.y+3;
     const hex=(c:number)=>'#'+c.toString(16).padStart(6,'0');
-    g.fillStyle=hex(bg);g.fillRect(u-2,v-2,cw+4,ch+4);
+    // A null background leaves the cornice / vertical fins visible between letters.
+    if(bg!==null){g.fillStyle=hex(bg);g.fillRect(u-2,v-2,cw+4,ch+4);}
     g.textAlign='center';g.textBaseline='middle';
     const lh=ch/lines.length;
     lines.forEach((s,i)=>{
@@ -52,7 +53,7 @@ export class Letters {
     const map=new T.CanvasTexture(this.page);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(this.vertices,3));
     geo.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));geo.computeVertexNormals();
-    const mat=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.25});
+    const mat=new T.MeshStandardMaterial({map,alphaTest:.38,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.25});
     const mesh=new T.Mesh(geo,mat);mesh.userData.nonCollidable=true;mesh.name='renmin_letters';this.k.root.add(mesh);
     return mat;
   }
@@ -61,8 +62,8 @@ export class Letters {
 // Local +Z faces the pavement; horizontal courses stay level even across a sloping DEM cell.
 export class Face {
   readonly base:number;
-  constructor(readonly k:Kit,readonly signs:Letters,readonly cx:number,readonly cz:number,readonly yaw=0) {
-    this.base=terrainField.getHeight(cx,cz);
+  constructor(readonly k:Kit,readonly signs:Letters,readonly cx:number,readonly cz:number,readonly yaw=0,datum?:number) {
+    this.base=datum??terrainField.getHeight(cx,cz);
   }
   at(u:number,y:number,v:number):XYZ {
     const c=Math.cos(this.yaw),s=Math.sin(this.yaw),x=this.cx+c*u+s*v,z=this.cz-s*u+c*v;
@@ -91,7 +92,14 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
   const tint=kind==='food'?0xeecd9f:kind==='phone'?0xe1e7eb:0xdbc9ab;
   const counter=kind==='gold'?brass:kind==='post'?0x23654b:0x957052;
   const fascia=kind==='cafe'?5.9:4.12;
-  f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
+  if(title) f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
+  else {
+    // No evidence for a tenant: a divided transom, not a blank billboard.
+    f.box(frame,0,floor+3.38,-.04,width-.15,1.4,.21);
+    const lights=Math.ceil(width/2.6), pitch=(width-.32)/lights;
+    for(let i=0;i<lights;i++) f.box(0x456675,(i+.5-lights/2)*pitch,floor+3.39,.093,pitch-.088,1.18,.075,'glass');
+    f.box(bg,0,floor+3.99,.17,width-.14,.19,.37);
+  }
   f.box(iron,0,floor+fascia+.01,.19,width,.11,.57);
   f.box(0xf8e9c5,0,floor+fascia-1.48,.22,width-.32,.07,.28,'lit');
   const top=kind==='cafe'?4.35:2.65;
@@ -101,7 +109,25 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
     f.box(frame,side*gap*.5,floor+1.35,0,.115,2.74,.2,'box');
     f.box(iron,side*(half-.09),floor+2.1,-.05,.17,4.2,.22,'box');
     f.box(0xa1c6cf,side*(gap+pane)*.5,floor+top*.5,-.018,pane,top,.065,'pane');
-    f.box(0xb39c74,side*(gap+pane)*.5,floor+.87,.022,pane,.04,.04,'flat');
+    const center=side*(gap+pane)*.5;
+    f.box(0xb39c74,center,floor+.87,.022,pane,.04,.04,'flat');
+    if(kind!=='cafe') {
+      // Split the 4–7 m shop windows at mullions; jambs and reveals stay outside the opening.
+      f.box(frame,center,floor+.09,.05,pane,.18,.2);
+      const n=Math.ceil(pane/2.1);
+      for(let i=1;i<n;i++)f.box(frame,side*(gap/2+i*pane/n),floor+1.35,.033,.069,2.56,.17,'flat');
+      f.box(0xa99d90,side*(half-.14),floor+2.06,.16,.28,4.09,.46);
+      if(kind==='phone') {
+        const w=pane*.64;
+        f.box(0xd5d7d9,center,floor+.44,-1.12,w,.88,.74,'box');
+        f.box(ivory,center,floor+.92,-1.12,w+.17,.09,.9);
+        for(const slot of [-1,0,1]) {
+          const x=center+slot*w*.32;
+          f.box(iron,x,floor+1.06,-1.13,.16,.22,.075,'flat');
+          f.box(0x89b3ce,x,floor+1.09,-1.08,.134,.19,.026,'glass');
+        }
+      }
+    }
     // Door leaves folded back inside each jamb, with brass pull handles.
     f.box(frame,side*(gap/2+.05),floor+1.29,-.65,.072,2.56,1.22);
     f.box(brass,side*(gap/2-.032),floor+1.06,-1.13,.06,.68,.069);
@@ -179,9 +205,8 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
     const cols=Math.ceil(width/4.6);
     for(let r=0;r<rows;r++) {
       const y=h0+level*(r+.5);
-      if(style==='stone'||style==='grille'||style==='gold') {
-        for(let i=0;i<3;i++) f.box(sill,0,y+(i-1)*level/3,.014,width,.032,.027,'flat');
-      } else {
+      // Continuous stone screens and the metal corner wrap are built in skyline.ts.
+      if(style!=='stone'&&style!=='grille'&&style!=='gold') {
         f.box(style==='market'?0x817f76:0xcfcaca,0,y-level*.49,.066,width,.26,.36);
         for(let i=0;i<cols;i++) f.window((i+.5-cols/2)*width/cols,y,0,width/cols*.81,level*.59);
       }
@@ -192,12 +217,6 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
       f.box(0xe0dfcf,width*.35,acY,acZ,1.12,.72,.62);
       for(let i=0;i<4;i++)f.box(iron,width*.35,acY-.22+i*.15,acZ+.322,1,.053,.05,'flat');
       f.box(k.pick([0x9b3034,0x355886,0xbb8044]),0,floor+2.62,.55,width*.9,.095,1.08);
-    } else if(style==='stone'||style==='grille') {
-      for(let i=0;i<6;i++)f.box(sill,(i/6-.5)*width,(height+h0)/2,.029,.028,height-h0,.038,'flat');
-      f.box(0x6a615b,0,height-3.7,.12,width*.72,5.13,.22);
-      f.box(style==='grille'?0x285d98:0xb6aa94,0,height-3.7,.25,width*.69,4.88,.06);
-    } else if(style==='gold') {
-      for(let i=0;i<22;i++) f.box(i%3?0xc3954c:0xe2bc6b,(i/22-.47)*width,(height+h0)/2,.23,.14,height-h0,.45);
     }
   }
 }

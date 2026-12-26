@@ -4,138 +4,298 @@ import { createSignboard } from './signage';
 import { LandmarkModule } from './types';
 
 /**
- * 北锚点：潍河大桥（北环路跨潍河，潍河公园北侧）
- * OSM 桥段位于 36.0316~36.0318°N, 119.4081~119.4121°E，桥长 ~360 m。
- * 风格化表达：桥面石板人行道 + 白色石栏杆（望柱 + 栏板）+ 三球头双臂路灯 + 桥墩 + 桥头桥名牌。
+ * Ornate Chinese 5-globe magnolia bridge lamp (玉兰华灯) matching both
+ * refs/weihe_bridge/濰河在諸城的部分_jpg.jpg and 参考图/417_13.jpg!
+ */
+function createMagnoliaLamp(
+  poleMat: THREE.Material,
+  goldTrimMat: THREE.Material,
+  globeMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // Ornate pedestal base + tapered cream-steel mast
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.05, 8), poleMat);
+  base.position.y = 0.525;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.16, 8), goldTrimMat);
+  collar.position.y = 1.08;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 6.4, 8), poleMat);
+  mast.position.y = 4.25;
+  mast.castShadow = true;
+  g.add(base, collar, mast);
+
+  // Decorative crown calyx + 4 radial curving arms holding frosted globes + 1 top central globe
+  const calyx = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.38, 8), goldTrimMat);
+  calyx.position.y = 7.42;
+  g.add(calyx);
+
+  const globeGeo = new THREE.SphereGeometry(0.29, 10, 8);
+  const topGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), globeMat);
+  topGlobe.position.y = 8.45;
+  const topStem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.72, 6), goldTrimMat);
+  topStem.position.y = 7.9;
+  g.add(topStem, topGlobe);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 6), goldTrimMat);
+    arm.position.set(dx * 0.5, 7.65, dz * 0.5);
+    arm.rotation.z = -dx * 0.92;
+    arm.rotation.x = dz * 0.92;
+    g.add(arm);
+
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, 0.14, 8), goldTrimMat);
+    cup.position.set(dx * 0.95, 7.82, dz * 0.95);
+    const globe = new THREE.Mesh(globeGeo, globeMat);
+    globe.position.set(dx * 0.95, 8.12, dz * 0.95);
+    g.add(cup, globe);
+  }
+
+  return g;
+}
+
+/** Traditional hexagonal red-eave riverbank pavilion tucked beside the Weihe bridge abutment (ref photo) */
+function createRiverbankPavilion(
+  stoneMat: THREE.Material,
+  pillarMat: THREE.Material,
+  roofMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.2, 0.5, 6), stoneMat);
+  floor.position.y = 0.25;
+  floor.receiveShadow = true;
+  g.add(floor);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.4, 8), pillarMat);
+    col.position.set(Math.cos(a) * 3.8, 2.2, Math.sin(a) * 3.8);
+    col.castShadow = true;
+    g.add(col);
+  }
+  const eave1 = new THREE.Mesh(new THREE.ConeGeometry(5.6, 1.45, 6), roofMat);
+  eave1.position.y = 4.45;
+  eave1.castShadow = true;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.9, 6), pillarMat);
+  neck.position.y = 5.3;
+  const eave2 = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.85, 6), roofMat);
+  eave2.position.y = 6.55;
+  eave2.castShadow = true;
+  g.add(eave1, neck, eave2);
+  return g;
+}
+
+/**
+ * 北锚点：潍河大桥（北环路跨潍河 · Phase 3B 实景与展示级精修版）
+ * 严格融合 refs/weihe_bridge/濰河在諸城的部分_jpg.jpg 与 参考图/417_13.jpg（汤逊湖桥质感）：
+ * - 汉白玉雕花望柱与栏板、暖色花岗岩人行道、厚重混凝土边梁与锥形桥墩
+ * - 复古五球白玉兰华灯（两侧对称排列，黄昏/深夜暖光璀璨）+ 桥面花钵小品
+ * - 桥头石质纪念碑与桥名牌 + 南岸桥头红顶六角滨水观景亭与垂柳绿荫
  */
 export const weiheBridgeLandmark: LandmarkModule = {
   id: 'weihe_bridge',
   name: '潍河大桥',
-  excludeRadius: 60,
+  excludeRadius: 65,
 
   build(anchor: AnchorSpec): THREE.Group {
     const root = new THREE.Group();
     root.name = 'landmark_weihe_bridge';
-    root.position.set(anchor.x, 0, anchor.z);
+    // Center directly on the true OSM dual-carriageway Weihe Bridge centerline
+    // (Northbound [283.16,-3534.8]->[641.56,-3516.42] & Southbound [281.33,-3523.84]->[637.18,-3502.87])
+    root.position.set(460.8, 0, -3518.8);
+    root.rotation.y = Math.atan2(-20.97, 355.85); // Exact bridge heading along local +X
 
-    // Align local +X with the road direction through the anchor (from anchor.spawn.yaw)
-    const yaw = anchor.spawn.yaw;
-    const fx = -Math.sin(yaw);
-    const fz = -Math.cos(yaw);
-    root.rotation.y = Math.atan2(-fz, fx);
+    const L = 364;
+    const halfW = 15.6; // Cleanly spans both dual carriageways (25.9m total) + 2.5m outer granite walkways!
 
-    const L = 376; // bridge deck length along local X
-    const halfW = 9.6;
-
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xf2f0e9, roughness: 0.85 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.78 });
+    const marbleCarvedMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d8, roughness: 0.84 });
+    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xe6c8a8, roughness: 0.88 });
     const deckMat = new THREE.MeshStandardMaterial({ color: 0xb6bec7, roughness: 0.9 });
-    const pierMat = new THREE.MeshStandardMaterial({ color: 0xcdd3da, roughness: 0.9 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x46505b, roughness: 0.55, metalness: 0.45 });
+    const girderMat = new THREE.MeshStandardMaterial({ color: 0xc2c8d0, roughness: 0.88 });
+    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0xebe6db, roughness: 0.45, metalness: 0.35 });
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xc89b4b, roughness: 0.38, metalness: 0.65 });
+    const planterMat = new THREE.MeshStandardMaterial({ color: 0x7b6352, roughness: 0.82 });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x4b9955, roughness: 0.86 });
+    const redPillarMat = new THREE.MeshStandardMaterial({ color: 0x9b2d26, roughness: 0.65 });
+    const roofTileMat = new THREE.MeshStandardMaterial({ color: 0x5c3632, roughness: 0.68 });
+    const dividerMat = new THREE.MeshStandardMaterial({ color: 0xe9b836, roughness: 0.6 });
+
     const globeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff5da,
-      emissive: new THREE.Color(0xffd98a),
-      emissiveIntensity: 0.15,
-      roughness: 0.35,
+      color: 0xfff7e2,
+      emissive: new THREE.Color(0xffd782),
+      emissiveIntensity: 0.16,
+      roughness: 0.28,
     });
     const signMats: THREE.MeshStandardMaterial[] = [];
 
-    // Deck slab (top sits just under the arterial road ribbon so lane markings stay crisp on top)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.08, halfW * 2), deckMat);
-    deck.position.y = -0.02;
+    // 1. Structural deck slab (strictly under arterial road ribbon y=0.032 so lane markings stay razor crisp)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.1, halfW * 2), deckMat);
+    deck.position.y = -0.04;
     deck.receiveShadow = true;
     root.add(deck);
 
-    // Stone sidewalks flanking the carriageway
+    // Outer concrete fascia beams flanking the bridge edge (visible from river & side views)
     for (const sz of [-1, 1]) {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.1, 1.9), stoneMat);
-      walk.position.set(0, 0.0, sz * (halfW - 1.0));
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.72, 0.55), girderMat);
+      fascia.position.set(0, -0.34, sz * (halfW + 0.12));
+      root.add(fascia);
+    }
+
+    // Warm sunlit granite pedestrian sidewalks along both edges (reference image 417_13!)
+    for (const sz of [-1, 1]) {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.14, 2.35), sidewalkMat);
+      walk.position.set(0, 0.03, sz * (halfW - 1.2));
       walk.receiveShadow = true;
       root.add(walk);
-    }
 
-    // Balustrade: instanced posts + continuous rails/panels on both edges
-    const postCount = Math.floor(L / 4) + 1;
-    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1.1, 0.26), stoneMat, postCount * 2);
-    posts.castShadow = true;
-    const dummy = new THREE.Object3D();
-    let pi = 0;
-    for (let i = 0; i < postCount; i++) {
-      const x = -L / 2 + i * 4;
-      for (const sz of [-1, 1]) {
-        dummy.position.set(x, 0.6, sz * (halfW - 0.25));
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        posts.setMatrixAt(pi++, dummy.matrix);
-      }
-    }
-    posts.instanceMatrix.needsUpdate = true;
-    root.add(posts);
-
-    for (const sz of [-1, 1]) {
-      const z = sz * (halfW - 0.25);
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.14, 0.3), stoneMat);
-      topRail.position.set(0, 1.12, z);
-      root.add(topRail);
-
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.46, 0.08), stoneMat);
-      panel.position.set(0, 0.62, z);
-      root.add(panel);
-
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.26, 0.4), stoneMat);
-      curb.position.set(0, 0.15, z);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.16, 0.24), marbleMat);
+      curb.position.set(0, 0.06, sz * (halfW - 2.35));
       root.add(curb);
     }
 
-    // Bridge piers (kept clearly under the deck slab so no light band shows through the road)
-    for (const px of [-150, -90, -30, 30, 90, 150]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 17.5), pierMat);
-      pier.position.set(px, -0.1, 0);
-      root.add(pier);
+    // Low reflective dashed yellow central median bumpers seated cleanly in the gap between the dual decks
+    const dummy = new THREE.Object3D();
+    const bumperCount = 44;
+    const bumpers = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.1, 0.45), dividerMat, bumperCount);
+    for (let i = 0; i < bumperCount; i++) {
+      dummy.position.set(-L * 0.48 + i * 8.0, 0.05, -1.1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bumpers.setMatrixAt(i, dummy.matrix);
     }
+    bumpers.instanceMatrix.needsUpdate = true;
+    root.add(bumpers);
 
-    // Ornate three-globe street lamps (alternating sides every 36 m)
-    const globeGeo = new THREE.SphereGeometry(0.34, 10, 8);
-    for (let i = 0; i < 11; i++) {
-      const x = -180 + i * 36;
-      const sz = i % 2 === 0 ? 1 : -1;
-      const z = sz * (halfW - 0.75);
-      const lamp = new THREE.Group();
-      lamp.position.set(x, 0, z);
+    // 2. Carved White Marble Balustrade (汉白玉望柱 + 柱头莲花帽 + 雕花栏板)
+    const postSpacing = 3.2;
+    const postCount = Math.floor(L / postSpacing) + 1;
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 1.18, 0.28), marbleMat, postCount * 2);
+    const caps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.18, 8, 6), marbleMat, postCount * 2);
+    posts.castShadow = true;
 
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 7.4, 8), metalMat);
-      pole.position.y = 3.7;
-      pole.castShadow = true;
-      lamp.add(pole);
+    let pi = 0;
+    for (let i = 0; i < postCount; i++) {
+      const x = -L * 0.5 + i * postSpacing;
+      for (const sz of [-1, 1]) {
+        const z = sz * (halfW - 0.22);
+        dummy.position.set(x, 0.65, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        posts.setMatrixAt(pi, dummy.matrix);
 
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.0), metalMat);
-      arm.position.y = 7.25;
-      lamp.add(arm);
-
-      for (const gz of [-0.95, 0, 0.95]) {
-        const globe = new THREE.Mesh(globeGeo, globeMat);
-        globe.position.set(0, gz === 0 ? 8.05 : 7.5, gz);
-        lamp.add(globe);
+        dummy.position.set(x, 1.32, z);
+        dummy.scale.set(1, 0.82, 1);
+        dummy.updateMatrix();
+        caps.setMatrixAt(pi, dummy.matrix);
+        pi++;
       }
-      root.add(lamp);
+    }
+    posts.instanceMatrix.needsUpdate = true;
+    caps.instanceMatrix.needsUpdate = true;
+    root.add(posts, caps);
+
+    for (const sz of [-1, 1]) {
+      const z = sz * (halfW - 0.22);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.15, 0.3), marbleMat);
+      topRail.position.set(0, 1.16, z);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.54, 0.11), marbleCarvedMat);
+      panel.position.set(0, 0.66, z);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.28, 0.38), marbleMat);
+      plinth.position.set(0, 0.18, z);
+      root.add(topRail, panel, plinth);
     }
 
-    // Bridge name plates on stone plinths at both approaches (both sides)
+    // 3. Ornate 5-Globe Magnolia Bridge Lamps (symmetric pairs every 34m on both edges!)
+    for (let x = -170; x <= 170; x += 34) {
+      for (const sz of [-1, 1]) {
+        const lamp = createMagnoliaLamp(lampPoleMat, goldTrimMat, globeMat);
+        lamp.position.set(x, 0.08, sz * (halfW - 0.85));
+        root.add(lamp);
+      }
+    }
+
+    // Decorative classical stone flower urns lining the sidewalk between lamps (参考图/417_13!)
+    const urnCoords: [number, number][] = [];
+    for (let x = -153; x <= 153; x += 34) {
+      urnCoords.push([x, halfW - 1.95]);
+      urnCoords.push([x, -(halfW - 1.95)]);
+    }
+    const urnBase = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.24, 0.52, 10), planterMat, urnCoords.length);
+    const urnFoliage = new THREE.InstancedMesh(new THREE.SphereGeometry(0.38, 8, 6), shrubMat, urnCoords.length);
+    urnCoords.forEach(([ux, uz], i) => {
+      dummy.position.set(ux, 0.36, uz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      urnBase.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(ux, 0.72, uz);
+      dummy.scale.set(1.15, 0.72, 1.15);
+      dummy.updateMatrix();
+      urnFoliage.setMatrixAt(i, dummy.matrix);
+    });
+    urnBase.instanceMatrix.needsUpdate = true;
+    urnFoliage.instanceMatrix.needsUpdate = true;
+    root.add(urnBase, urnFoliage);
+
+    // 4. Bridge-head Stone Monuments & Nameplates at all 4 approaches
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const bx = sx * (L / 2 + 7);
-        const bz = sz * (halfW + 1.5);
-        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.3, 3.6), stoneMat);
-        plinth.position.set(bx, 1.15, bz);
-        plinth.castShadow = true;
-        root.add(plinth);
+        const bx = sx * (L * 0.5 + 8.5);
+        const bz = sz * (halfW + 1.4);
+        const stele = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.2, 4.0), marbleMat);
+        stele.position.set(bx, 1.6, bz);
+        stele.castShadow = true;
+        const steleCap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.35, 4.4), marbleCarvedMat);
+        steleCap.position.set(bx, 3.35, bz);
+        root.add(stele, steleCap);
 
-        const sign = createSignboard('潍河大桥', 'WEIHE RIVER BRIDGE', 3.1, 1.05, '#274b78', '#ffffff', '#e9d8a6');
-        sign.position.set(bx, 2.95, bz);
+        const sign = createSignboard('潍河大桥', 'WEIHE RIVER BRIDGE · 诸城', 3.4, 1.15, '#1e4a7a', '#fffaf0', '#ecc978');
+        sign.position.set(bx, 2.25, bz + sz * -0.01);
         sign.rotation.y = sz < 0 ? 0 : Math.PI;
         root.add(sign);
         signMats.push(sign.userData.signFrontMat);
       }
+    }
+
+    // 5. Riverside Hexagonal Pavilion & Lush Weeping Willows beside West Bank Abutment (from real Wikimedia photo!)
+    const pavilion = createRiverbankPavilion(marbleCarvedMat, redPillarMat, roofTileMat);
+    pavilion.position.set(-L * 0.5 + 16, 0, halfW + 16);
+    root.add(pavilion);
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x73553d, roughness: 0.92 });
+    const willowDark = new THREE.MeshStandardMaterial({ color: 0x4a9b53, roughness: 0.85 });
+    const willowHi = new THREE.MeshStandardMaterial({ color: 0x73c46c, roughness: 0.82 });
+    const willowCoords: [number, number, number][] = [
+      [-L * 0.5 + 4, halfW + 14, 1.35],
+      [-L * 0.5 + 24, halfW + 19, 1.25],
+      [-L * 0.5 - 6, halfW + 18, 1.4],
+      [-L * 0.5 + 8, -(halfW + 15), 1.3],
+      [L * 0.5 - 6, halfW + 15, 1.3],
+      [L * 0.5 - 6, -(halfW + 15), 1.3],
+    ];
+    const sphereMain = new THREE.SphereGeometry(2.1, 10, 8);
+    const spherePuff = new THREE.SphereGeometry(1.5, 9, 7);
+    for (const [wx, wz, sc] of willowCoords) {
+      const t = new THREE.Group();
+      t.position.set(wx, 0, wz);
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * sc, 0.36 * sc, 3.2 * sc, 6), trunkMat);
+      tr.position.y = 1.6 * sc;
+      const c1 = new THREE.Mesh(sphereMain, willowDark);
+      c1.position.y = 4.2 * sc;
+      c1.scale.set(1.25 * sc, 0.95 * sc, 1.25 * sc);
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(spherePuff, willowHi);
+      c2.position.set(0.8 * sc, 5.1 * sc, 0.5 * sc);
+      c2.scale.set(sc, 0.9 * sc, sc);
+      c2.castShadow = true;
+      t.add(tr, c1, c2);
+      root.add(t);
     }
 
     root.userData.globeMat = globeMat;
@@ -146,9 +306,9 @@ export const weiheBridgeLandmark: LandmarkModule = {
   onLightingChange(group: THREE.Group, preset: LightingPreset): void {
     const globe = group.userData.globeMat as THREE.MeshStandardMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
-    if (globe) globe.emissiveIntensity = preset === 'night' ? 2.4 : preset === 'dusk' ? 0.9 : 0.12;
+    if (globe) globe.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 1.1 : 0.14;
     signs?.forEach((m) => {
-      m.emissiveIntensity = preset === 'night' ? 0.75 : preset === 'dusk' ? 0.4 : 0.12;
+      m.emissiveIntensity = preset === 'night' ? 0.85 : preset === 'dusk' ? 0.45 : 0.14;
     });
   },
 };

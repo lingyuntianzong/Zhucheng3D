@@ -53,10 +53,12 @@ const VIEW_PRESETS = {
     { name: 'heping_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=night`, cam: { x: -328.0, y: 5.8, z: 537.0, lx: -286.0, ly: 5.2, lz: 522.0 } },
   ],
   weihe_bridge: [
+    { name: 'weihe_bridge_road_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=fly&lighting=dusk`, cam: { x: 318.0, y: 5.0, z: -3526.0, lx: 560.0, ly: 5.5, lz: -3512.0 } },
     { name: 'weihe_bridge_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=fly&lighting=dusk` },
   ],
   fengxiang_lakeside: [
     { name: 'fengxiang_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fengxiang_lakeside&view=fly&lighting=dusk` },
+    { name: 'fengxiang_promenade', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fengxiang_lakeside&view=fly&lighting=sunny`, cam: { x: 1030.0, y: 18.0, z: 2630.0, lx: 1180.0, ly: 20.0, lz: 2560.0 } },
   ],
   dinosaur_park: [
     { name: 'dinosaur_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=fly&lighting=sunny` },

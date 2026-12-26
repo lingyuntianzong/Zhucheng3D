@@ -4,32 +4,55 @@ import { createLandmarkFacadeMaterial, createSignboard } from './signage';
 import { LandmarkModule } from './types';
 
 /**
- * 南锚点：枫香湖畔（诸城市密州街道南环路 / 大源·枫香小镇组团，湖面位于小区西侧约 200 m）
- * 精修内容：社区入口标识 → 礼仪广场 → 滨湖木栈道（约 190 m 直抵枫香湖岸）→ 湖岸六角观景亭；
- * 东侧为暖陶色调高层住宅组团（17~24 层，对应枫香湖畔/凤庭园组团）与枫香树列。
+ * 南锚点：枫香湖畔（诸城市密州街道南环路 / 湖东一路 · Phase 3B 滨水展示级精修版）
+ * 对标 参考图/413_13.jpg 与 417_13.jpg 滨水画质：
+ * - 入口石景雕塑广场与「枫香湖畔」主标牌 → 滨水石栏杆漫步道 → 190m 亲水木栈道与暖光地灯 → 双檐六角观景亭
+ * - 17~24 层暖陶与米白高层住宅塔楼组团（带分层外挑阳台带、底部商业裙房、阶梯冠顶与温馨夜景窗灯）
+ * - 柔和双层多簇绯红/琥珀/金橙枫香树与滨湖绿树列（全面消除尖锐多面体树冠）
  */
 export const fengxiangLakesideLandmark: LandmarkModule = {
   id: 'fengxiang_lakeside',
   name: '枫香湖畔',
-  excludeRadius: 110,
+  excludeRadius: 112,
 
   build(anchor: AnchorSpec): THREE.Group {
     const root = new THREE.Group();
     root.name = 'landmark_fengxiang_lakeside';
     root.position.set(anchor.x, 0, anchor.z);
 
-    // Face the community entrance (+Z local) toward 湖东一路
+    // Local +Z faces 湖东一路; Local -X extends west toward Fengxiang Lake shore
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
     root.rotation.y = Math.atan2(dirX, dirZ);
 
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0xb78458, roughness: 0.85 });
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xeae5dc, roughness: 0.88 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xd9c9b2, roughness: 0.8 });
-    const roofTerracotta = new THREE.MeshStandardMaterial({ color: 0xc86d4c, roughness: 0.72 });
-    const mapleMat = new THREE.MeshStandardMaterial({ color: 0xd96b43, roughness: 0.86, flatShading: true });
-    const greenMat = new THREE.MeshStandardMaterial({ color: 0x62b46b, roughness: 0.88, flatShading: true });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x75523b, roughness: 0.92 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0xb67f52, roughness: 0.84 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xece7de, roughness: 0.84 });
+    const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b4, roughness: 0.86 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xf0ece4, roughness: 0.78 });
+    const roofTerracotta = new THREE.MeshStandardMaterial({ color: 0xc26142, roughness: 0.68 });
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x6b4534, roughness: 0.62 });
+    const poolWaterMat = new THREE.MeshStandardMaterial({ color: 0x3b96be, roughness: 0.18, metalness: 0.2 });
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x3f8446, roughness: 0.9 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x73523b, roughness: 0.92 });
+    const mapleDeep = new THREE.MeshStandardMaterial({ color: 0xc44a2c, roughness: 0.84 });
+    const mapleBright = new THREE.MeshStandardMaterial({ color: 0xe3813b, roughness: 0.82 });
+    const greenDeep = new THREE.MeshStandardMaterial({ color: 0x4b9d56, roughness: 0.85 });
+    const greenBright = new THREE.MeshStandardMaterial({ color: 0x72c26b, roughness: 0.82 });
+
+    const bollardLightMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3d4,
+      emissive: new THREE.Color(0xffc966),
+      emissiveIntensity: 0.2,
+      roughness: 0.3,
+    });
+    const podiumGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x325068,
+      emissive: new THREE.Color(0xffd794),
+      emissiveIntensity: 0.12,
+      roughness: 0.22,
+      metalness: 0.35,
+    });
+
     const signMats: THREE.MeshStandardMaterial[] = [];
     const facadeMats: THREE.MeshStandardMaterial[] = [];
 
@@ -39,131 +62,250 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
       return m;
     };
 
-    // --- Waterfront plaza (top kept just under road level)
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(58, 0.28, 72), stoneMat);
-    plaza.position.set(-8, -0.1, 0);
+    // ---------------- 1. Entrance Ceremonial Plaza & Reflecting Water Feature ----------------
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(62, 0.16, 76), stoneMat);
+    plaza.position.set(-8, -0.09, 0);
     plaza.receiveShadow = true;
     root.add(plaza);
 
-    // --- Lakeside boardwalk running west from the plaza all the way to the lake shore (x ≈ -215)
-    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(186, 0.42, 11), deckMat);
-    boardwalk.position.set(-130, 0.1, -14);
+    // Reflecting landscape pool in front of community entrance wall
+    const poolRim = new THREE.Mesh(new THREE.BoxGeometry(20, 0.32, 6.2), darkStoneMat);
+    poolRim.position.set(0, 0.16, 29.5);
+    const poolWater = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.22, 5.0), poolWaterMat);
+    poolWater.position.set(0, 0.22, 29.5);
+    root.add(poolRim, poolWater);
+
+    // Curved stone entrance monument wall & signboard
+    const signBase = new THREE.Mesh(new THREE.BoxGeometry(18.5, 1.4, 2.0), stoneMat);
+    signBase.position.set(0, 0.7, 34.2);
+    signBase.castShadow = true;
+    const signBack = new THREE.Mesh(new THREE.BoxGeometry(22.0, 4.4, 0.65), darkStoneMat);
+    signBack.position.set(0, 2.2, 33.4);
+    signBack.castShadow = true;
+    root.add(signBase, signBack);
+
+    const sign = createSignboard('枫香湖畔', 'FENGXIANG LAKESIDE · 诸城密州', 16.5, 3.2, '#8b3a28', '#fff8ee', '#f6cd76');
+    sign.position.set(0, 3.15, 34.0);
+    root.add(sign);
+    signMats.push(sign.userData.signFrontMat);
+
+    // Flanked manicured hedges at plaza entrance
+    for (const sx of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(14, 0.85, 2.2), hedgeMat);
+      h.position.set(sx * 19, 0.425, 34);
+      h.castShadow = true;
+      root.add(h);
+    }
+
+    // ---------------- 2. Lakeside Timber Boardwalk, Stone Balustrade & Warm Path Bollards ----------------
+    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(188, 0.36, 11.4), deckMat);
+    boardwalk.position.set(-130, 0.08, -14);
     boardwalk.receiveShadow = true;
     boardwalk.castShadow = true;
     root.add(boardwalk);
 
+    // Carved white stone posts & handrails along both boardwalk edges
+    const dummy = new THREE.Object3D();
+    const postCount = 48;
+    const postInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 1.05, 0.24), railMat, postCount * 2);
+    postInst.castShadow = true;
+    let pi = 0;
+    for (let i = 0; i < postCount; i++) {
+      const bx = -222 + i * 3.92;
+      for (const sz of [-1, 1]) {
+        dummy.position.set(bx, 0.65, -14 + sz * 5.45);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postInst.setMatrixAt(pi++, dummy.matrix);
+      }
+    }
+    postInst.instanceMatrix.needsUpdate = true;
+    root.add(postInst);
+
     for (const sz of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(186, 0.14, 0.18), railMat);
-      rail.position.set(-130, 1.0, -14 + sz * 5.35);
-      root.add(rail);
-      const mid = new THREE.Mesh(new THREE.BoxGeometry(186, 0.36, 0.08), railMat);
-      mid.position.set(-130, 0.6, -14 + sz * 5.35);
-      root.add(mid);
+      const rz = -14 + sz * 5.45;
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.14, 0.26), railMat);
+      topRail.position.set(-130, 1.12, rz);
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.42, 0.09), railMat);
+      midRail.position.set(-130, 0.65, rz);
+      root.add(topRail, midRail);
     }
 
-    // --- Hexagonal lakeside pavilion at the end of the boardwalk
+    // Warm glowing timber promenade bollard lights every 18m
+    const lampCount = 20;
+    const lampPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.13, 0.9, 8), bronzeMat, lampCount);
+    const lampBulbInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.1, 0.24, 8), bollardLightMat, lampCount);
+    let li = 0;
+    for (let i = 0; i < 10; i++) {
+      const bx = -210 + i * 19.5;
+      for (const sz of [-1, 1]) {
+        const bz = -14 + sz * 4.4;
+        dummy.position.set(bx, 0.68, bz);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        lampPostInst.setMatrixAt(li, dummy.matrix);
+
+        dummy.position.set(bx, 1.24, bz);
+        dummy.updateMatrix();
+        lampBulbInst.setMatrixAt(li, dummy.matrix);
+        li++;
+      }
+    }
+    lampPostInst.instanceMatrix.needsUpdate = true;
+    lampBulbInst.instanceMatrix.needsUpdate = true;
+    root.add(lampPostInst, lampBulbInst);
+
+    // ---------------- 3. Double-Tier Hexagonal Lakeside Viewing Pavilion (湖畔双檐六角亭) ----------------
     const pav = new THREE.Group();
-    pav.position.set(-218, 0.35, -14);
-    const pavFloor = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.6, 0.4, 6), deckMat);
-    pavFloor.position.y = 0.2;
-    pav.add(pavFloor);
+    pav.position.set(-222, 0.3, -14);
+    const pavDeck = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.6, 0.45, 6), deckMat);
+    pavDeck.position.y = 0.22;
+    pavDeck.receiveShadow = true;
+    pav.add(pavDeck);
+
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 4.4, 8), roofTerracotta);
-      col.position.set(Math.cos(a) * 6.6, 2.4, Math.sin(a) * 6.6);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 8), roofTerracotta);
+      col.position.set(Math.cos(a) * 7.2, 2.4, Math.sin(a) * 7.2);
       col.castShadow = true;
       pav.add(col);
+
+      // Perimeter wooden sitting bench between pillars
+      const bAng = a + Math.PI / 6;
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 0.72), deckMat);
+      bench.position.set(Math.cos(bAng) * 6.5, 0.92, Math.sin(bAng) * 6.5);
+      bench.rotation.y = -bAng + Math.PI * 0.5;
+      pav.add(bench);
     }
-    const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(8.4, 3.0, 6), roofTerracotta);
-    pavRoof.position.y = 4.4 + 1.5;
-    pavRoof.castShadow = true;
-    pav.add(pavRoof);
+    const lowerEave = new THREE.Mesh(new THREE.ConeGeometry(9.6, 2.2, 6), roofTerracotta);
+    lowerEave.position.y = 5.5;
+    lowerEave.castShadow = true;
+    const pavNeck = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.1, 1.35, 6), bronzeMat);
+    pavNeck.position.y = 6.95;
+    const upperEave = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.7, 6), roofTerracotta);
+    upperEave.position.y = 8.8;
+    upperEave.castShadow = true;
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bollardLightMat);
+    lantern.position.y = 4.1;
+    pav.add(lowerEave, pavNeck, upperEave, lantern);
     root.add(pav);
 
-    // --- Community entrance sculpture & signage facing the road
-    const signBase = new THREE.Mesh(new THREE.BoxGeometry(17, 1.4, 2.2), stoneMat);
-    signBase.position.set(0, 0.7, 34);
-    signBase.castShadow = true;
-    root.add(signBase);
-
-    const sign = createSignboard('枫香湖畔', 'FENGXIANG LAKESIDE · ZHUCHENG', 16, 3.4, '#8f3f2b', '#fff8ef', '#f7cf78');
-    sign.position.set(0, 3.3, 34);
-    root.add(sign);
-    signMats.push(sign.userData.signFrontMat);
-
-    // --- Warm-toned lakeside residential towers (realistic 17~24 storeys)
+    // ---------------- 4. Warm Terracotta & Travertine High-Rise Lakeside Towers (17~24F) ----------------
     const towerSpecs: { x: number; z: number; w: number; d: number; h: number; rows: number }[] = [
-      { x: 18, z: -26, w: 26, d: 16, h: 56, rows: 17 }, // ~3.3 m per storey
+      { x: 18, z: -26, w: 26, d: 15.5, h: 56, rows: 17 },
       { x: 24, z: 8, w: 28, d: 16, h: 79, rows: 24 },
-      { x: 14, z: 42, w: 24, d: 15, h: 66, rows: 20 },
-      { x: 48, z: -4, w: 24, d: 15, h: 72, rows: 22 },
+      { x: 15, z: 42, w: 24, d: 15, h: 66, rows: 20 },
+      { x: 50, z: -4, w: 24, d: 15, h: 72, rows: 22 },
     ];
     for (const t of towerSpecs) {
-      const wide = facade('#f0e0cf', '#6f92ad', t.rows, 8);
-      const narrow = facade('#f0e0cf', '#6f92ad', t.rows, 4);
+      const wide = facade('#f1e2d2', '#698da8', t.rows, 8);
+      const narrow = facade('#eee0cf', '#698da8', t.rows, 4);
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(t.w, t.h, t.d),
         [narrow, narrow, stoneMat, stoneMat, wide, wide],
       );
-      body.position.set(t.x, t.h / 2, t.z);
+      body.position.set(t.x, t.h * 0.5, t.z);
       body.castShadow = true;
       body.receiveShadow = true;
       root.add(body);
 
-      // Warm terracotta crown roof + slim parapet
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(t.w + 1.6, 2.2, t.d + 1.6), roofTerracotta);
+      // Architectural balcony ribbon bands every 4 floors for realistic depth
+      for (let fy = 12; fy < t.h - 4; fy += 13.2) {
+        const ribbon = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.7, 0.45, t.d + 0.7), stoneMat);
+        ribbon.position.set(t.x, fy, t.z);
+        root.add(ribbon);
+      }
+
+      // Ground-floor podium with glazed community lobby/retail
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(t.w + 3.6, 4.2, t.d + 3.6), darkStoneMat);
+      podium.position.set(t.x, 2.1, t.z);
+      podium.receiveShadow = true;
+      const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(t.w + 3.85, 2.8, t.d + 3.85), podiumGlassMat);
+      lobbyGlass.position.set(t.x, 1.8, t.z);
+      root.add(podium, lobbyGlass);
+
+      // Warm terracotta crown cornice + stepped rooftop mechanical penthouse
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(t.w + 1.8, 2.2, t.d + 1.8), roofTerracotta);
       crown.position.set(t.x, t.h + 1.1, t.z);
       crown.castShadow = true;
-      root.add(crown);
-
-      // Podium band at the base
-      const podium = new THREE.Mesh(new THREE.BoxGeometry(t.w + 4, 3.2, t.d + 4), stoneMat);
-      podium.position.set(t.x, 1.6, t.z);
-      podium.receiveShadow = true;
-      root.add(podium);
+      const penthouse = new THREE.Mesh(new THREE.BoxGeometry(t.w * 0.56, 3.4, t.d * 0.56), stoneMat);
+      penthouse.position.set(t.x, t.h + 3.8, t.z);
+      const pentRoof = new THREE.Mesh(new THREE.BoxGeometry(t.w * 0.62, 0.7, t.d * 0.62), roofTerracotta);
+      pentRoof.position.set(t.x, t.h + 5.7, t.z);
+      root.add(crown, penthouse, pentRoof);
     }
 
-    // --- Maple-accent trees lining the lakeside promenade and plaza
-    const treePos: [number, number, boolean][] = [
-      [-36, -24, true],
-      [-58, -22, true],
-      [-86, -22, true],
-      [-112, -6, true],
-      [-140, -22, true],
-      [-168, -8, true],
-      [-194, -22, false],
-      [-30, 22, true],
-      [-10, 22, false],
-      [10, 22, true],
-      [-32, 4, false],
-      [14, -6, true],
+    // ---------------- 5. Lush Multi-Lobe Smooth Crimson Maple (枫香) & Lakeside Trees ----------------
+    const treePos: [number, number, boolean, number][] = [
+      [-34, -24, true, 1.15],
+      [-56, -23, true, 1.25],
+      [-84, -23, true, 1.1],
+      [-112, -5, true, 1.2],
+      [-140, -23, true, 1.15],
+      [-168, -6, true, 1.25],
+      [-196, -23, false, 1.2],
+      [-30, 22, true, 1.1],
+      [-12, 22, false, 1.05],
+      [12, 22, true, 1.15],
+      [-34, 4, false, 1.2],
+      [10, -8, true, 1.15],
+      [-46, 14, true, 1.1],
+      [-70, -4, false, 1.15],
     ];
-    for (const [tx, tz, isMaple] of treePos) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.4, 6), trunkMat);
-      trunk.position.set(tx, 1.2, tz);
-      root.add(trunk);
 
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(2.3, 0), isMaple ? mapleMat : greenMat);
-      crown.position.set(tx, 3.8, tz);
-      crown.scale.set(1.05, 1.2, 1.05);
-      crown.castShadow = true;
-      root.add(crown);
-    }
+    const sphereMain = new THREE.SphereGeometry(1.85, 10, 8);
+    const spherePuff = new THREE.SphereGeometry(1.35, 9, 7);
+    treePos.forEach(([tx, tz, isMaple, sc], idx) => {
+      const t = new THREE.Group();
+      t.position.set(tx, 0, tz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * sc, 0.32 * sc, 2.7 * sc, 7), trunkMat);
+      trunk.position.y = 1.35 * sc;
+      t.add(trunk);
+
+      const c1 = new THREE.Mesh(sphereMain, isMaple ? mapleDeep : greenDeep);
+      c1.position.y = 3.65 * sc;
+      c1.scale.set(1.15 * sc, 0.92 * sc, 1.15 * sc);
+      c1.castShadow = true;
+      t.add(c1);
+
+      const ang = idx * 1.4;
+      const c2 = new THREE.Mesh(spherePuff, isMaple ? mapleBright : greenBright);
+      c2.position.set(Math.cos(ang) * 0.72 * sc, 4.55 * sc, Math.sin(ang) * 0.72 * sc);
+      c2.scale.set(0.96 * sc, 0.88 * sc, 0.96 * sc);
+      c2.castShadow = true;
+      t.add(c2);
+
+      const c3 = new THREE.Mesh(spherePuff, isMaple ? mapleBright : greenBright);
+      c3.position.set(-Math.cos(ang) * 0.65 * sc, 4.15 * sc, -Math.sin(ang) * 0.65 * sc);
+      c3.scale.set(0.84 * sc, 0.8 * sc, 0.84 * sc);
+      c3.castShadow = true;
+      t.add(c3);
+
+      root.add(t);
+    });
 
     root.userData.windowMats = facadeMats;
+    root.userData.podiumGlassMat = podiumGlassMat;
+    root.userData.bollardLightMat = bollardLightMat;
     root.userData.signMats = signMats;
     return root;
   },
 
   onLightingChange(group: THREE.Group, preset: LightingPreset): void {
     const wins = group.userData.windowMats as THREE.MeshStandardMaterial[] | undefined;
+    const podium = group.userData.podiumGlassMat as THREE.MeshStandardMaterial | undefined;
+    const bollard = group.userData.bollardLightMat as THREE.MeshStandardMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
-    const e = preset === 'night' ? 1.1 : preset === 'dusk' ? 0.42 : 0.0;
+
+    const e = preset === 'night' ? 1.12 : preset === 'dusk' ? 0.45 : 0.0;
     wins?.forEach((m) => {
       m.emissiveIntensity = e;
     });
+    if (podium) podium.emissiveIntensity = preset === 'night' ? 1.2 : preset === 'dusk' ? 0.52 : 0.1;
+    if (bollard) bollard.emissiveIntensity = preset === 'night' ? 2.5 : preset === 'dusk' ? 1.1 : 0.16;
     signs?.forEach((m) => {
-      m.emissiveIntensity = preset === 'night' ? 0.9 : preset === 'dusk' ? 0.42 : 0.16;
+      m.emissiveIntensity = preset === 'night' ? 0.95 : preset === 'dusk' ? 0.48 : 0.16;
     });
   },
 };

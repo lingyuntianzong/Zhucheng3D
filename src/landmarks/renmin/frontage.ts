@@ -10,6 +10,7 @@ export interface Block {
   west:number; east:number; front:number; south?:boolean; shops:Shop[];
   height:number; depth:number; wall:number; style:'stone'|'band'|'grille'|'market'|'gold'|'arcade';
   steps?:number;
+  roofAC?:boolean; // Keep equipment behind the roof edge on advertising facades.
 }
 
 // One local lettering atlas per block. No photos, contacts, or street-view tiles go into the renderer.
@@ -125,6 +126,21 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
   f.box(counter,0,floor+.48,-depth+.98,width*.55,.96,.75,'box');
   f.box(0xf4e7cb,0,floor+.992,-depth+.98,width*.56,.08,.83);
   f.box(frame,.48,floor+1.27,-depth+.94,.68,.48,.09);
+  // Indicative window displays on the two jewellery bays, behind the panes.
+  if(kind==='gold') for(const side of [-1,1]) {
+    const u=side*(half+gap/2)/2, w=half-gap/2-.78;
+    f.box(0x623d30,u,floor+.39,-.69,w,.78,.87,'box');
+    f.box(brass,u,floor+.8,-.69,w+.05,.055,.91);
+    f.box(0x80242c,u,floor+.85,-.69,w-.07,.055,.83);
+    for(let j=-1;j<=1;j++) {
+      const a=u+j*w*.31, y=floor+(j===0?1.22:1.09);
+      f.box(ivory,a,(floor+.87+y)/2,-.71,.32,y-floor-.87,.22);
+      f.box(ivory,a,y,-.71,.49,.24,.27);
+      for(const s of [-1,1]) f.k.rod(0xfacb56,f.at(a+s*.19,y+.12,-.56),f.at(a,y-.09,-.56),.014);
+      f.box(0xf5b93e,a,y-.12,-.55,.06,.085,.03);
+    }
+    f.box(0xffecc6,u,floor+2.51,-.61,w,.055,.14,'lit');
+  }
   if(kind==='clothes') {
     f.box(iron,half*.48,floor+1.92,-2.3,2.6,.072,.075);
     for(let j=-3;j<=3;j++)f.box(f.k.pick([0xd56055,0xfff7ec,0x573c4a,0x346571]),half*.48+j*.32,floor+1.34,-2.3,.27,1,.46);
@@ -172,9 +188,10 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
       for(let i=0;i<cols;i++) f.box(k.pick(windowColors),(i+.5-cols/2)*width/cols,y,-depth-.05,width/cols*.62,level*.53,.13,'flat');
     }
     if(style==='market') {
-      f.box(0xe0dfcf,width*.35,h0+1.02,.41,1.12,.72,.62);
-      for(let i=0;i<4;i++)f.box(iron,width*.35,h0+.8+i*.15,.732,1,.053,.05,'flat');
-      f.box(k.pick([0x9b3034,0x355886,0xbb8044]),0,floor+2.85,.89,width*.9,.13,1.82);
+      const acY=b.roofAC?height+.59:h0+1.02, acZ=b.roofAC?-2.1:.41;
+      f.box(0xe0dfcf,width*.35,acY,acZ,1.12,.72,.62);
+      for(let i=0;i<4;i++)f.box(iron,width*.35,acY-.22+i*.15,acZ+.322,1,.053,.05,'flat');
+      f.box(k.pick([0x9b3034,0x355886,0xbb8044]),0,floor+2.62,.55,width*.9,.095,1.08);
     } else if(style==='stone'||style==='grille') {
       for(let i=0;i<6;i++)f.box(sill,(i/6-.5)*width,(height+h0)/2,.029,.028,height-h0,.038,'flat');
       f.box(0x6a615b,0,height-3.7,.12,width*.72,5.13,.22);

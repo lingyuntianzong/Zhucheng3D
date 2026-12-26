@@ -21,7 +21,7 @@ export const east: Block[] = [
 export const square:Block[]=[
   {west:-452,east:-385,front:501,depth:54,height:20.8,wall:0xe1cba8,style:'grille',steps:3,shops:[
     ['联德手机连锁',0xe9bc54,'phone'],['衣世界服装超市',blue,'clothes'],['服装超市',blue,'clothes'],['好想来 品牌零食',red,'food'],['好想来',red,'food']]},
-  {west:-575,east:-458,front:493,depth:53,height:25.2,wall:0xc9baa8,style:'stone',shops:[
+  {west:-575,east:-458,front:493,depth:53,height:25.2,wall:0xc9baa8,style:'stone',steps:3,shops:[
     ['中国移动  5G',blue,'phone'],['联德手机',red,'phone'],['vivo',0x244ba6,'phone'],['八方通讯',coal,'phone'],['中国电信',blue,'phone'],['HONOR',0x282f3d,'phone'],['oppo',0x414642,'phone'],['HUAWEI',coal,'phone'],['家居生活',tea]]},
   {west:-445,east:-385,front:553,south:true,depth:37,height:15.2,wall:0xd8d0bf,style:'arcade',shops:[
     ['惠丰大厦',0x6e4437],['佰思特购物广场',red,'clothes'],['服 饰',0x284a5a,'clothes'],['鞋 城',coal,'clothes']]},
@@ -32,7 +32,7 @@ export const square:Block[]=[
 // 0005 02:42–05:54. Unreadable fascias use a category rather than an invented brand.
 export const westGate:Block[]=[
   {west:-651,east:-604,front:503,depth:24,height:16.1,wall:0xeee9dd,style:'band',steps:1,shops:[
-    ['小米之家',paper,'phone'],['oppo',paper,'phone'],['通讯',coal,'phone'],['手机维修',red,'phone']]},
+    ['小米之家',paper,'phone'],['oppo',paper,'phone'],['电讯',coal,'phone'],['手机维修',red,'phone']]},
   {west:-708,east:-653,front:506,depth:17,height:11.3,wall:0xd4c3ac,style:'market',steps:3,shops:[
     ['5元3件',red],['2元商品',0xe9bc54],['香甜糯  中国好栗子',tea,'food'],['阳光名酒行',0x95252f,'food'],['日用百货',blue],['针织',0x94606a,'clothes']]},
   {west:-742,east:-710,front:503,depth:23,height:14.5,wall:0xe8decf,style:'band',shops:[
@@ -45,9 +45,9 @@ export const westGate:Block[]=[
 
 // 0005 05:54–08:06 & 0010 facing back east. Leave the central market alley open.
 export const market:Block[]=[
-  {west:-808,east:-766,front:498,depth:20,height:9.3,wall:0xe2d6c6,style:'market',shops:[
-    ['家纺',0x337c76],['电子配锁',red],['金 银 珠 宝',0x962728,'gold'],['珠宝',0x76222a,'gold']]},
-  {west:-876,east:-822,front:496,depth:28,height:10.2,wall:0xcdad63,style:'market',shops:[
+  {west:-808,east:-766,front:498,roofAC:true,depth:20,height:9.3,wall:0xe2d6c6,style:'market',shops:[
+    ['家纺',0x337c76],['电子配锁',red],['金 银 珠 宝',0x962728,'gold'],['首饰加工',0x76222a,'gold']]},
+  {west:-876,east:-822,front:496,roofAC:true,depth:28,height:10.2,wall:0xcdad63,style:'market',shops:[
     ['千禧家纺',paper],['床上用品',blue],['窗帘',0x703948],['针 织',tea,'clothes'],['服饰',0x722628,'clothes']]},
   {west:-917,east:-880,front:494,depth:15,height:7.9,wall:0xe2d7bf,style:'band',shops:[
     ['布 艺',0x325885],['百货',red],['小商品',0x784a37]]},

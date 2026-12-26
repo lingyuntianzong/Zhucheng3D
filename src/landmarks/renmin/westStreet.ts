@@ -67,7 +67,14 @@ function car(k:Kit,l:Letters,x:number,z:number,proxies:BuildingTuple[]) {
       k.rod(0xa2a8aa,f.at(s*.97,.49,v),f.at(s*.99,.49,v),.19);
     }
   }
-  f.box(0x24519c,0,.75,2.21,.46,.16,.04);
+  for(const side of [-1,1]) {
+    f.box(0x24519c,0,.75,side*2.21,.46,.16,.04);
+    f.box(0x25282a,0,.557,side*2.215,1.42,.147,.048);
+    f.box(paint,side*.955,1.21,.84,.21,.103,.18);
+    f.box(paint,side*.857,1.035,-.14,.049,.086,2.59);
+    for(const z of [-1.43,1.1])f.box(paint,side*.846,1.35,z,.073,.62,.109);
+    for(const z of [-.94,.23])f.box(0xc4c3ba,side*.922,.987,z,.029,.052,.19);
+  }
 }
 function crossing(k:Kit,l:Letters,x:number,half:number,street:string) {
   const z=medianZ(x);
@@ -125,6 +132,11 @@ export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:numbe
       const blind=hedge?4.15:approach?1.62:3.05;
       k.box(0xbbb6ad,x,.019,curb+s*depth/2,2.035,.283,depth+.025,'box',a);
       k.box(0xd9d6cb,x,.086,curb+s*.09,1.98,.171,.192,'flat',a);
+      // Large paving slabs between the rail and the market entrance.
+      if(hedge&&depth>6) {
+        k.box(0x928a80,x,.165,curb-(depth+6)/2,.025,.012,depth-6,'flat',a);
+        for(let j=7;j<depth;j++)k.box(0x9c9489,x,.165,curb-j,2.01,.012,.022,'flat',a);
+      }
       const walk=Math.min(depth,hedge?6:approach?3.14:5.58);
       for(let j=0;j<4;j++) {
         const u=x+(j-1.5)*.5;
@@ -152,11 +164,23 @@ export function westStreet(k:Kit,l:Letters,blocks:Block[],west:number,east:numbe
     const s=new Face(k,l,-883,508.4,pi/2);
     s.box(iron,0,1.62,0,.078,3.1,.078,'box');s.text(0,2.59,.09,1.26,1.09,'非机动车\n下车推行',0xeeeeea,0x245899);
   }
+  // Leave a continuous tactile strip and a 2.6 m front aisle at Xiaomi.
+  // Angled parking in the apron is offset from the four door axes.
+  if(west===-762) {
+    for(const split of [-615.75,-627.5,-639.25]) {
+      for(const dx of [-1.52,1.52])car(k,l,split+dx,508.38,proxies);
+      if(clearVerge(split,505.8,true))avenue(k,split,505.8,.91,true);
+    }
+    for(let i=0;i<3;i++) {
+      const px=-615.75-i*11.75;
+      for(const s of [-1,1])k.box(0xe5e1ce,px+s*3.1,.174,508.36,.082,.015,4.98,'flat',-.24);
+    }
+  }
   if(west===-582) {
     for(let i=0;i<33;i++) {
       const x=-468-i*3.04;
       if(i%7!==3)car(k,l,x,500,proxies);
-      if(i%5!==2)car(k,l,x,edgeZ(x)-5.1,proxies);
+      if(i%5!==2)car(k,l,x,edgeZ(x)-5.82,proxies);
     }
     for(const x of [-460,-511,-570])stall(k,l,x,504.6);
   }

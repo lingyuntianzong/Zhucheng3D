@@ -441,6 +441,18 @@ function createAnimatedWaterMaterial(): {
         float specSharp = pow(ndh, 210.0) * 1.25;
         waterCol += uSunColor * (specPillar + specBroad + specSharp);
 
+        // 0010: the narrow Fuqi channel reads dark green under the trees,
+        // with short cross-ripples rather than the open lake's cyan swells.
+        float fuqi = 1.0 - smoothstep(200.0, 390.0, length(p - vec2(-986., 418.)));
+        if (fuqi > 0.0) {
+          float capillary = sin(p.y*18.0 + p.x*3.8 + 2.8*uTime + 1.2*sin(p.x*7.1+p.y*2.6));
+          capillary *= cos(p.x*10.0 - p.y*5.3 - 1.4*uTime);
+          float ripple = capillary * (1.0-smoothstep(34.,135.,length(cameraPosition-vWorldPos)));
+          vec3 shade = mix(uDeepColor*vec3(.47,.72,.46), uSkyColor*vec3(.44,.51,.52),
+                           clamp(fresnel*.63 + ripple*.17 + h0*.045,0.,1.));
+          waterCol = mix(waterCol, shade + uSunColor*(specBroad+specSharp)*.65, fuqi*.94);
+        }
+
         // Distance atmospheric fog matching scene.fog
         float dist = length(cameraPosition - vWorldPos);
         float fogFactor = smoothstep(uFogNear, uFogFar, dist);

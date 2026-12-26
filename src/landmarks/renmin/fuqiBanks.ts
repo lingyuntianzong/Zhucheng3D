@@ -107,6 +107,16 @@ function solar(k: Kit, x: number, z: number) {
 
 export function addFuqiBanks(k: Kit, facades: T.MeshStandardMaterial[]) {
   apartments(k,facades); leafMaterial(k);
+  // Blue floating modules visible to the left in 0010-007. Decorative, not
+  // a walkable platform. Seat them on the river, independent of the arch.
+  for(const [x,z,yaw] of [[-1004,484,-.31],[-993,480,-.19]]) {
+    const y=terrainField.getWaterSurfaceY(x,z)-terrainField.getHeight(x,z);
+    k.box(0x223555,x,y+.04,z,1.22,.34,4.36,'trim',yaw);
+    for(let i=-2;i<=2;i++) {
+      const v=i*.854;
+      k.box(0x2449ae,x+v*Math.sin(yaw),y+.23,z+v*Math.cos(yaw),1.16,.11,.829,'trim',yaw);
+    }
+  }
   // Follow the bends of waterPolys[0], stopping short of the bridge. Keep the
   // new landscaping in the strip between the water and both riverside roads.
   const roads = [

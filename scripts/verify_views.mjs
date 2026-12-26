@@ -62,6 +62,7 @@ const VIEW_PRESETS = {
   ],
   dinosaur_park: [
     { name: 'dinosaur_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=fly&lighting=sunny` },
+    { name: 'dinosaur_museum', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=fly&lighting=sunny`, cam: { x: -1375.0, y: 16.0, z: -1158.0, lx: -1343.0, ly: 13.0, lz: -1098.0 } },
   ],
   weihe_park: [
     { name: 'weihe_park_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_park&view=fly&lighting=sunny` },

@@ -14,4 +14,5 @@ export interface LandmarkModule {
   excludeRadius: number;
   build(anchor: AnchorSpec): THREE.Group;
   onLightingChange?(group: THREE.Group, preset: LightingPreset): void;
+  updateTime?(group: THREE.Group, elapsedSeconds: number): void;
 }

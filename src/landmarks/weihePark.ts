@@ -117,19 +117,22 @@ export const weiheParkLandmark: LandmarkModule = {
     basin.position.y = 0.2;
     fountain.add(basin);
 
-    const jetGeo = new THREE.ConeGeometry(0.5, 1, 6);
+    const jetGeo = new THREE.ConeGeometry(0.46, 1, 8);
+    const animatedJets: { mesh: THREE.Mesh; baseH: number; phase: number }[] = [];
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
-      const h = i % 2 === 0 ? 4.2 : 2.6;
+      const h = i % 2 === 0 ? 4.4 : 2.8;
       const jet = new THREE.Mesh(jetGeo, jetMat);
       jet.scale.set(1, h, 1);
       jet.position.set(Math.cos(a) * 8.5, 0.4 + h * 0.5, Math.sin(a) * 8.5);
       fountain.add(jet);
+      animatedJets.push({ mesh: jet, baseH: h, phase: i * 0.55 });
     }
     const centerJet = new THREE.Mesh(jetGeo, jetMat);
-    centerJet.scale.set(1.6, 7.5, 1.6);
-    centerJet.position.set(0, 0.4 + 3.75, 0);
+    centerJet.scale.set(1.6, 7.6, 1.6);
+    centerJet.position.set(0, 0.4 + 3.8, 0);
     fountain.add(centerJet);
+    animatedJets.push({ mesh: centerJet, baseH: 7.6, phase: 0 });
     root.add(fountain);
 
     // --- 观光平台: timber viewing platform + boardwalk toward the Weihe river (south-west)
@@ -211,9 +214,13 @@ export const weiheParkLandmark: LandmarkModule = {
     }
 
     if (trees.length > 0) {
-      const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.38, 2.6, 6), trunkMat, trees.length);
-      const crownInst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2, 0), leafMat, trees.length);
-      crownInst.castShadow = true;
+      const leafSmooth = new THREE.MeshStandardMaterial({ color: 0x4ca057, roughness: 0.84 });
+      const leafSmoothHi = new THREE.MeshStandardMaterial({ color: 0x74c66d, roughness: 0.82 });
+      const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.36, 2.6, 6), trunkMat, trees.length);
+      const crownBase = new THREE.InstancedMesh(new THREE.SphereGeometry(1.9, 10, 8), leafSmooth, trees.length);
+      const crownTop = new THREE.InstancedMesh(new THREE.SphereGeometry(1.38, 9, 7), leafSmoothHi, trees.length);
+      crownBase.castShadow = true;
+      crownTop.castShadow = true;
       const col = new THREE.Color();
       trees.forEach(([tx, tz, sc], i) => {
         dummy.position.set(tx, 1.3 * sc, tz);
@@ -222,20 +229,52 @@ export const weiheParkLandmark: LandmarkModule = {
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(tx, 4.1 * sc, tz);
-        dummy.scale.set(sc * 1.08, sc * 1.3, sc * 1.08);
+        dummy.position.set(tx, 3.85 * sc, tz);
+        dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
         dummy.updateMatrix();
-        crownInst.setMatrixAt(i, dummy.matrix);
+        crownBase.setMatrixAt(i, dummy.matrix);
 
-        col.setHex(i % 3 === 0 ? 0x4e9f58 : i % 3 === 1 ? 0x63b86c : 0x7ac47a);
-        crownInst.setColorAt(i, col);
+        dummy.position.set(tx + Math.cos(i) * 0.68 * sc, 4.8 * sc, tz + Math.sin(i) * 0.68 * sc);
+        dummy.scale.set(sc * 0.96, sc * 0.88, sc * 0.96);
+        dummy.updateMatrix();
+        crownTop.setMatrixAt(i, dummy.matrix);
+
+        col.setHex(i % 3 === 0 ? 0x4b9e56 : i % 3 === 1 ? 0x5fb266 : 0x469250);
+        crownBase.setColorAt(i, col);
       });
       trunkInst.instanceMatrix.needsUpdate = true;
-      crownInst.instanceMatrix.needsUpdate = true;
-      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-      root.add(trunkInst, crownInst);
+      crownBase.instanceMatrix.needsUpdate = true;
+      crownTop.instanceMatrix.needsUpdate = true;
+      if (crownBase.instanceColor) crownBase.instanceColor.needsUpdate = true;
+      root.add(trunkInst, crownBase, crownTop);
     }
 
+    // Timber park benches & warm promenade lamps on the waterfront viewing deck
+    const lampBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfff5dc,
+      emissive: new THREE.Color(0xffd27a),
+      emissiveIntensity: 0.14,
+      roughness: 0.3,
+    });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a3138, roughness: 0.5, metalness: 0.5 });
+    for (const off of [-18, -6, 6, 18]) {
+      const bx = deckCenter.x + Math.cos(deckRot) * off;
+      const bz = deckCenter.y - Math.sin(deckRot) * off;
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.72), deckMat);
+      bench.position.set(bx, 0.45, bz);
+      bench.rotation.y = deckRot;
+      bench.castShadow = true;
+      root.add(bench);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.8, 8), ironMat);
+      post.position.set(bx + Math.sin(deckRot) * 6.8, 2.0, bz + Math.cos(deckRot) * 6.8);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampBulbMat);
+      globe.position.set(bx + Math.sin(deckRot) * 6.8, 4.05, bz + Math.cos(deckRot) * 6.8);
+      root.add(post, globe);
+    }
+
+    root.userData.animatedJets = animatedJets;
+    root.userData.lampBulbMat = lampBulbMat;
     root.userData.jetMat = jetMat;
     root.userData.signMats = signMats;
     return root;
@@ -243,10 +282,22 @@ export const weiheParkLandmark: LandmarkModule = {
 
   onLightingChange(group: THREE.Group, preset: LightingPreset): void {
     const jet = group.userData.jetMat as THREE.MeshStandardMaterial | undefined;
+    const lamp = group.userData.lampBulbMat as THREE.MeshStandardMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
-    if (jet) jet.emissiveIntensity = preset === 'night' ? 1.3 : preset === 'dusk' ? 0.55 : 0.1;
+    if (jet) jet.emissiveIntensity = preset === 'night' ? 1.35 : preset === 'dusk' ? 0.58 : 0.1;
+    if (lamp) lamp.emissiveIntensity = preset === 'night' ? 2.4 : preset === 'dusk' ? 0.9 : 0.12;
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.9 : preset === 'dusk' ? 0.42 : 0.15;
     });
+  },
+
+  updateTime(group: THREE.Group, elapsedSeconds: number): void {
+    const jets = group.userData.animatedJets as { mesh: THREE.Mesh; baseH: number; phase: number }[] | undefined;
+    if (!jets) return;
+    for (const j of jets) {
+      const h = j.baseH * (0.78 + 0.24 * Math.sin(elapsedSeconds * 2.6 + j.phase));
+      j.mesh.scale.y = h;
+      j.mesh.position.y = 0.4 + h * 0.5;
+    }
   },
 };

@@ -231,10 +231,77 @@ function makeStegosaurus(color: number, scale: number): THREE.Group {
   return g;
 }
 
+/** Properly articulated low-poly Sinoceratops (诸城中国角龙雕塑) with iconic frill & nasal horn */
+function makeSinoceratops(color: number, scale: number): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.64, metalness: 0.12, flatShading: true });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xe8e0cf, roughness: 0.55, flatShading: true });
+  const frillRimMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color).lerp(new THREE.Color(0xc9623b), 0.4),
+    roughness: 0.62,
+    flatShading: true,
+  });
+
+  addSculpturePlinth(g, 6.0, 10.2);
+  const dino = new THREE.Group();
+  dino.position.y = 0.55;
+
+  // Stocky horned-dinosaur body
+  const pHip = new THREE.Vector3(0, 2.75, -1.6);
+  const pChest = new THREE.Vector3(0, 2.95, 1.4);
+  const pHead = new THREE.Vector3(0, 2.65, 3.2);
+  const pBeak = new THREE.Vector3(0, 2.2, 4.55);
+  addSegment(dino, pHip, pChest, 1.35, 1.5, mat, 10);
+  addSegment(dino, pChest, pHead, 1.15, 0.92, mat, 9);
+  addSegment(dino, pHead, pBeak, 0.85, 0.42, mat, 8);
+
+  // Broad decorative bony neck frill (头盾) + nasal & brow horns
+  const frill = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.45, 0.28, 8), frillRimMat);
+  frill.rotation.x = 1.05;
+  frill.position.set(0, 3.65, 2.35);
+  dino.add(frill);
+
+  const nasalHorn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.05, 6), hornMat);
+  nasalHorn.rotation.x = 0.35;
+  nasalHorn.position.set(0, 2.95, 4.05);
+  dino.add(nasalHorn);
+
+  for (const sx of [-0.45, 0.45]) {
+    const browHorn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 6), hornMat);
+    browHorn.rotation.x = 0.55;
+    browHorn.rotation.z = sx * -0.2;
+    browHorn.position.set(sx, 3.35, 3.35);
+    dino.add(browHorn);
+  }
+
+  // Tapered tail & 4 sturdy legs
+  addSegment(dino, pHip, new THREE.Vector3(0, 2.25, -4.1), 1.05, 0.45, mat);
+  addSegment(dino, new THREE.Vector3(0, 2.25, -4.1), new THREE.Vector3(0, 1.75, -6.0), 0.45, 0.16, mat);
+  for (const [lx, lz] of [
+    [-1.1, 1.3],
+    [1.1, 1.3],
+    [-1.1, -1.5],
+    [1.1, -1.5],
+  ]) {
+    addSegment(dino, new THREE.Vector3(lx, 2.5, lz), new THREE.Vector3(lx, 0.2, lz), 0.54, 0.44, mat);
+  }
+
+  g.add(dino);
+  g.scale.setScalar(scale);
+  g.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return g;
+}
+
 /**
- * 城市公园地标：诸城恐龙公园 + 诸城恐龙博物馆
+ * 城市公园地标：诸城恐龙公园 + 诸城恐龙博物馆（Phase 3B 实景精修版）
  * 博物馆位于锚点东南约 188 m（OSM: 36.00988°N, 119.39008°E），
- * 以白色台地金字塔造型（三阶退台 + 玻璃金字塔顶）示意“平视如金字塔、俯瞰八龙环抱”。
+ * 三阶退台金字塔主馆配玻璃幕墙竖框、屋顶立体钢架大字、玻璃金字塔肋条与石阶入口；
+ * 西侧草坪陈列诸城长颈龙、暴龙、剑龙与中国角龙，树冠升级为柔和双层多簇风格化树冠。
  */
 export const dinosaurParkLandmark: LandmarkModule = {
   id: 'dinosaur_park',
@@ -287,7 +354,7 @@ export const dinosaurParkLandmark: LandmarkModule = {
     t3.position.y = 20.5;
     museum.add(t3);
 
-    // Glass pyramid crown
+    // Glass pyramid crown + white steel diagonal skylight ribs
     const pyramid = new THREE.Mesh(
       new THREE.ConeGeometry(11.5, 6.5, 4),
       new THREE.MeshStandardMaterial({
@@ -303,16 +370,49 @@ export const dinosaurParkLandmark: LandmarkModule = {
     pyramid.position.y = 24 + 3.25;
     museum.add(pyramid);
 
-    // Entrance porch + museum signboard
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(15, 5.4, 7), wallMat);
-    porch.position.set(0, 2.7, 24);
-    museum.add(porch);
-    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.6, 8.4), roofMat);
-    porchRoof.position.set(0, 5.6, 24);
-    museum.add(porchRoof);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.38, metalness: 0.45 });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.28, 13.4, 0.28), steelMat);
+      rib.position.set(Math.cos(a) * 5.75, 24 + 3.25, Math.sin(a) * 5.75);
+      rib.rotation.y = -a;
+      rib.rotation.z = 1.05;
+      museum.add(rib);
+    }
 
-    const sign = createSignboard('诸城恐龙博物馆', 'ZHUCHENG DINOSAUR MUSEUM', 13.5, 2.2, '#1f4d7a', '#ffffff', '#f0c869');
-    sign.position.set(0, 8.1, 21.4);
+    // Vertical architectural curtain-wall mullions on the main entrance facade (Wuhan style!)
+    for (let mxPos = -18; mxPos <= 18; mxPos += 4.5) {
+      const m1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 9.0, 0.28), steelMat);
+      m1.position.set(mxPos, 4.5, 21.12);
+      museum.add(m1);
+    }
+    for (let mxPos = -14; mxPos <= 14; mxPos += 4.6) {
+      const m2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 8.0, 0.26), steelMat);
+      m2.position.set(mxPos, 13.0, 15.6);
+      museum.add(m2);
+    }
+
+    // Entrance porch, wide stone steps, steel-truss rooftop signboard
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(16, 5.4, 7.5), wallMat);
+    porch.position.set(0, 2.7, 24.2);
+    museum.add(porch);
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.65, 9.2), roofMat);
+    porchRoof.position.set(0, 5.65, 24.4);
+    museum.add(porchRoof);
+    for (let s = 0; s < 4; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(17.5 + s * 1.1, 0.28, 0.85), roofMat);
+      step.position.set(0, 0.14 + (3 - s) * 0.24, 28.4 + s * 0.72);
+      museum.add(step);
+    }
+
+    // Steel truss legs elevating the museum rooftop title sign above tier 2
+    for (const lx of [-6.2, -2.0, 2.0, 6.2]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 6), steelMat);
+      leg.position.set(lx, 17.8, 15.2);
+      museum.add(leg);
+    }
+    const sign = createSignboard('诸城恐龙博物馆', 'ZHUCHENG DINOSAUR MUSEUM', 15.5, 2.4, '#1b4978', '#ffffff', '#f5cb69');
+    sign.position.set(0, 19.3, 15.4);
     museum.add(sign);
     signMats.push(sign.userData.signFrontMat);
 
@@ -375,6 +475,7 @@ export const dinosaurParkLandmark: LandmarkModule = {
     addDino(makeSauropod(0x3f7a5a, 1.0), -75, -30, 0.7);
     addDino(makeTrex(0x6b4a36, 1.0), -105, 30, -0.5);
     addDino(makeStegosaurus(0x55775e, 1.0), -55, 70, 1.15);
+    addDino(makeSinoceratops(0x6c5e4c, 1.05), -42, 16, 0.45);
     addDino(makeSauropod(0x4b8a63, 0.55), -118, -66, -0.3);
 
     // ---------------- Trees (instanced) avoiding pond & paths ----------------
@@ -396,30 +497,40 @@ export const dinosaurParkLandmark: LandmarkModule = {
     }
 
     if (trees.length > 0) {
-      const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.36, 2.4, 6), trunkMat, trees.length);
-      const crownInst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 0), leafMat, trees.length);
-      crownInst.castShadow = true;
+      const leafSmooth = new THREE.MeshStandardMaterial({ color: 0x4fa359, roughness: 0.84 });
+      const leafSmoothHi = new THREE.MeshStandardMaterial({ color: 0x74c66d, roughness: 0.82 });
+      const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.34, 2.5, 6), trunkMat, trees.length);
+      const crownBase = new THREE.InstancedMesh(new THREE.SphereGeometry(1.75, 10, 8), leafSmooth, trees.length);
+      const crownTop = new THREE.InstancedMesh(new THREE.SphereGeometry(1.28, 9, 7), leafSmoothHi, trees.length);
+      crownBase.castShadow = true;
+      crownTop.castShadow = true;
       const dummy = new THREE.Object3D();
       const col = new THREE.Color();
       trees.forEach(([tx, tz, sc], i) => {
-        dummy.position.set(tx, 1.2 * sc, tz);
+        dummy.position.set(tx, 1.25 * sc, tz);
         dummy.rotation.set(0, i * 1.1, 0);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(tx, 3.7 * sc, tz);
-        dummy.scale.set(sc * 1.05, sc * 1.25, sc * 1.05);
+        dummy.position.set(tx, 3.55 * sc, tz);
+        dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
         dummy.updateMatrix();
-        crownInst.setMatrixAt(i, dummy.matrix);
+        crownBase.setMatrixAt(i, dummy.matrix);
 
-        col.setHex(i % 3 === 0 ? 0x4e9f58 : i % 3 === 1 ? 0x5eb065 : 0x6cbf6a);
-        crownInst.setColorAt(i, col);
+        dummy.position.set(tx + Math.cos(i) * 0.65 * sc, 4.45 * sc, tz + Math.sin(i) * 0.65 * sc);
+        dummy.scale.set(sc * 0.96, sc * 0.88, sc * 0.96);
+        dummy.updateMatrix();
+        crownTop.setMatrixAt(i, dummy.matrix);
+
+        col.setHex(i % 3 === 0 ? 0x4b9e56 : i % 3 === 1 ? 0x5aa85f : 0x44914f);
+        crownBase.setColorAt(i, col);
       });
       trunkInst.instanceMatrix.needsUpdate = true;
-      crownInst.instanceMatrix.needsUpdate = true;
-      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-      root.add(trunkInst, crownInst);
+      crownBase.instanceMatrix.needsUpdate = true;
+      crownTop.instanceMatrix.needsUpdate = true;
+      if (crownBase.instanceColor) crownBase.instanceColor.needsUpdate = true;
+      root.add(trunkInst, crownBase, crownTop);
     }
 
     root.userData.facades = facades;

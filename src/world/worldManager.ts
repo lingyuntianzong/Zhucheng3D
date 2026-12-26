@@ -93,6 +93,9 @@ export class WorldManager {
 
   updateTime(elapsedSeconds: number): void {
     this.materials.updateTime(elapsedSeconds);
+    for (const { mod, group } of this.landmarkInstances) {
+      mod.updateTime?.(group, elapsedSeconds);
+    }
   }
 
   getLoadedChunkCount(): number {

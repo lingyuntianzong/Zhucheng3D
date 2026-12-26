@@ -367,6 +367,9 @@ export class WorldManager {
       }
     }
 
+    // Baidu's 西关大街 / 市场街 junction labels and the westbound street plates put
+    // the name change at 市场街, not 和平街 as in the older GIS export.
+    if (bestName === '人民西路' && x > -754) bestName = '人民东路';
     return { roadName: bestName || '诸城城区道路', district };
   }
 }

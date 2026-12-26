@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
 import { terrainField } from './terrain';
+import { trafficRoads } from './renminRoad';
 
 interface RoadPath {
   pts: [number, number][];
   cum: number[];
   total: number;
   isMajor: boolean;
+  oneWay: boolean;
 }
 
 type VehicleKind = 'sedan' | 'suv' | 'bus' | 'truck';
@@ -91,7 +93,7 @@ export class TrafficSystem {
 
     const paths: RoadPath[] = [];
     let totalRoadMeters = 0;
-    for (const r of manifest.minimap.roads) {
+    for (const r of trafficRoads(manifest.minimap.roads)) {
       if (r.pts.length < 2) continue;
       const isMajor = r.tier === 'arterial' || r.tier === 'secondary';
       const minLen = isMajor ? 210 : 350;
@@ -102,7 +104,7 @@ export class TrafficSystem {
         cum.push(total);
       }
       if (total >= minLen) {
-        paths.push({ pts: r.pts, cum, total, isMajor });
+        paths.push({ pts: r.pts, cum, total, isMajor, oneWay:r.oneWay });
         totalRoadMeters += total;
       }
     }
@@ -112,10 +114,10 @@ export class TrafficSystem {
     let seed = 1;
     let totalSpawned = 0;
     for (const path of paths) {
-      const carsOnPath = Math.max(1, Math.min(8, Math.round(path.total / desiredSpacing)));
+      const carsOnPath = Math.max(1, Math.min(path.oneWay ? 32 : 8, Math.round(path.total / (path.oneWay ? 165 : desiredSpacing))));
       const step = path.total / carsOnPath;
       for (let k = 0; k < carsOnPath && totalSpawned < maxCars; k++) {
-        const dir: 1 | -1 = (k + seed) % 2 === 0 ? 1 : -1;
+        const dir: 1 | -1 = path.oneWay || (k + seed) % 2 === 0 ? 1 : -1;
         // Maintain generous spacing along each lane to avoid bunched spawns
         const jitter = ((seed * 67) % Math.max(24, Math.floor(step * 0.45)));
         const dist = (k * step + jitter) % path.total;
@@ -317,8 +319,9 @@ export class TrafficSystem {
 
     const rx = -fz;
     const rz = fx;
-    const px = x1 + dx * t + rx * LANE_OFFSET;
-    const pz = z1 + dz * t + rz * LANE_OFFSET;
+    const lane = p.oneWay ? (v.kind === 'sedan' ? -3.6 : .35) : LANE_OFFSET;
+    const px = x1 + dx * t + rx * lane;
+    const pz = z1 + dz * t + rz * lane;
     const py = terrainField.getHeight(px, pz);
     const pyAhead = terrainField.getHeight(px + fx * 3.0, pz + fz * 3.0);
     const pyRight = terrainField.getHeight(px + rx * 1.6, pz + rz * 1.6);

@@ -115,7 +115,7 @@ function createIntersectionAsphaltTexture(tier: RoadTier): THREE.CanvasTexture {
   return tex;
 }
 
-function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
+function createRoadTexture(tier: RoadTier, oneWay = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -143,7 +143,7 @@ function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
   ctx.fillRect(192, 0, 22, 256);
 
   // Crisp pale granite sidewalks / curbs along both edges
-  const curbW = tier === 'local' ? 14 : 18;
+  const curbW = oneWay ? 0 : tier === 'local' ? 14 : 18;
   ctx.fillStyle = '#e3e8ec';
   ctx.fillRect(0, 0, curbW, 256);
   ctx.fillRect(256 - curbW, 0, curbW, 256);
@@ -158,7 +158,7 @@ function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
   // Inner curb shadow line
   ctx.fillStyle = '#a4aeb8';
   ctx.fillRect(curbW - 3, 0, 3, 256);
-  ctx.fillRect(256 - curbW, 0, 3, 256);
+  if (!oneWay) ctx.fillRect(256 - curbW, 0, 3, 256);
 
   // Road shoulder white edge lines
   if (tier !== 'local') {
@@ -168,7 +168,12 @@ function createRoadTexture(tier: RoadTier): THREE.CanvasTexture {
   }
 
   // Center & lane markings
-  if (tier === 'arterial' || tier === 'secondary') {
+  if (oneWay) {
+    // Two motor lanes and a continuous shoulder marking on the right for e-bikes.
+    ctx.fillStyle = 'rgba(244,243,225,.91)';
+    ctx.fillRect(181, 0, 3, 256);
+    ctx.fillRect(88, 18, 3, 106);
+  } else if (tier === 'arterial' || tier === 'secondary') {
     ctx.fillStyle = '#f3be3e';
     ctx.fillRect(123, 0, 3.5, 256);
     ctx.fillRect(129.5, 0, 3.5, 256);
@@ -526,6 +531,7 @@ export interface WorldMaterials {
   ground: THREE.MeshStandardMaterial;
   water: THREE.ShaderMaterial;
   park: THREE.MeshStandardMaterial;
+  oneWay: THREE.MeshStandardMaterial;
   roads: Record<RoadTier, THREE.MeshStandardMaterial>;
   intersections: Record<RoadTier, THREE.MeshStandardMaterial>;
   buildingSide: THREE.MeshStandardMaterial;
@@ -754,6 +760,7 @@ export function createWorldMaterials(): WorldMaterials {
     water: waterObj.material,
     park,
     roads,
+    oneWay: new THREE.MeshStandardMaterial({ map: createRoadTexture('secondary', true), roughness: .9 }),
     intersections,
     buildingSide,
     buildingPolySide,

@@ -3,6 +3,7 @@ import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } 
 import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
 import { buildChunkRoadDetails } from './roadDetails';
 import { terrainField } from './terrain';
+import { medianBed, onRenmin, underFuqi } from './renminRoad';
 
 const ROAD_Y_OFFSET: Record<RoadTier, number> = {
   local: 0.004,
@@ -55,6 +56,8 @@ export function buildRibbonGeometry(
   uvRepeatMeters: number,
   staggerPerItem = false,
   isWaterSurface = false,
+  sampleGround = (x:number,z:number) => terrainField.getHeight(x,z),
+  maxChord = 16,
 ): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -63,7 +66,7 @@ export function buildRibbonGeometry(
   let vertOffset = 0;
 
   const sampleY = (x: number, z: number, offset: number): number =>
-    isWaterSurface ? terrainField.getWaterSurfaceY(x, z) + offset : terrainField.getHeight(x, z) + offset;
+    isWaterSurface ? terrainField.getWaterSurfaceY(x, z) + offset : sampleGround(x, z) + offset;
 
   for (let itemIdx = 0; itemIdx < polylines.length; itemIdx++) {
     const item = polylines[itemIdx];
@@ -78,8 +81,8 @@ export function buildRibbonGeometry(
       const dz = rawPts[i][1] - prev[1];
       const d = Math.hypot(dx, dz);
       if (d < 0.25) continue;
-      if (d > 16 && terrainField.isLoaded()) {
-        const sub = Math.ceil(d / 16);
+      if (d > maxChord && terrainField.isLoaded()) {
+        const sub = Math.ceil(d / maxChord);
         for (let s = 1; s <= sub; s++) {
           pts.push([prev[0] + (dx * s) / sub, prev[1] + (dz * s) / sub]);
         }
@@ -446,6 +449,7 @@ function buildIntersectionDecks(
       if (distPointToSegSq(ix, iz, a) > maxDistA * maxDistA) continue;
       if (distPointToSegSq(ix, iz, b) > maxDistB * maxDistB) continue;
 
+      if (underFuqi(ix, iz)) continue; // The two towpaths pass beneath the bridge.
       // Skip bridge over non-bridge unless they truly connect near an endpoint
       if (a.bridge !== b.bridge) {
         const nearEndA = t < 0.08 || t > 0.92;
@@ -1275,9 +1279,24 @@ export function buildChunkMesh(
     collector: [],
     local: [],
   };
+  const divided: RoadFeature[] = [], towpaths: RoadFeature[] = [];
   for (const r of data.roads) {
-    roadsByTier[r.tier].push({ pts: r.pts, width: r.width });
+    if (onRenmin(r) && r.tier === 'secondary') divided.push(r);
+    else if (!r.name && r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z))) towpaths.push(r);
+    else roadsByTier[r.tier].push({ pts: r.pts, width: r.width });
   }
+  const addRoad = (geom:THREE.BufferGeometry|null,mat:THREE.Material,name:string) => {
+    if (!geom) return;
+    ownedGeoms.push(geom);
+    const mesh = new THREE.Mesh(geom,mat);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  if (divided.length) addRoad(buildRibbonGeometry(divided,.024,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
+  if (gx === -1 && gz === 0) addRoad(buildRibbonGeometry([medianBed()],.016,10),materials.intersections.secondary,'renmin_median_bed');
+  if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,.014,14,false,false,
+    (x,z) => terrainField.getLandHeight(x,z),5),materials.roads.collector,'fuqi_towpath');
   (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
     const list = roadsByTier[tier];
     if (list.length === 0) return;

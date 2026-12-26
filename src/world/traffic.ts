@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
+import { TrafficDetails, passengerShell, pairedLights } from './trafficDetails';
 import { terrainField } from './terrain';
 import { trafficRoads, underFuqi } from './renminRoad';
 
+import { ROAD_Y_OFFSET } from './roadSurface';
+
 interface RoadPath {
+  surfaceOffset: number;
   pts: [number, number][];
   cum: number[];
   total: number;
@@ -34,6 +38,7 @@ const SEDAN_COLORS = [
   0x5a7394,
   0xe87c1e, // Higher city taxi share
 ];
+const isTaxi = (index:number) => SEDAN_COLORS[index % SEDAN_COLORS.length] === 0xe87c1e;
 const SUV_COLORS = [0x2c3440, 0xebeff3, 0x3b5978, 0x6c7580, 0x7c4a3a, 0x375f4d];
 const BUS_COLORS = [0x1c8b78, 0x2272b8, 0x2e9a62]; // Iconic Zhucheng green & sky-blue urban buses
 const TRUCK_CAB_COLORS = [0x1c58a6, 0xc22f28, 0xe8edf2]; // Iconic blue/red Chinese freight trucks (ref IMG_20260905_102416.jpg!)
@@ -42,7 +47,7 @@ const LANE_OFFSET = 2.4;
 
 /**
  * High-performance InstancedMesh AI traffic (Phase 3D):
- * Up to 520 vehicles across 3 realistic Zhucheng vehicle classes (Sedans, SUVs, Zhucheng City Buses)
+ * Up to 520 sedans (including taxis), SUVs, buses and trucks
  * with dynamic density scaling and dusk/night auto headlights + taillights.
  */
 export class TrafficSystem {
@@ -69,6 +74,7 @@ export class TrafficSystem {
 
   private density: TrafficDensity = 'normal';
   private activeRatio = 0.78;
+  private readonly details?: TrafficDetails;
   private readonly dummy = new THREE.Object3D();
 
   constructor(manifest: WorldManifest, maxCars = 520) {
@@ -105,7 +111,7 @@ export class TrafficSystem {
         cum.push(total);
       }
       if (total >= minLen) {
-        paths.push({ pts: r.pts, cum, total, isMajor, oneWay:r.oneWay,
+        paths.push({ surfaceOffset:ROAD_Y_OFFSET[r.tier], pts: r.pts, cum, total, isMajor, oneWay:r.oneWay,
           bank: r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z)) });
         totalRoadMeters += total;
       }
@@ -119,7 +125,8 @@ export class TrafficSystem {
       const carsOnPath = Math.max(1, Math.min(path.oneWay ? 32 : 8, Math.round(path.total / (path.oneWay ? 165 : desiredSpacing))));
       const step = path.total / carsOnPath;
       for (let k = 0; k < carsOnPath && totalSpawned < maxCars; k++) {
-        const dir: 1 | -1 = path.oneWay || (k + seed) % 2 === 0 ? 1 : -1;
+        // Both k and seed advance every spawn. Their sum never changes parity.
+        const dir: 1 | -1 = path.oneWay || seed % 2 === 0 ? 1 : -1;
         // Maintain generous spacing along each lane to avoid bunched spawns
         const jitter = ((seed * 67) % Math.max(24, Math.floor(step * 0.45)));
         const dist = (k * step + jitter) % path.total;
@@ -156,12 +163,16 @@ export class TrafficSystem {
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.16 });
     const cabinMat = new THREE.MeshStandardMaterial({ color: 0x26394c, roughness: 0.2, metalness: 0.35 });
-    const lightBarGeo = new THREE.BoxGeometry(1.62, 0.17, 0.12);
+    const lightBarGeo = pairedLights();
+    const taxi=this.sedans.filter((_,i)=>isTaxi(i)).length;
+    this.details=new TrafficDetails(this.group, { taxi, sedan:this.sedans.length-taxi,
+      suv:this.suvs.length, bus:this.buses.length, truck:this.trucks.length });
     const col = new THREE.Color();
 
     if (this.sedans.length > 0) {
-      const sb = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, 0.6, 4.28), bodyMat, this.sedans.length);
-      const sc = new THREE.InstancedMesh(new THREE.BoxGeometry(1.56, 0.48, 2.02), cabinMat, this.sedans.length);
+      const shell = passengerShell(false);
+      const sb = new THREE.InstancedMesh(shell.paint, bodyMat, this.sedans.length);
+      const sc = new THREE.InstancedMesh(shell.glass, cabinMat, this.sedans.length);
       sb.castShadow = true;
       sb.receiveShadow = true;
       sb.frustumCulled = false;
@@ -177,8 +188,9 @@ export class TrafficSystem {
     }
 
     if (this.suvs.length > 0) {
-      const ub = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 0.78, 4.65), bodyMat, this.suvs.length);
-      const uc = new THREE.InstancedMesh(new THREE.BoxGeometry(1.76, 0.62, 2.75), cabinMat, this.suvs.length);
+      const shell = passengerShell(true);
+      const ub = new THREE.InstancedMesh(shell.paint, bodyMat, this.suvs.length);
+      const uc = new THREE.InstancedMesh(shell.glass, cabinMat, this.suvs.length);
       ub.castShadow = true;
       ub.receiveShadow = true;
       ub.frustumCulled = false;
@@ -239,6 +251,11 @@ export class TrafficSystem {
 
     this.setDensity('normal');
     this.update(0.016);
+  }
+
+  /** Snapshot of rendered near-field batches for matching street-level QA views. */
+  getNearbyTraffic() {
+    return this.details?.snapshot() ?? [];
   }
 
   getDensity(): TrafficDensity {
@@ -330,15 +347,16 @@ export class TrafficSystem {
     const pyRight = surface.call(terrainField,px + rx * 1.6, pz + rz * 1.6);
     const pyLeft = surface.call(terrainField,px - rx * 1.6, pz - rz * 1.6);
     const pitch = Math.atan2(pyAhead - py, 3.0);
-    const roll = Math.atan2(pyLeft - pyRight, 3.2);
+    const roll = Math.atan2(pyRight - pyLeft, 3.2);
     const yaw = Math.atan2(-fx, -fz);
-    return { px, py, pz, fx, fz, yaw, pitch, roll };
+    return { px, py:py+p.surfaceOffset, pz, fx, fz, yaw, pitch, roll };
   }
 
-  update(dt: number): void {
+  update(dt: number, camera?: THREE.Vector3): void {
     if (!this.headInst || !this.tailInst) return;
     const clampedDt = Math.min(dt, 0.05);
     const d = this.dummy;
+    this.details?.begin();
     let lightIdx = 0;
 
     // 1. Sedans
@@ -347,6 +365,7 @@ export class TrafficSystem {
       const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.sedans[i], clampedDt);
       d.rotation.order = 'YXZ';
       d.rotation.set(pitch, yaw, roll);
+      this.details?.place(isTaxi(i) ? 'taxi' : 'sedan',d,px,py,pz,camera);
       d.scale.set(1, 1, 1);
 
       d.position.set(px, py + 0.52, pz);
@@ -373,6 +392,7 @@ export class TrafficSystem {
       const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.suvs[i], clampedDt);
       d.rotation.order = 'YXZ';
       d.rotation.set(pitch, yaw, roll);
+      this.details?.place('suv',d,px,py,pz,camera);
       d.scale.set(1, 1, 1);
 
       d.position.set(px, py + 0.65, pz);
@@ -400,6 +420,7 @@ export class TrafficSystem {
       const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.buses[i], clampedDt);
       d.rotation.order = 'YXZ';
       d.rotation.set(pitch, yaw, roll);
+      this.details?.place('bus',d,px,py,pz,camera);
       d.scale.set(1, 1, 1);
 
       d.position.set(px, py + 1.48, pz);
@@ -427,6 +448,7 @@ export class TrafficSystem {
       const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.trucks[i], clampedDt);
       d.rotation.order = 'YXZ';
       d.rotation.set(pitch, yaw, roll);
+      this.details?.place('truck',d,px,py,pz,camera);
       d.scale.set(1, 1, 1);
 
       d.position.set(px + fx * 3.45, py + 1.45 + Math.sin(pitch) * 3.45, pz + fz * 3.45);
@@ -448,6 +470,7 @@ export class TrafficSystem {
       lightIdx++;
     }
 
+    this.details?.finish();
     if (this.sedanBody) this.sedanBody.instanceMatrix.needsUpdate = true;
     if (this.sedanCabin) this.sedanCabin.instanceMatrix.needsUpdate = true;
     if (this.suvBody) this.suvBody.instanceMatrix.needsUpdate = true;

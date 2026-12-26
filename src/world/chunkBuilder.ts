@@ -7,12 +7,7 @@ import { terrainField } from './terrain';
 import { addUrbanTrees } from './urbanTrees';
 import { medianBed, onRenmin, underFuqi } from './renminRoad';
 
-const ROAD_Y_OFFSET: Record<RoadTier, number> = {
-  local: 0.004,
-  collector: 0.014,
-  secondary: 0.024,
-  arterial: 0.034,
-};
+import { ROAD_Y_OFFSET } from './roadSurface';
 
 const INTERSECTION_Y_OFFSET: Record<RoadTier, number> = {
   local: 0.009,
@@ -1296,9 +1291,9 @@ export function buildChunkMesh(
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  if (divided.length) addRoad(buildRibbonGeometry(divided,.024,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
+  if (divided.length) addRoad(buildRibbonGeometry(divided,ROAD_Y_OFFSET.secondary,8,true,false,undefined,3),materials.oneWay,'renmin_lanes');
   if (gx === -1 && gz === 0) addRoad(buildRibbonGeometry([medianBed()],.016,10),materials.intersections.secondary,'renmin_median_bed');
-  if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,.014,14,false,false,
+  if (towpaths.length) addRoad(buildRibbonGeometry(towpaths,ROAD_Y_OFFSET.collector,14,false,false,
     (x,z) => terrainField.getBankHeight(x,z),2),materials.roads.collector,'fuqi_towpath');
   (['local', 'collector', 'secondary', 'arterial'] as RoadTier[]).forEach((tier) => {
     const list = roadsByTier[tier];

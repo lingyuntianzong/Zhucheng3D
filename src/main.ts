@@ -31,6 +31,7 @@ declare global {
     };
     __ZHUCHENG_WORLD__?: {
       countByName: (name: string) => number;
+      nearbyTraffic: () => ReturnType<TrafficSystem['getNearbyTraffic']>;
     };
   }
 }
@@ -87,6 +88,7 @@ async function bootstrap() {
   });
   scene.add(world.root);
   window.__ZHUCHENG_WORLD__ = {
+    nearbyTraffic: () => traffic.getNearbyTraffic(),
     countByName: (name: string) => {
       let count = 0;
       world.root.traverse((obj) => {
@@ -447,7 +449,7 @@ async function bootstrap() {
     const inInterior = onFootActive && !!playerState.activeInteriorId;
     if (app.classList.contains('driving') !== drivingActive) app.classList.toggle('driving', drivingActive);
     world.updateStreaming(focus.x, focus.z);
-    traffic.update(dt);
+    traffic.update(dt, camCtrl.camera.position);
     vehicle.updateLocalBuildingColliders((x, z, r) => world.getNearbyBuildings(x, z, r, true));
     world.updateTime(elapsedSec);
     lighting.updateTime(elapsedSec);

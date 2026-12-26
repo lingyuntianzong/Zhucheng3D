@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BuildingPolyFeature, BuildingTuple, ChunkData, RoadFeature, RoadTier } from '../types/world';
 import { computeCorridorBuildingTint, computeRoofTileColor, WorldMaterials } from './materials';
 import { buildChunkRoadDetails } from './roadDetails';
+import { terrainField } from './terrain';
 
 const ROAD_Y_OFFSET: Record<RoadTier, number> = {
   local: 0.004,
@@ -53,6 +54,7 @@ export function buildRibbonGeometry(
   yLevel: number,
   uvRepeatMeters: number,
   staggerPerItem = false,
+  isWaterSurface = false,
 ): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -60,16 +62,28 @@ export function buildRibbonGeometry(
   const indices: number[] = [];
   let vertOffset = 0;
 
+  const sampleY = (x: number, z: number, offset: number): number =>
+    isWaterSurface ? terrainField.getWaterSurfaceY(x, z) + offset : terrainField.getHeight(x, z) + offset;
+
   for (let itemIdx = 0; itemIdx < polylines.length; itemIdx++) {
     const item = polylines[itemIdx];
     const rawPts = item.pts;
     if (rawPts.length < 2) continue;
 
-    // Deduplicate near-coincident consecutive vertices
+    // Deduplicate near-coincident vertices AND subdivide long segments (> 16m) so roads & rivers hug real DEM slopes smoothly!
     const pts: [number, number][] = [rawPts[0]];
     for (let i = 1; i < rawPts.length; i++) {
       const prev = pts[pts.length - 1];
-      if (Math.hypot(rawPts[i][0] - prev[0], rawPts[i][1] - prev[1]) >= 0.25) {
+      const dx = rawPts[i][0] - prev[0];
+      const dz = rawPts[i][1] - prev[1];
+      const d = Math.hypot(dx, dz);
+      if (d < 0.25) continue;
+      if (d > 16 && terrainField.isLoaded()) {
+        const sub = Math.ceil(d / 16);
+        for (let s = 1; s <= sub; s++) {
+          pts.push([prev[0] + (dx * s) / sub, prev[1] + (dz * s) / sub]);
+        }
+      } else {
         pts.push(rawPts[i]);
       }
     }
@@ -77,7 +91,7 @@ export function buildRibbonGeometry(
 
     const hw = item.width * 0.5;
     // Tiny deterministic stagger within each tier prevents z-fighting if two same-tier ribbons ever graze
-    const y = staggerPerItem ? yLevel + (itemIdx % 7) * 0.00026 : yLevel;
+    const yOff = staggerPerItem ? yLevel + (itemIdx % 7) * 0.00026 : yLevel;
 
     const segCount = pts.length - 1;
     const tx: number[] = new Array(segCount);
@@ -103,10 +117,14 @@ export function buildRibbonGeometry(
     // Build smooth mitered strip where bends are gentle; split with an asphalt filler disc on sharp hairpins
     let stripStartVert = vertOffset;
     const pushPair = (px: number, pz: number, offX: number, offZ: number, vCoord: number) => {
-      positions.push(
-        px - offX, y, pz - offZ,
-        px + offX, y, pz + offZ,
-      );
+      const lx = px - offX;
+      const lz = pz - offZ;
+      const rx = px + offX;
+      const rz = pz + offZ;
+      // For water ribbons, keep cross-section level at centerline water elevation so wide rivers never tilt sideways
+      const yL = isWaterSurface ? sampleY(px, pz, yOff) : sampleY(lx, lz, yOff);
+      const yR = isWaterSurface ? yL : sampleY(rx, rz, yOff);
+      positions.push(lx, yL, lz, rx, yR, rz);
       normals.push(0, 1, 0, 0, 1, 0);
       uvs.push(0, vCoord, 1, vCoord);
       vertOffset += 2;
@@ -148,13 +166,15 @@ export function buildRibbonGeometry(
         // Rounded asphalt cap underneath the sharp joint
         const segs = 8;
         const centerIdx = vertOffset;
-        positions.push(px, y - 0.0015, pz);
+        positions.push(px, sampleY(px, pz, yOff - 0.0015), pz);
         normals.push(0, 1, 0);
         uvs.push(0.32, cumV[i]);
         vertOffset++;
         for (let s = 0; s <= segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
-          positions.push(px + Math.cos(ang) * hw * 0.96, y - 0.0015, pz + Math.sin(ang) * hw * 0.96);
+          const ax = px + Math.cos(ang) * hw * 0.96;
+          const az = pz + Math.sin(ang) * hw * 0.96;
+          positions.push(ax, sampleY(ax, az, yOff - 0.0015), az);
           normals.push(0, 1, 0);
           uvs.push(0.32, cumV[i]);
           if (s > 0) {
@@ -338,42 +358,35 @@ function buildIntersectionDecks(
     halfW: number,
     y: number,
   ) => {
-    if (extMinus + extPlus < 0.5 || halfW < 0.5) return;
+    const totalLen = extMinus + extPlus;
+    if (totalLen < 0.5 || halfW < 0.5) return;
     const buf = buffers[tier];
     const nx = -uz * halfW;
     const nz = ux * halfW;
-    const x1 = cx - ux * extMinus;
-    const z1 = cz - uz * extMinus;
-    const x2 = cx + ux * extPlus;
-    const z2 = cz + uz * extPlus;
-
-    const p0x = x1 - nx;
-    const p0z = z1 - nz;
-    const p1x = x1 + nx;
-    const p1z = z1 + nz;
-    const p2x = x2 - nx;
-    const p2z = z2 - nz;
-    const p3x = x2 + nx;
-    const p3z = z2 + nz;
-
-    buf.pos.push(
-      p0x, y, p0z,
-      p1x, y, p1z,
-      p2x, y, p2z,
-      p3x, y, p3z,
-    );
-    buf.norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-    // World-space UVs so overlapping strips share seamless uniform asphalt grain
     const uvScale = 0.1;
-    buf.uv.push(
-      p0x * uvScale, p0z * uvScale,
-      p1x * uvScale, p1z * uvScale,
-      p2x * uvScale, p2z * uvScale,
-      p3x * uvScale, p3z * uvScale,
-    );
-    const v = buf.v;
-    buf.idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
-    buf.v += 4;
+    // Subdivide intersection decks along length (every <= 10m) so sloped junctions never warp or clip!
+    const segs = Math.max(1, Math.min(6, Math.ceil(totalLen / 10)));
+    const startV = buf.v;
+    for (let s = 0; s <= segs; s++) {
+      const dist = -extMinus + (totalLen * s) / segs;
+      const mx = cx + ux * dist;
+      const mz = cz + uz * dist;
+      const lx = mx - nx;
+      const lz = mz - nz;
+      const rx = mx + nx;
+      const rz = mz + nz;
+      buf.pos.push(
+        lx, terrainField.getHeight(lx, lz) + y, lz,
+        rx, terrainField.getHeight(rx, rz) + y, rz,
+      );
+      buf.norm.push(0, 1, 0, 0, 1, 0);
+      buf.uv.push(lx * uvScale, lz * uvScale, rx * uvScale, rz * uvScale);
+      buf.v += 2;
+      if (s > 0) {
+        const v0 = startV + (s - 1) * 2;
+        buf.idx.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+      }
+    }
   };
 
   // Track emitted crossings to avoid duplicate overlays when 4 OSM ways meet at 1 shared intersection node
@@ -519,21 +532,163 @@ function buildIntersectionDecks(
   };
 }
 
-/** Build a merged flat ShapeGeometry for polygons (water lakes or green parks) */
-export function buildPolygonsGeometry(polys: [number, number][][], yLevel: number): THREE.BufferGeometry | null {
+/** Cangwan Lake cutout polygon so OSM park grass never buries the sunken (-0.95m) lake basin! */
+const CANGWAN_LAKE_PARK_HOLE: [number, number][] = [
+  [-271.77, 785.28],
+  [-298.12, 787.52],
+  [-311.82, 795.86],
+  [-312.76, 816.73],
+  [-308.03, 834.69],
+  [-299.61, 848.79],
+  [-283.94, 852.6],
+  [-266.61, 845.35],
+  [-260.01, 829.38],
+  [-264.75, 813.05],
+  [-266.85, 795.8],
+];
+
+/** Clip a convex 2D polygon against half-plane a*x + b*z + c >= 0 (preserves exact winding!) */
+function clipConvexPolyHalfPlane(
+  poly: [number, number][],
+  a: number,
+  b: number,
+  c: number,
+): [number, number][] {
+  const n = poly.length;
+  if (n < 3) return [];
+  const out: [number, number][] = [];
+  let prev = poly[n - 1];
+  let prevD = a * prev[0] + b * prev[1] + c;
+  for (let i = 0; i < n; i++) {
+    const curr = poly[i];
+    const currD = a * curr[0] + b * curr[1] + c;
+    if (currD >= -1e-6) {
+      if (prevD < -1e-6) {
+        const t = prevD / (prevD - currD);
+        out.push([prev[0] + (curr[0] - prev[0]) * t, prev[1] + (curr[1] - prev[1]) * t]);
+      }
+      out.push(curr);
+    } else if (prevD >= -1e-6) {
+      const t = prevD / (prevD - currD);
+      out.push([prev[0] + (curr[0] - prev[0]) * t, prev[1] + (curr[1] - prev[1]) * t]);
+    }
+    prev = curr;
+    prevD = currD;
+  }
+  return out;
+}
+
+/** Clip a convex 2D polygon to axis-aligned box [x0, x1] x [z0, z1] */
+function clipConvexPolyRect(
+  poly: [number, number][],
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+): [number, number][] {
+  let p = clipConvexPolyHalfPlane(poly, 1, 0, -x0);
+  if (p.length < 3) return [];
+  p = clipConvexPolyHalfPlane(p, -1, 0, x1);
+  if (p.length < 3) return [];
+  p = clipConvexPolyHalfPlane(p, 0, 1, -z0);
+  if (p.length < 3) return [];
+  p = clipConvexPolyHalfPlane(p, 0, -1, z1);
+  return p.length >= 3 ? p : [];
+}
+
+/**
+ * Build terrain-conforming polygons (water lakes/rivers OR green parks):
+ * - Compact lakes: exact flat mirror plane at `terrainField.getWaterSurfaceY()`
+ * - Multi-km sloping rivers: earcut triangles subdivided onto a 40m grid following `getWaterSurfaceY(x, z)`
+ * - Park polygons: earcut triangles clipped onto the EXACT SAME 20m (and 5m water-edge) terrain grid & quad
+ *   diagonal as `chunk_terrain`, seated +2.5cm above bare terrain on dry land and skipping underwater basins!
+ *   Eliminates 100% of floating green park tarps over rivers, ponds, roads & cars!
+ */
+export function buildPolygonsGeometry(
+  polys: [number, number][][],
+  yLevel: number,
+  isWaterSurface = false,
+  isIslandPark = false,
+): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   let vertOffset = 0;
 
+  const emitConvexFan = (
+    poly: [number, number][],
+    evalY: (x: number, z: number) => number,
+    skipUnderwater = false,
+  ) => {
+    if (poly.length < 3) return;
+    if (skipUnderwater) {
+      let cx = 0;
+      let cz = 0;
+      for (let i = 0; i < poly.length; i++) {
+        cx += poly[i][0];
+        cz += poly[i][1];
+      }
+      cx /= poly.length;
+      cz /= poly.length;
+      if (terrainField.isInWaterBasin(cx, cz)) return;
+    }
+
+    const p0 = poly[0];
+    const y0 = evalY(p0[0], p0[1]);
+    for (let i = 1; i < poly.length - 1; i++) {
+      const p1 = poly[i];
+      const p2 = poly[i + 1];
+      // Verify non-degenerate positive upward area in (x, z)
+      const area2 = (p1[1] - p0[1]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[1] - p0[1]);
+      if (Math.abs(area2) < 1e-4) continue;
+      const y1 = evalY(p1[0], p1[1]);
+      const y2 = evalY(p2[0], p2[1]);
+      if (area2 > 0) {
+        positions.push(p0[0], y0, p0[1], p1[0], y1, p1[1], p2[0], y2, p2[1]);
+      } else {
+        positions.push(p0[0], y0, p0[1], p2[0], y2, p2[1], p1[0], y1, p1[1]);
+      }
+      normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+      indices.push(vertOffset, vertOffset + 1, vertOffset + 2);
+      vertOffset += 3;
+    }
+  };
+
   for (const pts of polys) {
     if (pts.length < 3) continue;
-    const shape = new THREE.Shape();
-    shape.moveTo(pts[0][0], -pts[0][1]);
-    for (let i = 1; i < pts.length; i++) {
-      shape.lineTo(pts[i][0], -pts[i][1]);
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const [px, pz] = pts[i];
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (pz < minZ) minZ = pz;
+      if (pz > maxZ) maxZ = pz;
     }
-    shape.closePath();
+    const maxSpan = Math.max(maxX - minX, maxZ - minZ);
+    const isSlopingRiver = isWaterSurface && maxSpan >= 900;
+
+    // For compact lakes/ponds, look up exact precomputed mirror waterY from terrainField
+    let flatLakeY = yLevel;
+    if (isWaterSurface && !isSlopingRiver) {
+      flatLakeY = terrainField.getWaterSurfaceY(pts[0][0], pts[0][1]) + yLevel;
+    }
+
+    const outer2D = pts.map(([x, z]) => new THREE.Vector2(x, -z));
+    const shape = new THREE.Shape(outer2D);
+
+    // Punch exact cutout hole around Cangwan Lake (-286, 819) so park grass never covers its sunken basin
+    if (!isWaterSurface && pointInPoly2D(-286.0, 819.0, pts)) {
+      const outerCW = THREE.ShapeUtils.isClockWise(outer2D);
+      const holePts = CANGWAN_LAKE_PARK_HOLE.map(([x, z]) => new THREE.Vector2(x, -z));
+      if (THREE.ShapeUtils.isClockWise(holePts) === outerCW) {
+        holePts.reverse();
+      }
+      shape.holes.push(new THREE.Path(holePts));
+    }
 
     const sg = new THREE.ShapeGeometry(shape);
     const posAttr = sg.getAttribute('position');
@@ -543,23 +698,97 @@ export function buildPolygonsGeometry(polys: [number, number][][], yLevel: numbe
       continue;
     }
 
-    for (let i = 0; i < posAttr.count; i++) {
-      const px = posAttr.getX(i);
-      const py = posAttr.getY(i);
-      positions.push(px, yLevel, -py);
-      normals.push(0, 1, 0);
+    // Fast path for compact flat mirror lakes/ponds (exact horizontal plane, no grid clipping needed!)
+    if (isWaterSurface && !isSlopingRiver) {
+      for (let i = 0; i < posAttr.count; i++) {
+        positions.push(posAttr.getX(i), flatLakeY, -posAttr.getY(i));
+        normals.push(0, 1, 0);
+      }
+      if (idx) {
+        for (let i = 0; i < idx.count; i++) indices.push(idx.getX(i) + vertOffset);
+      } else {
+        for (let i = 0; i < posAttr.count; i++) indices.push(i + vertOffset);
+      }
+      vertOffset += posAttr.count;
+      sg.dispose();
+      continue;
     }
 
-    if (idx) {
-      for (let i = 0; i < idx.count; i++) {
-        indices.push(idx.getX(i) + vertOffset);
-      }
-    } else {
-      for (let i = 0; i < posAttr.count; i++) {
-        indices.push(i + vertOffset);
+    // Subdivided grid-clipping path for:
+    // (A) Multi-km sloping rivers (40m grid -> smooth valley water surface!)
+    // (B) Parks (20m DEM-aligned grid + exact terrain quad diagonal + 5m shoreline sub-cells!)
+    const gridStep = isWaterSurface ? 40 : 20;
+    const triCount = idx ? idx.count / 3 : posAttr.count / 3;
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = idx ? idx.getX(t * 3) : t * 3;
+      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      const a: [number, number] = [posAttr.getX(i0), -posAttr.getY(i0)];
+      const b: [number, number] = [posAttr.getX(i1), -posAttr.getY(i1)];
+      const c: [number, number] = [posAttr.getX(i2), -posAttr.getY(i2)];
+
+      const tMinX = Math.min(a[0], b[0], c[0]);
+      const tMaxX = Math.max(a[0], b[0], c[0]);
+      const tMinZ = Math.min(a[1], b[1], c[1]);
+      const tMaxZ = Math.max(a[1], b[1], c[1]);
+
+      const gx0 = Math.floor(tMinX / gridStep);
+      const gx1 = Math.floor((tMaxX - 1e-4) / gridStep);
+      const gz0 = Math.floor(tMinZ / gridStep);
+      const gz1 = Math.floor((tMaxZ - 1e-4) / gridStep);
+      const baseTri: [number, number][] = [a, b, c];
+
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const z0 = gz * gridStep;
+        const z1 = z0 + gridStep;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const x0 = gx * gridStep;
+          const x1 = x0 + gridStep;
+          const clipped = clipConvexPolyRect(baseTri, x0, x1, z0, z1);
+          if (clipped.length < 3) continue;
+
+          if (isWaterSurface) {
+            emitConvexFan(clipped, (vx, vz) => terrainField.getWaterSurfaceY(vx, vz) + yLevel, false);
+          } else {
+            // Park polygon: match terrain mesh exact triangle planes (and refine 4x4 on water-shore cells!)
+            const needsFine = !isIslandPark && terrainField.cellNeedsWaterSubdivision(x0, z0, 20);
+            if (needsFine) {
+              const sStep = 5;
+              for (let sz = 0; sz < 4; sz++) {
+                const sz0 = z0 + sz * sStep;
+                const sz1 = sz0 + sStep;
+                for (let sx = 0; sx < 4; sx++) {
+                  const sx0 = x0 + sx * sStep;
+                  const sx1 = sx0 + sStep;
+                  const subClip = clipConvexPolyRect(clipped, sx0, sx1, sz0, sz1);
+                  if (subClip.length < 3) continue;
+                  // Split along exact terrain diagonal (sx0,sz1) <-> (sx1,sz0)
+                  const diagC = sx0 + sz0 + sStep;
+                  const h1 = clipConvexPolyHalfPlane(subClip, -1, -1, diagC);
+                  const h2 = clipConvexPolyHalfPlane(subClip, 1, 1, -diagC);
+                  if (h1.length >= 3) {
+                    emitConvexFan(h1, (vx, vz) => terrainField.getTerrainMeshHeight(vx, vz) + yLevel, true);
+                  }
+                  if (h2.length >= 3) {
+                    emitConvexFan(h2, (vx, vz) => terrainField.getTerrainMeshHeight(vx, vz) + yLevel, true);
+                  }
+                }
+              }
+            } else {
+              // Exact terrain quad diagonal (x0,z1) <-> (x1,z0): park triangle sits strictly coplanar +2.5cm above chunk_terrain!
+              const diagC = x0 + z0 + gridStep;
+              const h1 = clipConvexPolyHalfPlane(clipped, -1, -1, diagC);
+              const h2 = clipConvexPolyHalfPlane(clipped, 1, 1, -diagC);
+              const evalParkY = (vx: number, vz: number) =>
+                (isIslandPark ? terrainField.getLandHeight(vx, vz) : terrainField.getTerrainMeshHeight(vx, vz)) + yLevel;
+              if (h1.length >= 3) emitConvexFan(h1, evalParkY, !isIslandPark);
+              if (h2.length >= 3) emitConvexFan(h2, evalParkY, !isIslandPark);
+            }
+          }
+        }
       }
     }
-    vertOffset += posAttr.count;
     sg.dispose();
   }
 
@@ -669,7 +898,6 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
 
   const tmpColor = new THREE.Color();
   const roofColor = new THREE.Color();
-  const baseY = -0.15;
   // Facade tile = 16m wide × 13.6m tall (4 stories of 3.4m)
   const TILE_W = 16.0;
   const TILE_H = 13.6;
@@ -678,7 +906,18 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
     const pts = b.pts;
     if (pts.length < 3) continue;
     const h = b.h;
-    const topY = baseY + h;
+    // Sample real Skadi DEM elevation across footprint corners:
+    // Bury base 4.5m below lowest corner so zero buildings ever float on a hillside!
+    let minCornerY = Infinity;
+    let maxCornerY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const cy = terrainField.getHeight(pts[i][0], pts[i][1]);
+      if (cy < minCornerY) minCornerY = cy;
+      if (cy > maxCornerY) maxCornerY = cy;
+    }
+    const baseY = minCornerY - 4.5;
+    const topY = maxCornerY + h;
+    const wallH = topY - baseY;
 
     // Ensure consistent signed area in (x, z): negative signed area means CW in (x, z) => outward normals on right
     let signed2 = 0;
@@ -719,7 +958,7 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
       const nx = -dz / len;
       const nz = dx / len;
       const u1 = len / TILE_W;
-      const v1 = h / TILE_H;
+      const v1 = wallH / TILE_H;
 
       wPos.push(
         x1, baseY, z1,
@@ -897,6 +1136,12 @@ function buildExtrudedBuildingsGeometry(polys: BuildingPolyFeature[]): {
 // Shared unit geometries for InstancedMesh (created once, never disposed per chunk)
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_HIP_ROOF = createUnitHippedRoofGeometry();
+// Authentic Zhucheng rooftop solar water heater unit (ref 府东名邸/府东名邸高楼往南看.jpg!)
+const UNIT_SOLAR_TANK = new THREE.CylinderGeometry(0.24, 0.24, 1.85, 7);
+UNIT_SOLAR_TANK.rotateZ(Math.PI * 0.5);
+const UNIT_SOLAR_PANEL = new THREE.BoxGeometry(1.75, 0.08, 1.45);
+const SOLAR_TANK_MAT = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.35, metalness: 0.65 });
+const SOLAR_PANEL_MAT = new THREE.MeshStandardMaterial({ color: 0x1d3b5e, roughness: 0.25, metalness: 0.45 });
 const UNIT_TRUNK = new THREE.CylinderGeometry(0.18, 0.3, 2.5, 6);
 // Smooth low-poly organic spheres for lush anime-style fluffy tree canopies (no sharp jagged gems!)
 const UNIT_CROWN_MAIN = new THREE.SphereGeometry(1.7, 10, 8);
@@ -938,9 +1183,19 @@ export function buildChunkMesh(
   exclusions: ExclusionZone[],
   globalWaterPolys: [number, number][][] = [],
   globalManifestRoads: { tier: RoadTier; pts: [number, number][] }[] = [],
+  chunkSize = 1000,
+  gx?: number,
+  gz?: number,
 ): BuiltChunk {
   const group = new THREE.Group();
   const ownedGeoms: THREE.BufferGeometry[] = [];
+
+  // 0. High-resolution DEM-aligned 20m chunk terrain tile (with 5m water-shoreline carving & Cangwan cutout!)
+  if (terrainField.isLoaded() && gx !== undefined && gz !== undefined) {
+    const terrainTile = terrainField.buildChunkTerrainMesh(gx, gz, chunkSize, materials.ground);
+    ownedGeoms.push(terrainTile.geometry);
+    group.add(terrainTile);
+  }
 
   const isExcluded = (bx: number, bz: number): boolean => {
     for (const ex of exclusions) {
@@ -951,10 +1206,10 @@ export function buildChunkMesh(
     return false;
   };
 
-  // 1. Water is rendered globally in WorldManager (all 19 lakes + 22 rivers always visible, zero chunk pop-out!)
-  // 2. Parks & green spaces: regular parks sit cleanly BELOW water (y=-0.115) so lakes inside parks
-  //    (Weihe River, Dinosaur Park Lake, Fengxiang Lake / Nanhu) shimmer unobstructed;
-  //    genuine small island parks inside water bodies stay above water (y=-0.055).
+  // 1. Water is rendered globally in WorldManager (all lakes + rivers always visible, conforming to unified water surfaces!)
+  // 2. Parks & green spaces: clipped onto the EXACT SAME 20m (5m near water) terrain grid & quad diagonal
+  //    as `chunk_terrain`, seated at -0.075m (+2.5cm above chunk_terrain at -0.10m, cleanly below roads at +0.004..+0.034m)
+  //    and skipping underwater carved basins!
   if (data.parks.length > 0) {
     const regularParks: [number, number][][] = [];
     const islandParks: [number, number][][] = [];
@@ -972,7 +1227,14 @@ export function buildChunkMesh(
         cx /= pk.pts.length;
         cz /= pk.pts.length;
         for (const wp of globalWaterPolys) {
-          if (wp.length >= 3 && pointInPoly2D(cx, cz, wp)) {
+          if (wp.length < 3) continue;
+          if (area >= polygonArea(wp) * 0.35) continue;
+          if (!pointInPoly2D(cx, cz, wp)) continue;
+          let insideVerts = 0;
+          for (const [px, pz] of pk.pts) {
+            if (pointInPoly2D(px, pz, wp)) insideVerts++;
+          }
+          if (insideVerts >= Math.ceil(pk.pts.length * 0.75)) {
             isIsland = true;
             break;
           }
@@ -983,19 +1245,23 @@ export function buildChunkMesh(
     }
 
     if (regularParks.length > 0) {
-      const geom = buildPolygonsGeometry(regularParks, -0.115);
+      const geom = buildPolygonsGeometry(regularParks, -0.075, false, false);
       if (geom) {
         ownedGeoms.push(geom);
         const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.name = 'chunk_parks';
+        mesh.userData.nonCollidable = true;
         mesh.receiveShadow = true;
         group.add(mesh);
       }
     }
     if (islandParks.length > 0) {
-      const geom = buildPolygonsGeometry(islandParks, -0.055);
+      const geom = buildPolygonsGeometry(islandParks, -0.055, false, true);
       if (geom) {
         ownedGeoms.push(geom);
         const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.name = 'chunk_parks_island';
+        mesh.userData.nonCollidable = true;
         mesh.receiveShadow = true;
         group.add(mesh);
       }
@@ -1129,9 +1395,11 @@ export function buildChunkMesh(
 
     for (let i = 0; i < count; i++) {
       const [bx, bz, bw, bd, bh, rotY, styleIdx] = filteredBuildings[i];
-      dummy.position.set(bx, bh * 0.5 - 0.15, bz);
+      const gy = terrainField.getHeight(bx, bz);
+      const skirt = 4.2;
+      dummy.position.set(bx, gy + bh * 0.5 - skirt * 0.5, bz);
       dummy.rotation.set(0, rotY, 0);
-      dummy.scale.set(bw, bh, bd);
+      dummy.scale.set(bw, bh + skirt, bd);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
 
@@ -1149,6 +1417,7 @@ export function buildChunkMesh(
       const rCol = new THREE.Color();
       for (let i = 0; i < pitchedList.length; i++) {
         const [bx, bz, bw, bd, bh, rotY] = pitchedList[i];
+        const gy = terrainField.getHeight(bx, bz);
         const ridgeAlongW = bw >= bd;
         const longSide = ridgeAlongW ? bw : bd;
         const shortSide = ridgeAlongW ? bd : bw;
@@ -1156,7 +1425,7 @@ export function buildChunkMesh(
         const roofH = isIndustrial
           ? Math.min(2.1, Math.max(1.1, shortSide * 0.11))
           : Math.min(3.6, Math.max(1.6, shortSide * 0.22));
-        dummy.position.set(bx, bh - 0.16, bz);
+        dummy.position.set(bx, gy + bh - 0.04, bz);
         dummy.rotation.set(0, ridgeAlongW ? rotY : rotY + Math.PI * 0.5, 0);
         dummy.scale.set(longSide, roofH, shortSide);
         dummy.updateMatrix();
@@ -1168,6 +1437,45 @@ export function buildChunkMesh(
       hipInst.instanceMatrix.needsUpdate = true;
       if (hipInst.instanceColor) hipInst.instanceColor.needsUpdate = true;
       group.add(hipInst);
+
+      // Authentic Zhucheng rooftop solar water heater clusters on old-town/residential pitched roofs (ref 府东名邸!)
+      const solarSpots: [number, number, number, number][] = [];
+      for (let i = 0; i < pitchedList.length && solarSpots.length < 72; i++) {
+        const [bx, bz, bw, bd, bh, rotY] = pitchedList[i];
+        if (bh < 10.5 || bh > 22.5 || bz <= -3650) continue;
+        if (((Math.abs(Math.floor(bx + bz)) + i) % 3) !== 0) continue;
+        const gy = terrainField.getHeight(bx, bz);
+        const ridgeAlongW = bw >= bd;
+        const shortSide = ridgeAlongW ? bd : bw;
+        const roofH = Math.min(3.6, Math.max(1.6, shortSide * 0.22));
+        const yaw = ridgeAlongW ? rotY : rotY + Math.PI * 0.5;
+        const nUnits = Math.max(1, Math.min(3, Math.floor((ridgeAlongW ? bw : bd) / 14)));
+        for (let u = 0; u < nUnits && solarSpots.length < 72; u++) {
+          const along = (u - (nUnits - 1) * 0.5) * 6.5;
+          const sx = bx + Math.cos(yaw) * along;
+          const sz = bz - Math.sin(yaw) * along;
+          solarSpots.push([sx, gy + bh + roofH * 0.58, sz, yaw]);
+        }
+      }
+      if (solarSpots.length > 0) {
+        const tankInst = new THREE.InstancedMesh(UNIT_SOLAR_TANK, SOLAR_TANK_MAT, solarSpots.length);
+        const panelInst = new THREE.InstancedMesh(UNIT_SOLAR_PANEL, SOLAR_PANEL_MAT, solarSpots.length);
+        solarSpots.forEach(([sx, sy, sz, yaw], idx) => {
+          dummy.position.set(sx, sy + 0.62, sz);
+          dummy.rotation.set(0, yaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          tankInst.setMatrixAt(idx, dummy.matrix);
+
+          dummy.position.set(sx + Math.sin(yaw) * 0.48, sy + 0.16, sz + Math.cos(yaw) * 0.48);
+          dummy.rotation.set(0.55, yaw, 0);
+          dummy.updateMatrix();
+          panelInst.setMatrixAt(idx, dummy.matrix);
+        });
+        tankInst.instanceMatrix.needsUpdate = true;
+        panelInst.instanceMatrix.needsUpdate = true;
+        group.add(tankInst, panelInst);
+      }
     }
 
     if (capList.length > 0) {
@@ -1175,11 +1483,12 @@ export function buildChunkMesh(
       caps.receiveShadow = true;
       for (let i = 0; i < capList.length; i++) {
         const [bx, bz, bw, bd, bh, rotY] = capList[i];
+        const gy = terrainField.getHeight(bx, bz);
         const isTall = bh > 24.5;
         const capW = isTall ? bw * 0.44 : bw * 0.88;
         const capD = isTall ? bd * 0.44 : bd * 0.88;
         const capH = isTall ? 2.2 : 0.65;
-        dummy.position.set(bx, bh - 0.15 + capH * 0.5, bz);
+        dummy.position.set(bx, gy + bh + capH * 0.5, bz);
         dummy.rotation.set(0, rotY, 0);
         dummy.scale.set(capW, capH, capD);
         dummy.updateMatrix();
@@ -1191,6 +1500,7 @@ export function buildChunkMesh(
   }
 
   const isInsideAnyWater = (px: number, pz: number): boolean => {
+    if (terrainField.isInWaterBasin(px, pz)) return true;
     for (const wp of globalWaterPolys) {
       if (wp.length >= 3 && pointInPoly2D(px, pz, wp)) return true;
     }
@@ -1214,7 +1524,7 @@ export function buildChunkMesh(
     for (let i = 0; i < pts.length && treeCoords.length < 90; i += stride) {
       const tx = pts[i][0] * 0.72 + cx * 0.28;
       const tz = pts[i][1] * 0.72 + cz * 0.28;
-      if (isInsideAnyWater(tx, tz)) continue;
+      if (isInsideAnyWater(tx, tz) || isExcluded(tx, tz)) continue;
       const scale = 0.88 + ((i * 37) % 10) * 0.05;
       treeCoords.push([tx, tz, scale]);
     }
@@ -1230,6 +1540,37 @@ export function buildChunkMesh(
         const az = rpts[j][1];
         const bx = rpts[j + 1][0];
         const bz = rpts[j + 1][1];
+        const dx = bx - ax;
+        const dz = bz - az;
+        const lenSq = dx * dx + dz * dz;
+        if (lenSq < 0.01) continue;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+        const cx = ax + dx * t;
+        const cz = az + dz * t;
+        const ddx = px - cx;
+        const ddz = pz - cz;
+        if (ddx * ddx + ddz * ddz < limSq) return true;
+      }
+    }
+    // Also check manifest roads so trees/lamps near chunk boundaries (e.g. x=0) never spawn in an adjacent chunk's carriageway!
+    for (const mRoad of globalManifestRoads) {
+      const rpts = mRoad.pts;
+      const mw = DEFAULT_MANIFEST_WIDTH[mRoad.tier] ?? 9.5;
+      const limit = mw * 0.5 + extraMargin;
+      const limSq = limit * limit;
+      for (let j = 0; j < rpts.length - 1; j++) {
+        const ax = rpts[j][0];
+        const az = rpts[j][1];
+        const bx = rpts[j + 1][0];
+        const bz = rpts[j + 1][1];
+        if (
+          px < Math.min(ax, bx) - limit ||
+          px > Math.max(ax, bx) + limit ||
+          pz < Math.min(az, bz) - limit ||
+          pz > Math.max(az, bz) + limit
+        ) {
+          continue;
+        }
         const dx = bx - ax;
         const dz = bz - az;
         const lenSq = dx * dx + dz * dz;
@@ -1265,7 +1606,7 @@ export function buildChunkMesh(
       const p2z = mz - nz * hw;
       // Avoid scattering generic chunk roadside trees inside bespoke landmark frontages (prevents duplicate trees!)
       const nearLandmark = (tx: number, tz: number) =>
-        exclusions.some((ex) => (tx - ex.x) ** 2 + (tz - ex.z) ** 2 < (ex.radius * 0.72) ** 2);
+        exclusions.some((ex) => (tx - ex.x) ** 2 + (tz - ex.z) ** 2 < (ex.radius * 0.98) ** 2);
       if (!isInsideAnyRoad(p1x, p1z, 1.4) && !isInsideAnyWater(p1x, p1z) && !nearLandmark(p1x, p1z)) {
         treeCoords.push([p1x, p1z, 0.96]);
       }
@@ -1288,26 +1629,28 @@ export function buildChunkMesh(
 
     for (let i = 0; i < n; i++) {
       const [tx, tz, sc] = treeCoords[i];
+      const gy = terrainField.getLandHeight(tx, tz);
       const rot = i * 1.37;
-      dummy.position.set(tx, 1.15 * sc, tz);
+      // Embed trunk 0.45m below land height so tree roots never float above terrain on slopes!
+      dummy.position.set(tx, gy + 0.95 * sc, tz);
       dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(sc, sc, sc);
+      dummy.scale.set(sc, sc * 1.18, sc);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
       // Main lower rounded canopy
-      dummy.position.set(tx, 3.35 * sc, tz);
+      dummy.position.set(tx, gy + 3.35 * sc, tz);
       dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
       dummy.updateMatrix();
       crownBase.setMatrixAt(i, dummy.matrix);
 
       // Two overlapping sunlit upper puffs for organic anime silhouette
-      dummy.position.set(tx + Math.cos(rot) * 0.65 * sc, 4.3 * sc, tz + Math.sin(rot) * 0.65 * sc);
+      dummy.position.set(tx + Math.cos(rot) * 0.65 * sc, gy + 4.3 * sc, tz + Math.sin(rot) * 0.65 * sc);
       dummy.scale.set(sc * 1.0, sc * 0.92, sc * 1.0);
       dummy.updateMatrix();
       crownTop.setMatrixAt(i * 2, dummy.matrix);
 
-      dummy.position.set(tx - Math.cos(rot) * 0.72 * sc, 3.85 * sc, tz - Math.sin(rot) * 0.72 * sc);
+      dummy.position.set(tx - Math.cos(rot) * 0.72 * sc, gy + 3.85 * sc, tz - Math.sin(rot) * 0.72 * sc);
       dummy.scale.set(sc * 0.88, sc * 0.82, sc * 0.88);
       dummy.updateMatrix();
       crownTop.setMatrixAt(i * 2 + 1, dummy.matrix);
@@ -1351,7 +1694,7 @@ export function buildChunkMesh(
         const side = Math.round(nextAt / LAMP_SPACING) % 2 === 0 ? 1 : -1;
         const lx = x1 + dx * t + nx * side * hw;
         const lz = z1 + dz * t + nz * side * hw;
-        const inLandmarkCore = exclusions.some((ex) => (lx - ex.x) ** 2 + (lz - ex.z) ** 2 < (ex.radius * 0.72) ** 2);
+        const inLandmarkCore = exclusions.some((ex) => (lx - ex.x) ** 2 + (lz - ex.z) ** 2 < (ex.radius * 0.98) ** 2);
         const nearIntersection = intersectionCenters.some(([ix, iz]) => (lx - ix) ** 2 + (lz - iz) ** 2 < 20 * 20);
         if (!isInsideAnyRoad(lx, lz, 1.2) && !isInsideAnyWater(lx, lz) && !inLandmarkCore && !nearIntersection) {
           lampCoords.push([lx, lz, yaw]);
@@ -1369,22 +1712,28 @@ export function buildChunkMesh(
     const arms = new THREE.InstancedMesh(UNIT_LAMP_ARM, materials.lampPole, n * 2);
     const heads = new THREE.InstancedMesh(UNIT_LAMP_HEAD, materials.lampHead, n * 2);
     const pools = new THREE.InstancedMesh(UNIT_LAMP_POOL, materials.lampGlowPool, n);
+    pools.userData.nonCollidable = true;
     const dummy = new THREE.Object3D();
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const slopeNorm = new THREE.Vector3();
 
     for (let i = 0; i < n; i++) {
       const [lx, lz, lyaw] = lampCoords[i];
+      const gy = terrainField.getLandHeight(lx, lz);
       // Perpendicular vector across road width: right = (cos(yaw), 0, -sin(yaw))
       const rx = Math.cos(lyaw);
       const rz = -Math.sin(lyaw);
 
-      dummy.position.set(lx, 4.1, lz);
+      // Embed mast & plinth 0.55m into terrain so street lamps never float above ground mesh on slopes!
+      dummy.position.set(lx, gy + 3.82, lz);
       dummy.rotation.set(0, lyaw, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1.07, 1);
       dummy.updateMatrix();
       poles.setMatrixAt(i, dummy.matrix);
 
       // Sleek decorative lower plinth collar (matching Zhucheng Y-lamp bases!)
-      dummy.position.set(lx, 0.68, lz);
+      dummy.position.set(lx, gy + 0.42, lz);
+      dummy.scale.set(1, 1.45, 1);
       dummy.updateMatrix();
       bases.setMatrixAt(i, dummy.matrix);
 
@@ -1392,21 +1741,22 @@ export function buildChunkMesh(
       for (let side = 0; side < 2; side++) {
         const sgn = side === 0 ? 1 : -1;
         const idx = i * 2 + side;
-        dummy.position.set(lx + rx * sgn * 0.92, 8.58, lz + rz * sgn * 0.92);
+        dummy.position.set(lx + rx * sgn * 0.92, gy + 8.58, lz + rz * sgn * 0.92);
         dummy.rotation.set(0, lyaw, sgn * -1.16);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         arms.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(lx + rx * sgn * 1.98, 9.02, lz + rz * sgn * 1.98);
+        dummy.position.set(lx + rx * sgn * 1.98, gy + 9.02, lz + rz * sgn * 1.98);
         dummy.rotation.set(0, lyaw, sgn * -0.18);
         dummy.updateMatrix();
         heads.setMatrixAt(idx, dummy.matrix);
       }
 
-      // Soft warm ground light pool beneath street lamp (visible at dusk & night)
-      dummy.position.set(lx, 0.056, lz);
-      dummy.rotation.set(0, 0, 0);
+      // Soft warm ground light pool aligned with terrain surface normal (never clips half-underground on hills!)
+      terrainField.getNormal(lx, lz, slopeNorm);
+      dummy.position.set(lx, gy + 0.08, lz);
+      dummy.quaternion.setFromUnitVectors(upVec, slopeNorm);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       pools.setMatrixAt(i, dummy.matrix);

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
+import { addFoundationSkirt, buildConformingBoxStrip, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /**
@@ -23,7 +25,17 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     // Local +Z faces 湖东一路; Local -X extends west toward Fengxiang Lake shore
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
-    root.rotation.y = Math.atan2(dirX, dirZ);
+    const rotY = Math.atan2(dirX, dirZ);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(anchor.x, anchor.z, rotY, lx, lz);
+    const evalWalkY = (wx: number, wz: number): number =>
+      Math.max(terrainField.getLandHeight(wx, wz), terrainField.getWaterSurfaceY(wx, wz) + 0.75) - anchorY + 0.25;
+    const walkY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return evalWalkY(wx, wz);
+    };
 
     const deckMat = new THREE.MeshStandardMaterial({ color: 0xb67f52, roughness: 0.84 });
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xece7de, roughness: 0.84 });
@@ -67,6 +79,7 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     plaza.position.set(-8, -0.09, 0);
     plaza.receiveShadow = true;
     root.add(plaza);
+    addFoundationSkirt(root, -8, 0, 62.2, 76.2, 3.2, darkStoneMat, -0.04);
 
     // Reflecting landscape pool in front of community entrance wall
     const poolRim = new THREE.Mesh(new THREE.BoxGeometry(20, 0.32, 6.2), darkStoneMat);
@@ -97,49 +110,81 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
       root.add(h);
     }
 
-    // ---------------- 2. Shimmering Lakeside Inlet Bay + Stone Embankment + Timber Boardwalk ----------------
-    // Real OSM Fengxiang Lake shore begins at local x ≈ -210; extend an architectural granite-curbed
-    // waterfront bay from x = -56 to x = -228 so the timber boardwalk & pavilion genuinely float over water!
-    const bayWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x3496c2,
-      roughness: 0.1,
-      metalness: 0.42,
-      emissive: new THREE.Color(0x1b5978),
-      emissiveIntensity: 0.18,
-    });
-    const bayWater = new THREE.Mesh(new THREE.BoxGeometry(182, 0.08, 48), bayWaterMat);
-    bayWater.position.set(-146, -0.06, -14);
-    root.add(bayWater);
+    // ---------------- 2. Hillside-Conforming Lakeside Timber Boardwalk, Granite Curbs & Support Pilings ----------------
+    // Descends gracefully along the real Fengxiang hillside toward Fengxiang Lake (WP 16) at lx = -222!
+    const bwStart = -222;
+    const bwEnd = -40;
+    const bwSegs = 18;
+    const bwZ = -14;
 
-    // Crisp granite embankment walls framing the north, south & east edges of the waterfront bay
-    for (const sz of [-1, 1]) {
-      const curbWall = new THREE.Mesh(new THREE.BoxGeometry(184, 0.34, 2.6), stoneMat);
-      curbWall.position.set(-146, -0.04, -14 + sz * 25.2);
-      curbWall.receiveShadow = true;
-      root.add(curbWall);
-    }
-    const eastWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.34, 53), stoneMat);
-    eastWall.position.set(-54, -0.04, -14);
-    eastWall.receiveShadow = true;
-    root.add(eastWall);
-
-    // Timber pilings supporting the boardwalk above the water bay
-    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(188, 0.36, 11.4), deckMat);
-    boardwalk.position.set(-130, 0.22, -14);
-    boardwalk.receiveShadow = true;
-    boardwalk.castShadow = true;
+    const boardwalk = buildConformingBoxStrip(
+      bwStart,
+      bwEnd,
+      bwSegs,
+      11.4,
+      0.36,
+      bwZ,
+      -0.02,
+      toWorld,
+      evalWalkY,
+      deckMat,
+      { castShadow: true, receiveShadow: true },
+    );
     root.add(boardwalk);
 
-    // Carved white stone posts & handrails along both boardwalk edges
+    // Flanking north & south granite retaining ledges hugging both edges of the descending boardwalk
+    for (const sz of [-1, 1]) {
+      const curbWall = buildConformingBoxStrip(
+        bwStart,
+        bwEnd,
+        bwSegs,
+        1.1,
+        0.82,
+        bwZ + sz * 6.2,
+        -0.22,
+        toWorld,
+        evalWalkY,
+        stoneMat,
+        { castShadow: true, receiveShadow: true },
+      );
+      root.add(curbWall);
+    }
+
+    // Real vertical timber/concrete support pilings every ~10m beneath both sides of the boardwalk
+    for (let bx = -218; bx <= -44; bx += 10) {
+      const [mwx, mwz] = toWorld(bx, bwZ);
+      const beamTopY = evalWalkY(mwx, mwz) - 0.16;
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 10.6), bronzeMat);
+      crossBeam.position.set(bx, beamTopY - 0.17, bwZ);
+      root.add(crossBeam);
+
+      for (const sz of [-1, 1]) {
+        const bz = bwZ + sz * 4.8;
+        const [pwx, pwz] = toWorld(bx, bz);
+        const topY = evalWalkY(pwx, pwz) - 0.12;
+        const botY =
+          Math.min(terrainField.getTerrainMeshHeight(pwx, pwz), terrainField.getWaterSurfaceY(pwx, pwz)) -
+          2.0 -
+          anchorY;
+        const pilingH = Math.max(1.5, topY - botY);
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, pilingH, 8), darkStoneMat);
+        piling.position.set(bx, topY - pilingH * 0.5, bz);
+        piling.castShadow = true;
+        root.add(piling);
+      }
+    }
+
+    // Carved white stone posts & conforming handrails along both boardwalk edges
     const dummy = new THREE.Object3D();
     const postCount = 48;
     const postInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 1.05, 0.24), railMat, postCount * 2);
     postInst.castShadow = true;
     let pi = 0;
     for (let i = 0; i < postCount; i++) {
-      const bx = -222 + i * 3.92;
+      const bx = bwStart + (i / (postCount - 1)) * (bwEnd - bwStart);
       for (const sz of [-1, 1]) {
-        dummy.position.set(bx, 0.79, -14 + sz * 5.45);
+        const bz = bwZ + sz * 5.45;
+        dummy.position.set(bx, walkY(bx, bz) + 0.57, bz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -150,29 +195,52 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     root.add(postInst);
 
     for (const sz of [-1, 1]) {
-      const rz = -14 + sz * 5.45;
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.14, 0.26), railMat);
-      topRail.position.set(-130, 1.26, rz);
-      const midRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.42, 0.09), railMat);
-      midRail.position.set(-130, 0.79, rz);
+      const rz = bwZ + sz * 5.45;
+      const topRail = buildConformingBoxStrip(
+        bwStart,
+        bwEnd,
+        bwSegs,
+        0.26,
+        0.14,
+        rz,
+        1.04,
+        toWorld,
+        evalWalkY,
+        railMat,
+        { castShadow: true },
+      );
+      const midRail = buildConformingBoxStrip(
+        bwStart,
+        bwEnd,
+        bwSegs,
+        0.09,
+        0.42,
+        rz,
+        0.57,
+        toWorld,
+        evalWalkY,
+        railMat,
+      );
       root.add(topRail, midRail);
     }
 
-    // Warm glowing timber promenade bollard lights every 18m
+    // Warm glowing timber promenade bollard lights every ~19m
     const lampCount = 20;
     const lampPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.13, 0.9, 8), bronzeMat, lampCount);
     const lampBulbInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.1, 0.24, 8), bollardLightMat, lampCount);
     let li = 0;
     for (let i = 0; i < 10; i++) {
-      const bx = -210 + i * 19.5;
+      const bx = -212 + i * 18.5;
       for (const sz of [-1, 1]) {
-        const bz = -14 + sz * 4.4;
-        dummy.position.set(bx, 0.82, bz);
+        const bz = bwZ + sz * 4.4;
+        const wy = walkY(bx, bz);
+        dummy.position.set(bx, wy + 0.6, bz);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         lampPostInst.setMatrixAt(li, dummy.matrix);
 
-        dummy.position.set(bx, 1.38, bz);
+        dummy.position.set(bx, wy + 1.16, bz);
         dummy.updateMatrix();
         lampBulbInst.setMatrixAt(li, dummy.matrix);
         li++;
@@ -183,15 +251,25 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     root.add(lampPostInst, lampBulbInst);
 
     // ---------------- 3. Double-Tier Hexagonal Lakeside Viewing Pavilion (湖畔双檐六角亭) ----------------
+    const pavY = walkY(-222, bwZ);
     const pav = new THREE.Group();
-    pav.position.set(-222, 0.3, -14);
+    pav.position.set(-222, pavY, bwZ);
     const pavDeck = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.6, 0.45, 6), deckMat);
     pavDeck.position.y = 0.22;
     pavDeck.receiveShadow = true;
     pav.add(pavDeck);
 
+    // 6 sturdy concrete lakefront support piers + core column descending -5.5m into Fengxiang Lake bed
+    const pavCenterPier = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 5.6, 8), darkStoneMat);
+    pavCenterPier.position.y = -2.75;
+    pav.add(pavCenterPier);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const lakePier = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 5.6, 8), darkStoneMat);
+      lakePier.position.set(Math.cos(a) * 7.8, -2.75, Math.sin(a) * 7.8);
+      lakePier.castShadow = true;
+      pav.add(lakePier);
+
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 8), roofTerracotta);
       col.position.set(Math.cos(a) * 7.2, 2.4, Math.sin(a) * 7.2);
       col.castShadow = true;
@@ -243,10 +321,11 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
         root.add(ribbon);
       }
 
-      // Ground-floor podium with glazed community lobby/retail
+      // Ground-floor podium with glazed community lobby/retail + -3.2m foundation skirt
       const podium = new THREE.Mesh(new THREE.BoxGeometry(t.w + 3.6, 4.2, t.d + 3.6), darkStoneMat);
       podium.position.set(t.x, 2.1, t.z);
       podium.receiveShadow = true;
+      addFoundationSkirt(root, t.x, t.z, t.w + 3.6, t.d + 3.6, 3.2, darkStoneMat, 0.05);
       const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(t.w + 3.85, 2.8, t.d + 3.85), podiumGlassMat);
       lobbyGlass.position.set(t.x, 1.8, t.z);
       root.add(podium, lobbyGlass);
@@ -286,8 +365,10 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     const sphereMain = new THREE.SphereGeometry(1.85, 10, 8);
     const spherePuff = new THREE.SphereGeometry(1.35, 9, 7);
     treePos.forEach(([tx, tz, isMaple, sc], idx) => {
+      const [twx, twz] = toWorld(tx, tz);
+      if (terrainField.isInWaterBasin(twx, twz)) return;
       const t = new THREE.Group();
-      t.position.set(tx, 0, tz);
+      t.position.set(tx, terrainField.getLandHeight(twx, twz) - anchorY - 0.35, tz);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * sc, 0.32 * sc, 2.7 * sc, 7), trunkMat);
       trunk.position.y = 1.35 * sc;
       t.add(trunk);
@@ -317,7 +398,6 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     root.userData.windowMats = facadeMats;
     root.userData.podiumGlassMat = podiumGlassMat;
     root.userData.bollardLightMat = bollardLightMat;
-    root.userData.bayWaterMat = bayWaterMat;
     root.userData.signMats = signMats;
     return root;
   },
@@ -326,7 +406,6 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     const wins = group.userData.windowMats as THREE.MeshStandardMaterial[] | undefined;
     const podium = group.userData.podiumGlassMat as THREE.MeshStandardMaterial[] | THREE.MeshStandardMaterial | undefined;
     const bollard = group.userData.bollardLightMat as THREE.MeshStandardMaterial | undefined;
-    const bayWater = group.userData.bayWaterMat as THREE.MeshStandardMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
 
     const e = preset === 'night' ? 1.12 : preset === 'dusk' ? 0.45 : 0.0;
@@ -335,11 +414,6 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     });
     if (podium && !Array.isArray(podium)) podium.emissiveIntensity = preset === 'night' ? 1.2 : preset === 'dusk' ? 0.52 : 0.1;
     if (bollard) bollard.emissiveIntensity = preset === 'night' ? 2.5 : preset === 'dusk' ? 1.1 : 0.16;
-    if (bayWater) {
-      bayWater.color.setHex(preset === 'night' ? 0x163c61 : preset === 'dusk' ? 0x4b93a8 : 0x3496c2);
-      bayWater.emissive.setHex(preset === 'night' ? 0x143658 : preset === 'dusk' ? 0x5c6d6e : 0x1b5978);
-      bayWater.emissiveIntensity = preset === 'night' ? 0.36 : preset === 'dusk' ? 0.32 : 0.18;
-    }
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.95 : preset === 'dusk' ? 0.48 : 0.16;
     });

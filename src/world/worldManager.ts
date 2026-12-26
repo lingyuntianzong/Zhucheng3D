@@ -12,6 +12,7 @@ import {
 import { PresetConfig } from './lighting';
 import { createWorldMaterials, WorldMaterials } from './materials';
 import { buildWaterfrontEngineering } from './waterfrontEngineering';
+import { isCangwanCustomWaterPoly, terrainField } from './terrain';
 
 export class WorldManager {
   readonly root = new THREE.Group();
@@ -39,20 +40,25 @@ export class WorldManager {
       this.chunkMap.set(`${c.gx}_${c.gz}`, c);
     }
 
+    // Register all GIS water basins, rivers & bridges in terrainField BEFORE building water, landmarks & chunks!
+    terrainField.initWorldData(manifest);
+
     this.buildBaseGround();
     this.buildGlobalWater();
     this.mountLandmarks();
     this.root.add(buildWaterfrontEngineering(this.manifest, this.materials, this.exclusions));
   }
 
-  /** Always-mounted animated water layer (all 19 lakes + 22 rivers = 2 draw calls, zero chunk pop-out!) */
+  /** Always-mounted animated water layer (all lakes + rivers = 2 draw calls, conforming to unified terrain water surfaces!) */
   private buildGlobalWater(): void {
-    const validPolys = this.manifest.minimap.waterPolys.filter((p) => p.length >= 3);
+    // Skip Cangwan Lake (#7) and legacy Cangwan East Park fountain (#8) because Cangwan's bespoke landmark owns them
+    const validPolys = this.manifest.minimap.waterPolys.filter((p) => !isCangwanCustomWaterPoly(p));
     if (validPolys.length > 0) {
-      const polyGeom = buildPolygonsGeometry(validPolys, -0.088);
+      const polyGeom = buildPolygonsGeometry(validPolys, 0.0, true);
       if (polyGeom) {
         const mesh = new THREE.Mesh(polyGeom, this.materials.water);
         mesh.name = 'global_water_polys';
+        mesh.userData.nonCollidable = true;
         this.root.add(mesh);
       }
     }
@@ -60,12 +66,15 @@ export class WorldManager {
     if (validRivers.length > 0) {
       const riverGeom = buildRibbonGeometry(
         validRivers.map((r) => ({ pts: r.pts, width: r.width })),
-        -0.084,
+        0.004,
         20,
+        false,
+        true,
       );
       if (riverGeom) {
         const mesh = new THREE.Mesh(riverGeom, this.materials.water);
         mesh.name = 'global_water_rivers';
+        mesh.userData.nonCollidable = true;
         this.root.add(mesh);
       }
     }
@@ -73,34 +82,42 @@ export class WorldManager {
 
   private buildBaseGround(): void {
     const b = this.manifest.boundsLocal;
-    const width = Math.max(18000, (b.maxX - b.minX) + 8000);
-    const depth = Math.max(18000, (b.maxZ - b.minZ) + 8000);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), this.materials.ground);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((b.minX + b.maxX) * 0.5, -0.16, (b.minZ + b.maxZ) * 0.5);
-    ground.receiveShadow = true;
-    this.root.add(ground);
+    if (terrainField.isLoaded()) {
+      // Distant horizon terrain backdrop seated cleanly below active 20m chunk terrain tiles
+      const backdropMesh = terrainField.buildDistantTerrainBackdrop(b, this.materials.ground);
+      this.root.add(backdropMesh);
+    } else {
+      const width = Math.max(18000, b.maxX - b.minX + 8000);
+      const depth = Math.max(18000, b.maxZ - b.minZ + 8000);
+      const flatMat = this.materials.ground.clone();
+      flatMat.vertexColors = false;
+      flatMat.color.setHex(0xd9e3d2);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), flatMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set((b.minX + b.maxX) * 0.5, -0.16, (b.minZ + b.maxZ) * 0.5);
+      ground.receiveShadow = true;
+      ground.userData.nonCollidable = true;
+      this.root.add(ground);
+    }
 
-    // Subtle visual boundary markers around city bounds so player sees the exploration perimeter
+    // Subtle terrain-conforming visual boundary markers around city exploration perimeter
     const borderMat = new THREE.MeshBasicMaterial({
       color: 0x3b8ed6,
       transparent: true,
       opacity: 0.28,
     });
-    const bw = b.maxX - b.minX;
-    const bd = b.maxZ - b.minZ;
-    const cx = (b.minX + b.maxX) * 0.5;
-    const cz = (b.minZ + b.maxZ) * 0.5;
-
-    const addStrip = (x: number, z: number, sx: number, sz: number) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.3, sz), borderMat);
-      m.position.set(x, 0.15, z);
+    const borderPts: { pts: [number, number][]; width: number }[] = [
+      { pts: [[b.minX, b.minZ], [b.maxX, b.minZ]], width: 3 },
+      { pts: [[b.minX, b.maxZ], [b.maxX, b.maxZ]], width: 3 },
+      { pts: [[b.minX, b.minZ], [b.minX, b.maxZ]], width: 3 },
+      { pts: [[b.maxX, b.minZ], [b.maxX, b.maxZ]], width: 3 },
+    ];
+    const borderGeom = buildRibbonGeometry(borderPts, 0.25, 40, false, false);
+    if (borderGeom) {
+      const m = new THREE.Mesh(borderGeom, borderMat);
+      m.userData.nonCollidable = true;
       this.root.add(m);
-    };
-    addStrip(cx, b.minZ, bw, 3);
-    addStrip(cx, b.maxZ, bw, 3);
-    addStrip(b.minX, cz, 3, bd);
-    addStrip(b.maxX, cz, 3, bd);
+    }
   }
 
   private mountLandmarks(): void {
@@ -112,8 +129,10 @@ export class WorldManager {
     for (const mod of LANDMARK_MODULES) {
       const anchor = anchorById.get(mod.id);
       if (!anchor) continue;
-      this.exclusions.push({ x: anchor.x, z: anchor.z, radius: mod.excludeRadius });
+      this.exclusions.push({ x: anchor.x, z: anchor.z, radius: mod.excludeRadius }, ...(mod.exclusions ?? []));
       const group = mod.build(anchor);
+      // Anchor each landmark cleanly onto the real Skadi DEM terrace elevation!
+      group.position.y = terrainField.getHeight(anchor.x, anchor.z);
       this.root.add(group);
       this.landmarkInstances.push({ mod, group });
     }
@@ -201,6 +220,9 @@ export class WorldManager {
         this.exclusions,
         this.manifest.minimap.waterPolys,
         this.manifest.minimap.roads,
+        this.manifest.chunkSize,
+        entry.gx,
+        entry.gz,
       );
       this.root.add(built.group);
       this.loadedChunks.set(key, built);
@@ -250,12 +272,20 @@ export class WorldManager {
   }
 
   /** Return nearby buildings (within radius meters) from currently loaded chunks for collision checks */
-  getNearbyBuildings(x: number, z: number, radius = 90): BuildingTuple[] {
+  getNearbyBuildings(x: number, z: number, radius = 90, includeVehicleBoxes = false): BuildingTuple[] {
     const cs = this.manifest.chunkSize;
     const cgx = Math.floor(x / cs);
     const cgz = Math.floor(z / cs);
     const rSq = radius * radius;
     const out: BuildingTuple[] = [];
+    if (includeVehicleBoxes) {
+      for (const { mod } of this.landmarkInstances) {
+        if (!mod.vehicleBoxes) continue;
+        for (const b of mod.vehicleBoxes) {
+          if ((b[0] - x) ** 2 + (b[1] - z) ** 2 <= rSq) out.push(b);
+        }
+      }
+    }
 
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {

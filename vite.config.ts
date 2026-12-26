@@ -10,6 +10,7 @@ export default defineConfig({
     },
   },
   build: {
+    rollupOptions: { input: { main: 'index.html', renmin: 'renmin.html' } },
     target: 'es2022',
     sourcemap: false,
   },

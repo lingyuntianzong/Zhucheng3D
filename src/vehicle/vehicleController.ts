@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { BuildingTuple } from '../types/world';
 import { WaterPhysicsMap, WaterSample } from '../world/waterPhysics';
+import { terrainField } from '../world/terrain';
 import {
   buildVoxelSupercar,
   buildVoxelWheel,
@@ -68,11 +69,19 @@ export class VehicleController {
   private readonly headSpotL: THREE.SpotLight;
   private readonly headSpotR: THREE.SpotLight;
 
-  // Dynamic per-wheel & chassis ground support pads (drop away over rivers/lakes so the car physically falls into water!)
+  // Dynamic per-wheel & chassis ground support pads (conform to real Skadi DEM slopes & drop away over water!)
   private readonly wheelPads: CANNON.Body[] = [];
   private readonly chassisPad: CANNON.Body;
+  private readonly riverbedBody: CANNON.Body;
   private readonly waterMap: WaterPhysicsMap;
   private readonly preStepWheelPos = new CANNON.Vec3();
+  private readonly preStepNormalThree = new THREE.Vector3();
+  private readonly preStepNormalCannon = new CANNON.Vec3();
+  private readonly cannonUp = new CANNON.Vec3(0, 1, 0);
+  private readonly cannonForward = new CANNON.Vec3(0, 0, -1);
+  private readonly preStepForward = new CANNON.Vec3();
+  private readonly preStepSlopeQuat = new CANNON.Quaternion();
+  private readonly preStepYawQuat = new CANNON.Quaternion();
   private readonly waterHullWorldPos = new CANNON.Vec3();
   private readonly waterPointVel = new CANNON.Vec3();
   private readonly waterForceVec = new CANNON.Vec3();
@@ -141,13 +150,13 @@ export class VehicleController {
     this.world.defaultContactMaterial.friction = 0.05;
     this.world.defaultContactMaterial.restitution = 0.14;
 
-    // Deep underwater riverbed floor (top at y = -2.6m so sunken supercars submerge cleanly below water surface y=-0.086!)
-    const riverbedBody = new CANNON.Body({
+    // Dynamic underwater riverbed floor (repositioned beneath the car to track local river/lake DEM water surface - 2.6m!)
+    this.riverbedBody = new CANNON.Body({
       mass: 0,
       shape: new CANNON.Box(new CANNON.Vec3(14000, 1, 14000)),
       position: new CANNON.Vec3(0, -3.6, 0),
     });
-    this.world.addBody(riverbedBody);
+    this.world.addBody(this.riverbedBody);
 
     // 4 perimeter boundary walls keeping vehicle cleanly inside Zhucheng bounds
     this.addBoundaryWalls(bounds);
@@ -262,13 +271,20 @@ export class VehicleController {
     this.initParticlePools();
   }
 
-  /** Update per-wheel static ground pads before each physics substep so rivers & lakes have NO solid ground! */
+  /** Update per-wheel static ground pads before each physics substep to hug real Skadi DEM slopes & drop over water! */
   private updateDynamicGroundPads(): void {
-    const cy = this.chassisBody.position.y;
     const cx = this.chassisBody.position.x;
     const cz = this.chassisBody.position.z;
-    const notDeeplySubmerged = cy > -0.34;
+    const localGroundY = terrainField.getHeight(cx, cz);
+    const localWaterY = terrainField.getWaterSurfaceY(cx, cz);
+    const centerSample = this.waterMap.sample(cx, cz);
+    const minSurfaceY = Math.min(localGroundY, localWaterY);
     let dryWheels = 0;
+
+    // Keep riverbed floor strictly 2.6m below min(dry land, water surface) so it can NEVER poke above cut-in flatPads!
+    this.riverbedBody.position.set(0, minSurfaceY - 3.6, 0);
+    this.riverbedBody.aabbNeedsUpdate = true;
+    this.riverbedBody.updateAABB();
 
     for (let i = 0; i < 4; i++) {
       this.chassisBody.pointToWorldFrame(
@@ -278,21 +294,53 @@ export class VehicleController {
       const wx = this.preStepWheelPos.x;
       const wz = this.preStepWheelPos.z;
       const pad = this.wheelPads[i];
+      const wSample = this.waterMap.sample(wx, wz);
 
-      if (notDeeplySubmerged && !this.waterMap.sample(wx, wz).inWater) {
-        pad.position.set(wx, -1.0, wz);
+      // Only disable a wheel pad when that wheel is actually over open water (NEVER on dry land!)
+      if (!wSample.inWater) {
+        const wy = terrainField.getHeight(wx, wz);
+        terrainField.getNormal(wx, wz, this.preStepNormalThree);
+        this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
+        pad.quaternion.setFromVectors(this.cannonUp, this.preStepNormalCannon);
+        // Offset center by -normal * 1.0 so the top face of the 2m-thick pad touches (wx, wy, wz) exactly on ANY slope!
+        pad.position.set(
+          wx - this.preStepNormalThree.x,
+          wy - this.preStepNormalThree.y,
+          wz - this.preStepNormalThree.z,
+        );
         dryWheels++;
       } else {
-        pad.position.set(wx, -100.0, wz);
+        pad.position.set(wx, minSurfaceY - 120.0, wz);
       }
       pad.aabbNeedsUpdate = true;
       pad.updateAABB();
     }
 
-    if (dryWheels === 4 && cy > -0.22) {
-      this.chassisPad.position.set(cx, -1.0, cz);
+    // Dry-land anti-tunneling safety recovery: prevent supercar from ever tunneling beneath dry hills or bridge seams
+    if (!centerSample.inWater && dryWheels === 4 && this.chassisBody.position.y < localGroundY + 0.12) {
+      this.chassisBody.position.y = localGroundY + 0.65;
+      this.chassisBody.velocity.y = Math.max(0, this.chassisBody.velocity.y);
+    }
+
+    if (dryWheels === 4 && !centerSample.inWater) {
+      terrainField.getNormal(cx, cz, this.preStepNormalThree);
+      this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
+      // Align longitudinal 1.84m x 3.80m pad with BOTH chassis yaw AND terrain slope normal!
+      this.chassisBody.quaternion.vmult(this.cannonForward, this.preStepForward);
+      const padYaw =
+        Math.hypot(this.preStepForward.x, this.preStepForward.z) > 1e-4
+          ? Math.atan2(-this.preStepForward.x, -this.preStepForward.z)
+          : 0;
+      this.preStepSlopeQuat.setFromVectors(this.cannonUp, this.preStepNormalCannon);
+      this.preStepYawQuat.setFromAxisAngle(this.cannonUp, padYaw);
+      this.preStepSlopeQuat.mult(this.preStepYawQuat, this.chassisPad.quaternion);
+      this.chassisPad.position.set(
+        cx - this.preStepNormalThree.x,
+        localGroundY - this.preStepNormalThree.y,
+        cz - this.preStepNormalThree.z,
+      );
     } else {
-      this.chassisPad.position.set(cx, -100.0, cz);
+      this.chassisPad.position.set(cx, minSurfaceY - 120.0, cz);
     }
     this.chassisPad.aabbNeedsUpdate = true;
     this.chassisPad.updateAABB();
@@ -426,8 +474,8 @@ export class VehicleController {
     for (const [x, z, hx, hz] of walls) {
       const wall = new CANNON.Body({
         mass: 0,
-        shape: new CANNON.Box(new CANNON.Vec3(hx, 8, hz)),
-        position: new CANNON.Vec3(x, 4, z),
+        shape: new CANNON.Box(new CANNON.Vec3(hx, 70, hz)),
+        position: new CANNON.Vec3(x, 10, z),
       });
       this.world.addBody(wall);
     }
@@ -484,6 +532,15 @@ export class VehicleController {
     this.supercarVisuals.koenigsegg.exteriorCanopy.visible = !visible;
   }
 
+  /** Toggle chassis, detached wheel slots, and tire/water effect meshes together (e.g. when entering building interiors) */
+  setAllVisible(visible: boolean): void {
+    this.mesh.visible = visible;
+    for (let i = 0; i < this.wheelSlots.length; i++) {
+      this.wheelSlots[i].visible = visible;
+    }
+    this.effectsGroup.visible = visible;
+  }
+
   setHeadlightIntensity(intensity: number): void {
     this.headSpotL.intensity = intensity;
     this.headSpotR.intensity = intensity;
@@ -491,10 +548,16 @@ export class VehicleController {
   }
 
   teleport(x: number, z: number, yaw: number): void {
-    this.chassisBody.position.set(x, 0.88, z);
+    const groundY = terrainField.getHeight(x, z);
+    this.chassisBody.position.set(x, groundY + 0.88, z);
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);
-    this.chassisBody.quaternion.setFromEuler(0, yaw, 0, 'YXZ');
+    // Align chassis pitch/roll smoothly with local driveable road/bridge slope normal + heading yaw
+    terrainField.getNormal(x, z, this.preStepNormalThree);
+    this.preStepNormalCannon.set(this.preStepNormalThree.x, this.preStepNormalThree.y, this.preStepNormalThree.z);
+    this.preStepSlopeQuat.setFromVectors(this.cannonUp, this.preStepNormalCannon);
+    this.preStepYawQuat.setFromAxisAngle(this.cannonUp, yaw);
+    this.preStepSlopeQuat.mult(this.preStepYawQuat, this.chassisBody.quaternion);
     this.currentSteer = 0;
     this.inWater = false;
     this.wasInWater = false;
@@ -513,11 +576,11 @@ export class VehicleController {
     this.syncVisuals();
   }
 
-  /** Set velocity directly along heading (used for QA verification & instant launch testing) */
+  /** Set velocity directly along 3D heading (used for QA verification & instant launch testing) */
   setCruiseSpeedKmh(kmh: number): void {
     this.tempForward.set(0, 0, -1).applyQuaternion(this.mesh.quaternion);
     const ms = kmh / 3.6;
-    this.chassisBody.velocity.set(this.tempForward.x * ms, 0, this.tempForward.z * ms);
+    this.chassisBody.velocity.set(this.tempForward.x * ms, this.tempForward.y * ms, this.tempForward.z * ms);
   }
 
   /** Refresh static cannon-es box colliders for buildings with speed-scaled lookahead (safe up to 1000 km/h!) */
@@ -551,13 +614,23 @@ export class VehicleController {
     const maxCount = Math.min(nearby.length, 55);
     for (let i = 0; i < maxCount; i++) {
       const [bx, bz, bw, bd, bh, rotY] = nearby[i];
-      const dist = Math.hypot(bx - px, bz - pz);
-      if (dist < Math.max(bw, bd) * 0.5 + 1.5) continue;
+      // Transform car position into building's local OBB frame (inverse of Three.js/Cannon rotationY(rotY))
+      const dx = px - bx;
+      const dz = pz - bz;
+      const cos = Math.cos(rotY);
+      const sin = Math.sin(rotY);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (Math.abs(lx) < bw * 0.5 + 0.8 && Math.abs(lz) < bd * 0.5 + 0.8) continue;
 
+      const bGroundY = terrainField.getHeight(bx, bz);
+      const aboveH = Math.min(bh, 14);
+      const skirt = 4.2;
+      const colH = aboveH + skirt;
       const body = new CANNON.Body({
         mass: 0,
-        shape: new CANNON.Box(new CANNON.Vec3(bw * 0.5, Math.min(bh, 14) * 0.5, bd * 0.5)),
-        position: new CANNON.Vec3(bx, Math.min(bh, 14) * 0.5, bz),
+        shape: new CANNON.Box(new CANNON.Vec3(bw * 0.5, colH * 0.5, bd * 0.5)),
+        position: new CANNON.Vec3(bx, bGroundY + (aboveH - skirt) * 0.5, bz),
       });
       body.quaternion.setFromEuler(0, rotY, 0);
       this.world.addBody(body);
@@ -567,7 +640,6 @@ export class VehicleController {
 
   /** Apply realistic 4-point liquid buoyancy, flooding sink, hydroplaning skip, hydrodynamic drag & wave sway */
   private applyLiquidHydrodynamics(dt: number, speedMs: number): void {
-    const waterY = this.waterMap.waterSurfaceY;
     const mass = this.chassisBody.mass;
     const weight = mass * 11.5;
 
@@ -589,7 +661,7 @@ export class VehicleController {
       const sample = this.waterMap.sample(wx, wz);
 
       if (!sample.inWater) continue;
-      const depth = waterY - wy;
+      const depth = sample.waterSurfaceY - wy;
       if (depth <= 0) continue;
 
       submergedCount++;
@@ -686,7 +758,7 @@ export class VehicleController {
   }
 
   private emitWaterSplashBurst(cx: number, cz: number, intensity: number, count: number): void {
-    const waterY = this.waterMap.waterSurfaceY + 0.08;
+    const waterY = terrainField.getWaterSurfaceY(cx, cz) + 0.08;
     const vx = this.chassisBody.velocity.x * 0.22;
     const vz = this.chassisBody.velocity.z * 0.22;
 
@@ -719,7 +791,7 @@ export class VehicleController {
     r.age = 0;
     r.life = 1.45 + Math.random() * 0.55;
     r.maxScale = maxScale;
-    r.mesh.position.set(cx + (Math.random() - 0.5) * 0.8, this.waterMap.waterSurfaceY + 0.036, cz + (Math.random() - 0.5) * 0.8);
+    r.mesh.position.set(cx + (Math.random() - 0.5) * 0.8, terrainField.getWaterSurfaceY(cx, cz) + 0.036, cz + (Math.random() - 0.5) * 0.8);
     r.mesh.scale.setScalar(1.1);
     r.mesh.visible = true;
     (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.65;
@@ -730,10 +802,10 @@ export class VehicleController {
     this.simTime += clampedDt;
     const spec = SUPERCAR_SPECS[this.activeCarId];
 
-    // Compute signed forward speed along car's local -Z axis
+    // Compute signed forward speed along car's 3D local -Z axis
     this.tempForward.set(0, 0, -1).applyQuaternion(this.mesh.quaternion);
     const vel = this.chassisBody.velocity;
-    const forwardSpeed = vel.x * this.tempForward.x + vel.z * this.tempForward.z;
+    const forwardSpeed = vel.x * this.tempForward.x + vel.y * this.tempForward.y + vel.z * this.tempForward.z;
     const horizSpeedMs = Math.hypot(vel.x, vel.z);
     const speedKmh = horizSpeedMs * 3.6;
 
@@ -809,7 +881,11 @@ export class VehicleController {
               const boostMul = boosting ? 1.68 : 1.0;
               const thrustForce = this.chassisBody.mass * baseAccelMs2 * spec.accelMultiplier * boostMul * taper;
               this.chassisBody.applyForce(
-                new CANNON.Vec3(this.tempForward.x * thrustForce, 0, this.tempForward.z * thrustForce),
+                new CANNON.Vec3(
+                  this.tempForward.x * thrustForce,
+                  this.tempForward.y * thrustForce,
+                  this.tempForward.z * thrustForce,
+                ),
                 new CANNON.Vec3(0, 0, 0),
               );
             }
@@ -910,7 +986,8 @@ export class VehicleController {
     }
 
     // Record last safe dry-land pose periodically so pressing R after falling in the river puts you right back on the shore/bridge!
-    if (!this.inWater && groundedWheels === 4 && this.chassisBody.position.y > 0.45) {
+    const safeGroundY = terrainField.getHeight(this.chassisBody.position.x, this.chassisBody.position.z);
+    if (!this.inWater && groundedWheels === 4 && this.chassisBody.position.y > safeGroundY + 0.35) {
       this.safePoseTimer += clampedDt;
       if (this.safePoseTimer >= 0.45) {
         this.safePoseTimer = 0;
@@ -1005,7 +1082,7 @@ export class VehicleController {
           this.smokeCursor = (this.smokeCursor + 1) % this.smokeParticles.length;
           p.age = 0;
           p.life = 0.65 + (this.smokeCursor % 4) * 0.08;
-          p.mesh.position.set(wPos.x, 0.18, wPos.z);
+          p.mesh.position.set(wPos.x, wPos.y - 0.16, wPos.z);
           p.mesh.scale.setScalar(0.75);
           p.mesh.visible = true;
           p.vel.set((Math.random() - 0.5) * 1.4, 1.15 + Math.random() * 0.7, (Math.random() - 0.5) * 1.4);
@@ -1029,7 +1106,7 @@ export class VehicleController {
     }
 
     // 2. Voxel water splash spray droplets (ballistic arc under gravity!)
-    const waterY = this.waterMap.waterSurfaceY;
+    const waterY = terrainField.getWaterSurfaceY(this.chassisBody.position.x, this.chassisBody.position.z);
     for (const p of this.splashParticles) {
       if (!p.mesh.visible) continue;
       p.age += dt;

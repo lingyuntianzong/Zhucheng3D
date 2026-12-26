@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
+import { addFoundationSkirt, buildConformingBoxStrip, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /** Add a tapered, cleanly joined limb/neck/tail segment between two 3D points */
@@ -27,7 +29,7 @@ function addSegment(
   parent.add(joint);
 }
 
-/** Add a clean architectural museum exhibition pedestal under each park sculpture */
+/** Add a clean architectural museum exhibition pedestal under each park sculpture (with -1.2m buried foundation skirt) */
 function addSculpturePlinth(parent: THREE.Group, w: number, d: number): void {
   const baseMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.88 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xb9b1a2, roughness: 0.85 });
@@ -38,6 +40,7 @@ function addSculpturePlinth(parent: THREE.Group, w: number, d: number): void {
   p2.position.y = 0.12;
   p2.receiveShadow = true;
   parent.add(p1, p2);
+  addFoundationSkirt(parent, 0, 0, w + 1.0, d + 1.0, 1.2, trimMat, 0.02);
 }
 
 /** Properly articulated low-poly Sauropod (诸城长颈龙雕塑) on a stone museum pedestal */
@@ -313,6 +316,10 @@ export const dinosaurParkLandmark: LandmarkModule = {
     root.name = 'landmark_dinosaur_park';
     root.position.set(anchor.x, 0, anchor.z);
 
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const evalLandY = (wx: number, wz: number): number => terrainField.getLandHeight(wx, wz) - anchorY;
+    const landY = (lx: number, lz: number): number => evalLandY(anchor.x + lx, anchor.z + lz);
+
     const facades: THREE.MeshStandardMaterial[] = [];
     const signMats: THREE.MeshStandardMaterial[] = [];
 
@@ -333,9 +340,14 @@ export const dinosaurParkLandmark: LandmarkModule = {
     const mx = 79.7;
     const mz = 169.7;
     const museum = new THREE.Group();
-    museum.position.set(mx, 0, mz);
+    museum.position.set(mx, landY(mx, mz), mz);
     // Front (+Z local) faces back toward the park anchor
     museum.rotation.y = Math.atan2(-mx, -mz);
+
+    const foundMat = new THREE.MeshStandardMaterial({ color: 0xc8c3b8, roughness: 0.88 });
+    addFoundationSkirt(museum, 0, 0, 46.4, 42.4, 2.8, foundMat, 0.05);
+    addFoundationSkirt(museum, 0, 24.4, 17.5, 8.8, 2.8, foundMat, 0.05);
+    addFoundationSkirt(museum, 0, 29.6, 21.0, 3.4, 2.4, foundMat, 0.02);
 
     const tier1F = addFacade('#f6f8fa', '#6fa8d6', 2, 14);
     const tier1S = addFacade('#f6f8fa', '#6fa8d6', 2, 4);
@@ -424,35 +436,66 @@ export const dinosaurParkLandmark: LandmarkModule = {
     });
     root.add(museum);
 
-    // ---------------- Park paths from the anchor to the museum ----------------
-    const pathA = new THREE.Mesh(new THREE.BoxGeometry(6, 0.08, 100), pathMat);
-    pathA.position.set(0, -0.04, 75);
-    pathA.receiveShadow = true;
-    root.add(pathA);
+    // ---------------- Park paths from the anchor to the museum (segmented conforming strips!) ----------------
+    const pathAGroup = new THREE.Group();
+    pathAGroup.position.set(0, 0, 75);
+    pathAGroup.rotation.y = -Math.PI * 0.5;
+    const pathA = buildConformingBoxStrip(
+      -50,
+      50,
+      9,
+      6,
+      0.24,
+      0,
+      -0.1,
+      (lx, lz) => localToWorld(anchor.x, anchor.z + 75, -Math.PI * 0.5, lx, lz),
+      evalLandY,
+      pathMat,
+      { receiveShadow: true, castShadow: false, nonCollidable: false },
+    );
+    pathAGroup.add(pathA);
+    root.add(pathAGroup);
 
     const dxB = mx - 0;
     const dzB = mz - 125;
     const lenB = Math.hypot(dxB, dzB);
-    const pathB = new THREE.Mesh(new THREE.BoxGeometry(6, 0.08, lenB), pathMat);
-    pathB.position.set(mx / 2, -0.04, 125 + dzB / 2);
-    pathB.rotation.y = Math.atan2(dxB, dzB);
-    pathB.receiveShadow = true;
-    root.add(pathB);
+    const rotB = Math.atan2(-dzB, dxB);
+    const pathBGroup = new THREE.Group();
+    pathBGroup.position.set(mx / 2, 0, 125 + dzB / 2);
+    pathBGroup.rotation.y = rotB;
+    const pathB = buildConformingBoxStrip(
+      -lenB * 0.5,
+      lenB * 0.5,
+      Math.max(4, Math.ceil(lenB / 12)),
+      6,
+      0.24,
+      0,
+      -0.1,
+      (lx, lz) => localToWorld(anchor.x + mx / 2, anchor.z + 125 + dzB / 2, rotB, lx, lz),
+      evalLandY,
+      pathMat,
+      { receiveShadow: true, castShadow: false, nonCollidable: false },
+    );
+    pathBGroup.add(pathB);
+    root.add(pathBGroup);
 
-    // Plaza in front of the museum entrance
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(54, 0.08, 26), pathMat);
-    plaza.position.set(mx - 0.42 * 26, -0.04, mz - 0.905 * 26);
+    // Plaza in front of the museum entrance (deepened to 1.2m slab with top at localY - 0.02)
+    const plazaX = mx - 0.42 * 26;
+    const plazaZ = mz - 0.905 * 26;
+    const plazaY = landY(plazaX, plazaZ);
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(54, 1.2, 26), pathMat);
+    plaza.position.set(plazaX, plazaY - 0.62, plazaZ);
     plaza.rotation.y = museum.rotation.y;
     plaza.receiveShadow = true;
     root.add(plaza);
 
     // ---------------- Entrance half-round arch gateway on the museum approach (inset cleanly off road edge) ----------------
     const arch = new THREE.Group();
-    arch.position.set(32, 0, 142);
+    arch.position.set(32, landY(32, 142), 142);
     arch.rotation.y = Math.atan2(dxB, dzB);
     for (const ax of [-9, 9]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(3, 7.2, 3), archMat);
-      leg.position.set(ax, 3.6, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(3, 8.7, 3), archMat);
+      leg.position.set(ax, 2.85, 0);
       leg.castShadow = true;
       arch.add(leg);
     }
@@ -468,7 +511,7 @@ export const dinosaurParkLandmark: LandmarkModule = {
 
     // ---------------- Dinosaur sculptures on the west lawn (away from the pond) ----------------
     const addDino = (g: THREE.Group, x: number, z: number, rotY: number) => {
-      g.position.set(x, 0, z);
+      g.position.set(x, landY(x, z), z);
       g.rotation.y = rotY;
       root.add(g);
     };
@@ -478,16 +521,27 @@ export const dinosaurParkLandmark: LandmarkModule = {
     addDino(makeSinoceratops(0x6c5e4c, 1.05), -42, 16, 0.45);
     addDino(makeSauropod(0x4b8a63, 0.55), -118, -66, -0.3);
 
-    // ---------------- Trees (instanced) avoiding the real OSM Dinosaur Park lakes & paths ----------------
-    const inPond = (x: number, z: number) =>
-      (x > -185 && x < 200 && z > -220 && z < -45) ||
-      (x > -25 && x < 185 && z > -195 && z < 115);
+    // ---------------- Trees (instanced) filtered strictly against real GIS water basins & grounded to land ----------------
+    const isDrySpot = (tx: number, tz: number): boolean => {
+      const wx = anchor.x + tx;
+      const wz = anchor.z + tz;
+      if (terrainField.isInWaterBasin(wx, wz)) return false;
+      if (
+        terrainField.isInWaterBasin(wx + 3, wz) ||
+        terrainField.isInWaterBasin(wx - 3, wz) ||
+        terrainField.isInWaterBasin(wx, wz + 3) ||
+        terrainField.isInWaterBasin(wx, wz - 3)
+      ) {
+        return false;
+      }
+      return true;
+    };
     const trees: [number, number, number][] = [];
     for (let ix = 0; ix < 12; ix++) {
       for (let iz = 0; iz < 12; iz++) {
         const tx = -190 + ix * 34 + ((ix * 13 + iz * 7) % 11) - 5;
         const tz = -130 + iz * 34 + ((ix * 5 + iz * 11) % 9) - 4;
-        if (inPond(tx, tz)) continue;
+        if (!isDrySpot(tx, tz)) continue;
         if (Math.hypot(tx, tz) < 14) continue;
         if (Math.hypot(tx - mx, tz - mz) < 38) continue;
         if (Math.abs(tx) < 6 && tz > 20 && tz < 130) continue; // path A
@@ -509,18 +563,19 @@ export const dinosaurParkLandmark: LandmarkModule = {
       const dummy = new THREE.Object3D();
       const col = new THREE.Color();
       trees.forEach(([tx, tz, sc], i) => {
-        dummy.position.set(tx, 1.25 * sc, tz);
+        const baseY = landY(tx, tz) - 0.35;
+        dummy.position.set(tx, baseY + 1.25 * sc, tz);
         dummy.rotation.set(0, i * 1.1, 0);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(tx, 3.55 * sc, tz);
+        dummy.position.set(tx, baseY + 3.55 * sc, tz);
         dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
         dummy.updateMatrix();
         crownBase.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(tx + Math.cos(i) * 0.65 * sc, 4.45 * sc, tz + Math.sin(i) * 0.65 * sc);
+        dummy.position.set(tx + Math.cos(i) * 0.65 * sc, baseY + 4.45 * sc, tz + Math.sin(i) * 0.65 * sc);
         dummy.scale.set(sc * 0.96, sc * 0.88, sc * 0.96);
         dummy.updateMatrix();
         crownTop.setMatrixAt(i, dummy.matrix);

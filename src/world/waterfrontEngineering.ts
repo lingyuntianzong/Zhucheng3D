@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WorldManifest } from '../types/world';
 import { ExclusionZone } from './chunkBuilder';
 import { WorldMaterials } from './materials';
+import { isCangwanCustomWaterPoly, terrainField } from './terrain';
 
 function polyAreaSigned(pts: [number, number][]): number {
   let a = 0;
@@ -59,7 +60,7 @@ export function buildWaterfrontEngineering(
   const group = new THREE.Group();
   group.name = 'waterfront_engineering_phase4';
 
-  const validPolys = manifest.minimap.waterPolys.filter((p) => p.length >= 3);
+  const validPolys = manifest.minimap.waterPolys.filter((p) => !isCangwanCustomWaterPoly(p));
   const allRoads = manifest.minimap.roads;
 
   // Spatial helper: check if (x, z) is within `margin` meters of any major road in manifest
@@ -77,6 +78,7 @@ export function buildWaterfrontEngineering(
   };
 
   const isInsideAnyWater = (x: number, z: number): boolean => {
+    if (terrainField.isInWaterBasin(x, z)) return true;
     for (const wp of validPolys) {
       if (pointInPoly(x, z, wp)) return true;
     }
@@ -99,7 +101,7 @@ export function buildWaterfrontEngineering(
 
   const willowTrees: [number, number, number][] = [];
   const railPosts: [number, number, number][] = [];
-  const railSpans: [number, number, number, number][] = [];
+  const railSpans: [number, number, number, number, number, number][] = []; // [rx, rz, len, yaw, midY, pitch]
   const pushQuad = (
     p0: [number, number, number],
     p1: [number, number, number],
@@ -124,82 +126,111 @@ export function buildWaterfrontEngineering(
 
     let treeAcc = 0;
     for (let i = 0; i < ring.length; i++) {
-      const [x1, z1] = ring[i];
-      const [x2, z2] = ring[(i + 1) % ring.length];
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const len = Math.hypot(dx, dz);
-      if (len < 1.5) continue;
+      const [rx1, rz1] = ring[i];
+      const [rx2, rz2] = ring[(i + 1) % ring.length];
+      const totalDx = rx2 - rx1;
+      const totalDz = rz2 - rz1;
+      const totalLen = Math.hypot(totalDx, totalDz);
+      if (totalLen < 1.5) continue;
 
-      const mx = (x1 + x2) * 0.5;
-      const mz = (z1 + z2) * 0.5;
+      // Subdivide long shoreline edges (every <= 16m) so embankments & railings hug real DEM hills/banks cleanly!
+      const subSteps = Math.max(1, Math.ceil(totalLen / 16));
+      for (let s = 0; s < subSteps; s++) {
+        const t0 = s / subSteps;
+        const t1 = (s + 1) / subSteps;
+        const x1 = rx1 + totalDx * t0;
+        const z1 = rz1 + totalDz * t0;
+        const x2 = rx1 + totalDx * t1;
+        const z2 = rz1 + totalDz * t1;
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        if (len < 1.0) continue;
 
-      // Skip raised coping wherever a bridge or waterfront road crosses tightly over the bank
-      if (isNearRoad(mx, mz, 19.0)) continue;
+        const mx = (x1 + x2) * 0.5;
+        const mz = (z1 + z2) * 0.5;
 
-      // Outward (landward) unit normal for CW ring in (x, z)
-      const ox = -dz / len;
-      const oz = dx / len;
+        // Skip raised coping wherever a bridge or waterfront road crosses tightly over the bank
+        if (isNearRoad(mx, mz, 19.0)) continue;
 
-      // Top granite coping strip (width 2.0m landward, top y = -0.028 safely below road y >= +0.004)
-      const topY = -0.028;
-      const botY = -0.34;
-      const outW = 2.1;
-      const inW = 1.6; // Sloped granite revetment apron descending cleanly into the water
+        // Outward (landward) unit normal for CW ring in (x, z)
+        const ox = -dz / len;
+        const oz = dx / len;
+        const outW = 2.4;
+        const inW = 3.6; // Wide sloped granite revetment apron sheathing 5m shoreline bevel cleanly into the water!
 
-      // Top horizontal coping deck (verified CCW +Y)
-      const a0: [number, number, number] = [x1, topY, z1];
-      const a1: [number, number, number] = [x2, topY, z2];
-      const a2: [number, number, number] = [x2 + ox * outW, topY, z2 + oz * outW];
-      const a3: [number, number, number] = [x1 + ox * outW, topY, z1 + oz * outW];
-      pushQuad(a0, a3, a2, a1, 0, 1, 0);
+        const baseH1 = terrainField.getLandHeight(x1, z1);
+        const baseH2 = terrainField.getLandHeight(x2, z2);
+        const outerH1 = terrainField.getLandHeight(x1 + ox * outW, z1 + oz * outW);
+        const outerH2 = terrainField.getLandHeight(x2 + ox * outW, z2 + oz * outW);
+        const waterY1 = terrainField.getWaterSurfaceY(x1, z1);
+        const waterY2 = terrainField.getWaterSurfaceY(x2, z2);
 
-      // Sloped water-facing granite revetment wall (angled down into the water!)
-      const w0: [number, number, number] = [x1 - ox * inW, botY, z1 - oz * inW];
-      const w1: [number, number, number] = [x2 - ox * inW, botY, z2 - oz * inW];
-      // Normal points waterward (-ox, +0.85, -oz)
-      const snLen = Math.hypot(-ox * 0.52, 0.85, -oz * 0.52) || 1;
-      pushQuad(w0, a0, a1, w1, (-ox * 0.52) / snLen, 0.85 / snLen, (-oz * 0.52) / snLen);
+        const topY1 = baseH1 + 0.01;
+        const topY2 = baseH2 + 0.01;
+        const outTopY1 = outerH1 - 0.02;
+        const outTopY2 = outerH2 - 0.02;
+        const botY1 = Math.min(baseH1, waterY1) - 2.2;
+        const botY2 = Math.min(baseH2, waterY2) - 2.2;
 
-      // Scenic lakeside/riverside promenade railings along iconic Weihe & Nanhu/Dinosaur shores (ref 02:12 & 02:52!)
-      const inRailZone =
-        (mz >= -3650 && mz <= -2550 && mx >= -550 && mx <= 700) ||
-        (mz >= 2350 && mz <= 3250 && mx >= 700 && mx <= 1450) ||
-        (mz >= -1560 && mz <= -980 && mx >= -1760 && mx <= -1140);
-      if (inRailZone && len >= 3.2 && railSpans.length < 420 && !isInsideLandmark(mx, mz, 0.55)) {
-        const yaw = Math.atan2(-dx, -dz);
-        const rx = mx + ox * 0.72;
-        const rz = mz + oz * 0.72;
-        railSpans.push([rx, rz, len, yaw]);
-        const pCount = Math.max(1, Math.min(8, Math.floor(len / 5.5)));
-        for (let pi = 0; pi < pCount && railPosts.length < 950; pi++) {
-          const ft = (pi + 0.5) / pCount;
-          railPosts.push([x1 + dx * ft + ox * 0.72, z1 + dz * ft + oz * 0.72, yaw]);
+        // Top horizontal coping deck (verified CCW +Y)
+        const a0: [number, number, number] = [x1, topY1, z1];
+        const a1: [number, number, number] = [x2, topY2, z2];
+        const a2: [number, number, number] = [x2 + ox * outW, outTopY2, z2 + oz * outW];
+        const a3: [number, number, number] = [x1 + ox * outW, outTopY1, z1 + oz * outW];
+        pushQuad(a0, a3, a2, a1, 0, 1, 0);
+
+        // Sloped water-facing granite revetment wall descending smoothly into carved water basin!
+        const w0: [number, number, number] = [x1 - ox * inW, botY1, z1 - oz * inW];
+        const w1: [number, number, number] = [x2 - ox * inW, botY2, z2 - oz * inW];
+        const snLen = Math.hypot(-ox * 0.52, 0.85, -oz * 0.52) || 1;
+        pushQuad(w0, a0, a1, w1, (-ox * 0.52) / snLen, 0.85 / snLen, (-oz * 0.52) / snLen);
+
+        // Scenic lakeside/riverside promenade railings along iconic Weihe & Nanhu/Dinosaur shores
+        const inRailZone =
+          (mz >= -3650 && mz <= -2550 && mx >= -550 && mx <= 700) ||
+          (mz >= 2350 && mz <= 3250 && mx >= 700 && mx <= 1450) ||
+          (mz >= -1560 && mz <= -980 && mx >= -1760 && mx <= -1140);
+        if (inRailZone && len >= 3.0 && railSpans.length < 520 && !isInsideLandmark(mx, mz, 0.55)) {
+          const yaw = Math.atan2(-dx, -dz);
+          const rx = mx + ox * 0.72;
+          const rz = mz + oz * 0.72;
+          const p1y = terrainField.getLandHeight(x1 + ox * 0.72, z1 + oz * 0.72);
+          const p2y = terrainField.getLandHeight(x2 + ox * 0.72, z2 + oz * 0.72);
+          const midY = (p1y + p2y) * 0.5;
+          // Local -Z points from (x1,z1) -> (x2,z2) because yaw = atan2(-dx, -dz); pitch > 0 lifts -Z end up
+          const pitch = Math.atan2(p2y - p1y, len);
+          const span3D = Math.hypot(len, p2y - p1y);
+          railSpans.push([rx, rz, span3D, yaw, midY, pitch]);
+          const pCount = Math.max(1, Math.min(6, Math.floor(len / 5.5)));
+          for (let pi = 0; pi < pCount && railPosts.length < 1100; pi++) {
+            const ft = (pi + 0.5) / pCount;
+            railPosts.push([x1 + dx * ft + ox * 0.72, z1 + dz * ft + oz * 0.72, yaw]);
+          }
         }
-      }
 
-      // Continuous lush waterside weeping-willow & poplar belt along Weihe River, Nanhu & Dinosaur Park shores!
-      if (isMajorScenicWater && willowTrees.length < 340) {
-        treeAcc += len;
-        const spacing = 22;
-        while (treeAcc >= spacing && willowTrees.length < 340) {
-          treeAcc -= spacing;
-          const t = 1 - treeAcc / len;
-          const bx = x1 + dx * t + ox * 9.5;
-          const bz = z1 + dz * t + oz * 9.5;
-          // Concentrate scenic riverside trees along Weihe corridor, Dinosaur Park & Nanhu north-east shores
-          const inScenicZone =
-            (bz >= -4300 && bz <= -2100 && bx >= -850 && bx <= 1050) ||
-            (bz >= 2350 && bz <= 4400 && bx >= 250 && bx <= 1650) ||
-            (bz >= -1620 && bz <= -920 && bx >= -1850 && bx <= -1050);
-          if (
-            inScenicZone &&
-            !isInsideAnyWater(bx, bz) &&
-            !isNearRoad(bx, bz, 12.5) &&
-            !isInsideLandmark(bx, bz, 0.85)
-          ) {
-            const sc = 1.08 + ((willowTrees.length * 19) % 7) * 0.065;
-            willowTrees.push([bx, bz, sc]);
+        // Continuous lush waterside weeping-willow & poplar belt along Weihe River, Nanhu & Dinosaur Park shores!
+        if (isMajorScenicWater && willowTrees.length < 340) {
+          treeAcc += len;
+          const spacing = 22;
+          while (treeAcc >= spacing && willowTrees.length < 340) {
+            treeAcc -= spacing;
+            const t = Math.max(0, Math.min(1, 1 - treeAcc / len));
+            const bx = x1 + dx * t + ox * 9.5;
+            const bz = z1 + dz * t + oz * 9.5;
+            const inScenicZone =
+              (bz >= -4300 && bz <= -2100 && bx >= -850 && bx <= 1050) ||
+              (bz >= 2350 && bz <= 4400 && bx >= 250 && bx <= 1650) ||
+              (bz >= -1620 && bz <= -920 && bx >= -1850 && bx <= -1050);
+            if (
+              inScenicZone &&
+              !isInsideAnyWater(bx, bz) &&
+              !isNearRoad(bx, bz, 12.5) &&
+              !isInsideLandmark(bx, bz, 0.85)
+            ) {
+              const sc = 1.08 + ((willowTrees.length * 19) % 7) * 0.065;
+              willowTrees.push([bx, bz, sc]);
+            }
           }
         }
       }
@@ -230,19 +261,23 @@ export function buildWaterfrontEngineering(
     const barInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.11, 0.12, 1), railWoodMat, railSpans.length * 2);
 
     railPosts.forEach(([px, pz, yaw], i) => {
-      dummy.position.set(px, 0.48, pz);
+      const gy = terrainField.getLandHeight(px, pz);
+      // Embed post 0.55m into embankment coping so zero posts ever float on sloped shores
+      dummy.position.set(px, gy + 0.24, pz);
+      dummy.rotation.order = 'YXZ';
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1.5, 1);
       dummy.updateMatrix();
       postInst.setMatrixAt(i, dummy.matrix);
     });
-    railSpans.forEach(([rx, rz, slen, yaw], i) => {
-      dummy.rotation.set(0, yaw, 0);
+    railSpans.forEach(([rx, rz, slen, yaw, midY, pitch], i) => {
+      dummy.rotation.order = 'YXZ';
+      dummy.rotation.set(pitch, yaw, 0);
       dummy.scale.set(1, 1, slen);
-      dummy.position.set(rx, 0.94, rz);
+      dummy.position.set(rx, midY + 0.94, rz);
       dummy.updateMatrix();
       barInst.setMatrixAt(i * 2, dummy.matrix);
-      dummy.position.set(rx, 0.52, rz);
+      dummy.position.set(rx, midY + 0.52, rz);
       dummy.updateMatrix();
       barInst.setMatrixAt(i * 2 + 1, dummy.matrix);
     });
@@ -264,19 +299,21 @@ export function buildWaterfrontEngineering(
 
     for (let i = 0; i < n; i++) {
       const [tx, tz, sc] = willowTrees[i];
+      const gy = terrainField.getLandHeight(tx, tz);
       const ang = i * 1.65;
-      dummy.position.set(tx, 1.45 * sc, tz);
+      // Embed trunk 0.50m into ground so waterfront willows sit solidly into sloped riverbanks
+      dummy.position.set(tx, gy + 1.2 * sc, tz);
       dummy.rotation.set(0, ang, 0);
-      dummy.scale.set(sc, sc, sc);
+      dummy.scale.set(sc, sc * 1.2, sc);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, 4.15 * sc, tz);
+      dummy.position.set(tx, gy + 4.15 * sc, tz);
       dummy.scale.set(sc * 1.24, sc * 0.94, sc * 1.24);
       dummy.updateMatrix();
       baseCrowns.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx + Math.cos(ang) * 0.72 * sc, 5.15 * sc, tz + Math.sin(ang) * 0.72 * sc);
+      dummy.position.set(tx + Math.cos(ang) * 0.72 * sc, gy + 5.15 * sc, tz + Math.sin(ang) * 0.72 * sc);
       dummy.scale.set(sc * 1.05, sc * 0.9, sc * 1.05);
       dummy.updateMatrix();
       topCrowns.setMatrixAt(i, dummy.matrix);
@@ -343,13 +380,15 @@ export function buildWaterfrontEngineering(
     const tones = [0xf2efe9, 0xebe6dc, 0xe6ebf0, 0xf0e9df];
 
     validTowers.forEach(([bx, bz, bw, bd, bh, rotY], i) => {
-      dummy.position.set(bx, bh * 0.5 - 0.15, bz);
+      const gy = terrainField.getHeight(bx, bz);
+      const skirt = 4.0;
+      dummy.position.set(bx, gy + bh * 0.5 - skirt * 0.5, bz);
       dummy.rotation.set(0, rotY, 0);
-      dummy.scale.set(bw, bh, bd);
+      dummy.scale.set(bw, bh + skirt, bd);
       dummy.updateMatrix();
       bodies.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(bx, bh - 0.15 + 1.4, bz);
+      dummy.position.set(bx, gy + bh + 1.4, bz);
       dummy.scale.set(bw * 0.52, 2.8, bd * 0.56);
       dummy.updateMatrix();
       caps.setMatrixAt(i, dummy.matrix);
@@ -391,14 +430,25 @@ export function buildWaterfrontEngineering(
     const pCols = [0xf2f4f7, 0x2f3640, 0x326eb0, 0xd84c3c, 0x7a8594, 0xd9a132, 0xe8e4dc];
     const col = new THREE.Color();
 
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const norm = new THREE.Vector3();
+    const qTilt = new THREE.Quaternion();
+    const qYaw = new THREE.Quaternion();
+
     parkedSpecs.forEach(([px, pz, yaw], i) => {
-      dummy.position.set(px, 0.52, pz);
-      dummy.rotation.set(0, yaw, 0);
+      const gy = terrainField.getHeight(px, pz);
+      terrainField.getNormal(px, pz, norm);
+      qTilt.setFromUnitVectors(upVec, norm);
+      qYaw.setFromAxisAngle(upVec, yaw);
+
+      dummy.position.set(px, gy + 0.52, pz);
+      dummy.quaternion.copy(qTilt).multiply(qYaw);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       pBodies.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(px + Math.sin(yaw) * 0.16, 1.02, pz + Math.cos(yaw) * 0.16);
+      dummy.position.set(px + Math.sin(yaw) * 0.16, gy + 1.02, pz + Math.cos(yaw) * 0.16);
+      dummy.quaternion.copy(qTilt).multiply(qYaw);
       dummy.updateMatrix();
       pCabins.setMatrixAt(i, dummy.matrix);
 

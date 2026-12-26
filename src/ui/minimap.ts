@@ -17,7 +17,13 @@ export class Minimap {
     return this.fullCityMode;
   }
 
-  render(carX: number, carZ: number, carYaw: number, preset: LightingPreset): void {
+  render(
+    carX: number,
+    carZ: number,
+    carYaw: number,
+    preset: LightingPreset,
+    parkedVehicle?: { x: number; z: number } | null,
+  ): void {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -116,13 +122,27 @@ export class Minimap {
       ctx.fillText(a.name.slice(0, 6), ax + 6, ay + 3);
     }
 
-    // Player car directional chevron (forward = (-sin(yaw), -cos(yaw)) in (x, z))
+    // Optional parked supercar marker when player is exploring on foot
+    if (parkedVehicle) {
+      const [vx, vy] = toPx(parkedVehicle.x, parkedVehicle.z);
+      if (vx >= -10 && vx <= w + 10 && vy >= -10 && vy <= h + 10) {
+        ctx.fillStyle = '#e53935';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(vx, vy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Player / vehicle directional chevron (forward = (-sin(yaw), -cos(yaw)) in (x, z))
     const [cx, cy] = toPx(carX, carZ);
     ctx.save();
     ctx.translate(cx, cy);
     // Canvas +Y is South (+Z), -Y is North (-Z); yaw=0 points North (0, -1), +yaw rotates CCW
     ctx.rotate(-carYaw);
-    ctx.fillStyle = '#1b78d4';
+    ctx.fillStyle = parkedVehicle ? '#1db98a' : '#1b78d4';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.6;
     ctx.beginPath();

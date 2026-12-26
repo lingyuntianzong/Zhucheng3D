@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
+import { terrainField } from './terrain';
 
 interface RoadPath {
   pts: [number, number][];
@@ -24,11 +25,11 @@ const SEDAN_COLORS = [
   0x2f6fb2,
   0xf2f4f7,
   0x2e3640,
-  0xe0a52e,
+  0xe87c1e, // Authentic Zhucheng bright orange-silver taxi livery (ref 街道/IMG_20260811_165018.jpg!)
   0x3c8a5c,
   0x7c8696,
   0x5a7394,
-  0xc96b4b,
+  0xe87c1e, // Higher city taxi share
 ];
 const SUV_COLORS = [0x2c3440, 0xebeff3, 0x3b5978, 0x6c7580, 0x7c4a3a, 0x375f4d];
 const BUS_COLORS = [0x1c8b78, 0x2272b8, 0x2e9a62]; // Iconic Zhucheng green & sky-blue urban buses
@@ -284,7 +285,7 @@ export class TrafficSystem {
     }
   }
 
-  private advanceVehicle(v: TrafficVehicle, dt: number): { px: number; pz: number; fx: number; fz: number; yaw: number } {
+  private advanceVehicle(v: TrafficVehicle, dt: number) {
     const p = v.path;
     let dist = v.dist + v.speed * dt * v.dir;
     if (dist >= p.total) {
@@ -318,8 +319,14 @@ export class TrafficSystem {
     const rz = fx;
     const px = x1 + dx * t + rx * LANE_OFFSET;
     const pz = z1 + dz * t + rz * LANE_OFFSET;
+    const py = terrainField.getHeight(px, pz);
+    const pyAhead = terrainField.getHeight(px + fx * 3.0, pz + fz * 3.0);
+    const pyRight = terrainField.getHeight(px + rx * 1.6, pz + rz * 1.6);
+    const pyLeft = terrainField.getHeight(px - rx * 1.6, pz - rz * 1.6);
+    const pitch = Math.atan2(pyAhead - py, 3.0);
+    const roll = Math.atan2(pyLeft - pyRight, 3.2);
     const yaw = Math.atan2(-fx, -fz);
-    return { px, pz, fx, fz, yaw };
+    return { px, py, pz, fx, fz, yaw, pitch, roll };
   }
 
   update(dt: number): void {
@@ -331,23 +338,24 @@ export class TrafficSystem {
     // 1. Sedans
     const sCount = this.sedanBody ? this.sedanBody.count : 0;
     for (let i = 0; i < sCount; i++) {
-      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.sedans[i], clampedDt);
-      d.rotation.set(0, yaw, 0);
+      const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.sedans[i], clampedDt);
+      d.rotation.order = 'YXZ';
+      d.rotation.set(pitch, yaw, roll);
       d.scale.set(1, 1, 1);
 
-      d.position.set(px, 0.52, pz);
+      d.position.set(px, py + 0.52, pz);
       d.updateMatrix();
       this.sedanBody!.setMatrixAt(i, d.matrix);
 
-      d.position.set(px - fx * 0.18, 1.02, pz - fz * 0.18);
+      d.position.set(px - fx * 0.18, py + 1.02 - Math.sin(pitch) * 0.18, pz - fz * 0.18);
       d.updateMatrix();
       this.sedanCabin!.setMatrixAt(i, d.matrix);
 
-      d.position.set(px + fx * 2.15, 0.58, pz + fz * 2.15);
+      d.position.set(px + fx * 2.15, py + 0.58 + Math.sin(pitch) * 2.15, pz + fz * 2.15);
       d.updateMatrix();
       this.headInst.setMatrixAt(lightIdx, d.matrix);
 
-      d.position.set(px - fx * 2.15, 0.6, pz - fz * 2.15);
+      d.position.set(px - fx * 2.15, py + 0.6 - Math.sin(pitch) * 2.15, pz - fz * 2.15);
       d.updateMatrix();
       this.tailInst.setMatrixAt(lightIdx, d.matrix);
       lightIdx++;
@@ -356,24 +364,25 @@ export class TrafficSystem {
     // 2. SUVs / Crossovers
     const uCount = this.suvBody ? this.suvBody.count : 0;
     for (let i = 0; i < uCount; i++) {
-      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.suvs[i], clampedDt);
-      d.rotation.set(0, yaw, 0);
+      const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.suvs[i], clampedDt);
+      d.rotation.order = 'YXZ';
+      d.rotation.set(pitch, yaw, roll);
       d.scale.set(1, 1, 1);
 
-      d.position.set(px, 0.65, pz);
+      d.position.set(px, py + 0.65, pz);
       d.updateMatrix();
       this.suvBody!.setMatrixAt(i, d.matrix);
 
-      d.position.set(px - fx * 0.28, 1.32, pz - fz * 0.28);
+      d.position.set(px - fx * 0.28, py + 1.32 - Math.sin(pitch) * 0.28, pz - fz * 0.28);
       d.updateMatrix();
       this.suvCabin!.setMatrixAt(i, d.matrix);
 
       d.scale.set(1.08, 1.1, 1);
-      d.position.set(px + fx * 2.34, 0.72, pz + fz * 2.34);
+      d.position.set(px + fx * 2.34, py + 0.72 + Math.sin(pitch) * 2.34, pz + fz * 2.34);
       d.updateMatrix();
       this.headInst.setMatrixAt(lightIdx, d.matrix);
 
-      d.position.set(px - fx * 2.34, 0.76, pz - fz * 2.34);
+      d.position.set(px - fx * 2.34, py + 0.76 - Math.sin(pitch) * 2.34, pz - fz * 2.34);
       d.updateMatrix();
       this.tailInst.setMatrixAt(lightIdx, d.matrix);
       lightIdx++;
@@ -382,24 +391,25 @@ export class TrafficSystem {
     // 3. Zhucheng City Buses (诸城公交)
     const bCount = this.busBody ? this.busBody.count : 0;
     for (let i = 0; i < bCount; i++) {
-      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.buses[i], clampedDt);
-      d.rotation.set(0, yaw, 0);
+      const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.buses[i], clampedDt);
+      d.rotation.order = 'YXZ';
+      d.rotation.set(pitch, yaw, roll);
       d.scale.set(1, 1, 1);
 
-      d.position.set(px, 1.48, pz);
+      d.position.set(px, py + 1.48, pz);
       d.updateMatrix();
       this.busBody!.setMatrixAt(i, d.matrix);
 
-      d.position.set(px + fx * 0.12, 1.78, pz + fz * 0.12);
+      d.position.set(px + fx * 0.12, py + 1.78 + Math.sin(pitch) * 0.12, pz + fz * 0.12);
       d.updateMatrix();
       this.busWindowBand!.setMatrixAt(i, d.matrix);
 
       d.scale.set(1.32, 1.25, 1);
-      d.position.set(px + fx * 4.72, 0.78, pz + fz * 4.72);
+      d.position.set(px + fx * 4.72, py + 0.78 + Math.sin(pitch) * 4.72, pz + fz * 4.72);
       d.updateMatrix();
       this.headInst.setMatrixAt(lightIdx, d.matrix);
 
-      d.position.set(px - fx * 4.72, 0.85, pz - fz * 4.72);
+      d.position.set(px - fx * 4.72, py + 0.85 - Math.sin(pitch) * 4.72, pz - fz * 4.72);
       d.updateMatrix();
       this.tailInst.setMatrixAt(lightIdx, d.matrix);
       lightIdx++;
@@ -408,24 +418,25 @@ export class TrafficSystem {
     // 4. Heavy Cargo Trucks (蓝色/红色重卡货车 — ref IMG_20260905_102416.jpg!)
     const tCount = this.truckCab ? this.truckCab.count : 0;
     for (let i = 0; i < tCount; i++) {
-      const { px, pz, fx, fz, yaw } = this.advanceVehicle(this.trucks[i], clampedDt);
-      d.rotation.set(0, yaw, 0);
+      const { px, py, pz, fx, fz, yaw, pitch, roll } = this.advanceVehicle(this.trucks[i], clampedDt);
+      d.rotation.order = 'YXZ';
+      d.rotation.set(pitch, yaw, roll);
       d.scale.set(1, 1, 1);
 
-      d.position.set(px + fx * 3.45, 1.45, pz + fz * 3.45);
+      d.position.set(px + fx * 3.45, py + 1.45 + Math.sin(pitch) * 3.45, pz + fz * 3.45);
       d.updateMatrix();
       this.truckCab!.setMatrixAt(i, d.matrix);
 
-      d.position.set(px - fx * 1.25, 1.65, pz - fz * 1.25);
+      d.position.set(px - fx * 1.25, py + 1.65 - Math.sin(pitch) * 1.25, pz - fz * 1.25);
       d.updateMatrix();
       this.truckTrailer!.setMatrixAt(i, d.matrix);
 
       d.scale.set(1.3, 1.2, 1);
-      d.position.set(px + fx * 4.65, 0.78, pz + fz * 4.65);
+      d.position.set(px + fx * 4.65, py + 0.78 + Math.sin(pitch) * 4.65, pz + fz * 4.65);
       d.updateMatrix();
       this.headInst.setMatrixAt(lightIdx, d.matrix);
 
-      d.position.set(px - fx * 4.68, 0.85, pz - fz * 4.68);
+      d.position.set(px - fx * 4.68, py + 0.85 - Math.sin(pitch) * 4.68, pz - fz * 4.68);
       d.updateMatrix();
       this.tailInst.setMatrixAt(lightIdx, d.matrix);
       lightIdx++;

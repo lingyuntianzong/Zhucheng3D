@@ -1,4 +1,5 @@
 import { RoadTier, WorldManifest } from '../types/world';
+import { isCangwanCustomWaterPoly, terrainField } from './terrain';
 
 export interface WaterSample {
   inWater: boolean;
@@ -130,6 +131,18 @@ export class WaterPhysicsMap {
   private readonly fengxiangCos: number;
   private readonly fengxiangSin: number;
 
+  // Phase 7: Heping North St Weihe Arch Bridge (matching src/landmarks/zhuchengMuseum.ts)
+  private readonly hepingBridgeCx = -564.9;
+  private readonly hepingBridgeCz = -2384.4;
+  private readonly hepingBridgeCos: number;
+  private readonly hepingBridgeSin: number;
+
+  // Phase 7: Renmin West Rd Fuqi River Bridge (matching src/landmarks/daguanyuan.ts)
+  private readonly fuqiBridgeCx = -1016.0;
+  private readonly fuqiBridgeCz = 523.9;
+  private readonly fuqiBridgeCos: number;
+  private readonly fuqiBridgeSin: number;
+
   readonly waterSurfaceY = -0.086;
 
   constructor(
@@ -140,6 +153,16 @@ export class WaterPhysicsMap {
 
     for (const wp of manifest.minimap.waterPolys) {
       if (wp.length < 3) continue;
+      // Keep Cangwan Lake (#7) liquid in physics, but skip legacy #8 "音乐喷泉" inside Cangwan's East Park Lawn
+      let cx = 0;
+      let cz = 0;
+      for (const [px, pz] of wp) {
+        cx += px;
+        cz += pz;
+      }
+      cx /= wp.length;
+      cz /= wp.length;
+      if (cx > -195 && cx < -165 && cz > 825 && cz < 895) continue;
       this.polys.push({ pts: wp, box: computeBBox(wp, 0.5) });
     }
     for (const r of manifest.minimap.rivers) {
@@ -169,9 +192,20 @@ export class WaterPhysicsMap {
     const fxRot = fxAnchor ? Math.atan2(fxAnchor.spawn.x - fxAnchor.x, fxAnchor.spawn.z - fxAnchor.z) : 0;
     this.fengxiangCos = Math.cos(fxRot);
     this.fengxiangSin = Math.sin(fxRot);
+
+    const hepingRot = -Math.atan2(354.7, 205.6);
+    this.hepingBridgeCos = Math.cos(hepingRot);
+    this.hepingBridgeSin = Math.sin(hepingRot);
+
+    const fuqiRot = -Math.atan2(6.5, 180.0);
+    this.fuqiBridgeCos = Math.cos(fuqiRot);
+    this.fuqiBridgeSin = Math.sin(fuqiRot);
   }
 
   private isOnSolidLandmarkOrBridge(x: number, z: number): boolean {
+    // 0. All registered cross-river bridges in terrainField (Weihe, Heping, Fuqi, Nanhu, West Ring, Lishan, etc.)
+    if (terrainField.isOnBridge(x, z)) return true;
+
     // 1. Weihe Bridge dual-carriageway deck (keeps driving across North Ring Road rock-solid!)
     const bdx = x - this.weiheBridgeCx;
     const bdz = z - this.weiheBridgeCz;
@@ -180,6 +214,28 @@ export class WaterPhysicsMap {
       const lx = bdx * this.weiheBridgeCos - bdz * this.weiheBridgeSin;
       const lz = bdx * this.weiheBridgeSin + bdz * this.weiheBridgeCos;
       if (Math.abs(lx) <= this.weiheBridgeHalfLen && Math.abs(lz) <= this.weiheBridgeHalfW) {
+        return true;
+      }
+    }
+
+    // 1B. Phase 7: Heping North St Multi-Span Weihe Arch Bridge (zhuchengMuseum.ts)
+    const hdx = x - this.hepingBridgeCx;
+    const hdz = z - this.hepingBridgeCz;
+    if (hdx * hdx + hdz * hdz < 230 * 230) {
+      const hlx = hdx * this.hepingBridgeCos - hdz * this.hepingBridgeSin;
+      const hlz = hdx * this.hepingBridgeSin + hdz * this.hepingBridgeCos;
+      if (Math.abs(hlx) <= 212 && Math.abs(hlz) <= 20.5) {
+        return true;
+      }
+    }
+
+    // 1C. Phase 7: Renmin West Rd Fuqi River Bridge (daguanyuan.ts)
+    const qdx = x - this.fuqiBridgeCx;
+    const qdz = z - this.fuqiBridgeCz;
+    if (qdx * qdx + qdz * qdz < 110 * 110) {
+      const qlx = qdx * this.fuqiBridgeCos - qdz * this.fuqiBridgeSin;
+      const qlz = qdx * this.fuqiBridgeSin + qdz * this.fuqiBridgeCos;
+      if (Math.abs(qlx) <= 95 && Math.abs(qlz) <= 18.0) {
         return true;
       }
     }
@@ -200,17 +256,42 @@ export class WaterPhysicsMap {
       }
     }
 
-    // 3. Fengxiang Lakeside granite plaza & main boardwalk deck (keeping the bay water itself liquid!)
+    // 3. Fengxiang Lakeside granite plaza & lakeside hillside boardwalk + viewing pavilion deck
     const fdx = x - this.fengxiangX;
     const fdz = z - this.fengxiangZ;
-    if (fdx * fdx + fdz * fdz < 245 * 245) {
+    if (fdx * fdx + fdz * fdz < 250 * 250) {
       const flx = fdx * this.fengxiangCos - fdz * this.fengxiangSin;
       const flz = fdx * this.fengxiangSin + fdz * this.fengxiangCos;
       // Entrance plaza solid
       if (flx >= -42 && flx <= 26 && flz >= -40 && flz <= 40) return true;
-      // North/south granite curbs flanking bay & timber boardwalk strip (width ~7m)
-      if (flx >= -236 && flx <= -54 && Math.abs(flz - -14) >= 22 && Math.abs(flz - -14) <= 27) return true;
+      // Hillside timber boardwalk & pavilion deck over Fengxiang Lake shore
+      if (flx >= -234 && flx <= -42 && Math.abs(flz - -14) <= 7.5) return true;
+      if ((flx + 222) ** 2 + (flz + 14) ** 2 <= 10.2 * 10.2) return true;
     }
+
+    // 4. Phase 8: Cangwan Park Hexagonal Yangyue Pavilion, 4 Steps, Nine-Turn Marble Bridge, West Boardwalk & Curved Terraces
+    if (x >= -322 && x <= -248 && z >= 780 && z <= 862) {
+      // Yangyue Hexagonal Water Pavilion terrace (-276.6, 827.9, R_DECK = 5.48m + margin)
+      if ((x + 276.6) ** 2 + (z - 827.9) ** 2 <= 6.2 * 6.2) return true;
+      // Exact 4 steps + 3-segment Nine-Turn Carved Marble Bridge polyline
+      const bPts: [number, number][] = [
+        [-272.6, 830.5],
+        [-264.0, 836.0],
+        [-267.0, 845.0],
+        [-261.5, 853.5],
+      ];
+      if (distToPolylineWithDir(x, z, bPts, 2.2 * 2.2).hit) return true;
+      // Continuous west cantilevered concrete boardwalk & polygonal busker viewing terrace prow
+      if (x >= -320.2 && x <= -309.0 && z >= 785.5 && z <= 852.5) return true;
+      if (x >= -316.0 && x <= -304.6 && z >= 804.0 && z <= 826.0) return true;
+      // NE & East curved 4-step granite amphitheater shoreline terraces
+      if ((x + 265.8) ** 2 + (z - 796.2) ** 2 <= 5.2 * 5.2) return true;
+      if ((x + 261.8) ** 2 + (z - 821.5) ** 2 <= 5.2 * 5.2) return true;
+    }
+
+    // 5. Genuine small landscaped islands inside Dinosaur Park Lake (chunk_-2_-2 & chunk_-2_-1)
+    if ((x + 1734.2) ** 2 + (z + 1302.4) ** 2 <= 24 * 24) return true;
+    if ((x + 1506.9) ** 2 + (z + 991.7) ** 2 <= 23 * 23) return true;
 
     return false;
   }
@@ -265,30 +346,18 @@ export class WaterPhysicsMap {
       }
     }
 
-    // Also make Fengxiang Lakeside's sculpted inlet bay liquid water!
-    if (!inWaterBody) {
-      const fdx = x - this.fengxiangX;
-      const fdz = z - this.fengxiangZ;
-      if (fdx * fdx + fdz * fdz < 245 * 245) {
-        const flx = fdx * this.fengxiangCos - fdz * this.fengxiangSin;
-        const flz = fdx * this.fengxiangSin + fdz * this.fengxiangCos;
-        if (flx >= -236 && flx <= -56 && flz >= -36 && flz <= 8) {
-          inWaterBody = true;
-          flowX = -0.3;
-          flowZ = 0.1;
-        }
-      }
-    }
+    const localWaterY = terrainField.getWaterSurfaceY(x, z);
 
     if (!inWaterBody) {
-      return { inWater: false, waterSurfaceY: this.waterSurfaceY, flowX: 0, flowZ: 0 };
+      return { inWater: false, waterSurfaceY: localWaterY, flowX: 0, flowZ: 0 };
     }
 
     // Bridges, roads crossing water, and landscaped peninsulas keep the car solidly supported!
     if (this.isOnSolidLandmarkOrBridge(x, z) || this.isOnAnyRoadOrBridge(x, z)) {
-      return { inWater: false, waterSurfaceY: this.waterSurfaceY, flowX: 0, flowZ: 0 };
+      return { inWater: false, waterSurfaceY: localWaterY, flowX: 0, flowZ: 0 };
     }
 
-    return { inWater: true, waterSurfaceY: this.waterSurfaceY, flowX, flowZ };
+    void isCangwanCustomWaterPoly;
+    return { inWater: true, waterSurfaceY: localWaterY, flowX, flowZ };
   }
 }

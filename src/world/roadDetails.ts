@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ChunkData, RoadFeature } from '../types/world';
 import { ExclusionZone } from './chunkBuilder';
 import { WorldMaterials } from './materials';
+import { terrainField } from './terrain';
 
 /** Geographic destination lookup for Zhucheng's major named avenues (for overhead blue gantry signs) */
 const ZHUCHENG_DESTINATIONS: Record<string, { ahead: string; sub: string; route?: string }> = {
@@ -443,12 +444,22 @@ export function buildChunkRoadDetails(
     }
   }
 
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const surfNorm = new THREE.Vector3();
+  const qTilt = new THREE.Quaternion();
+  const qYaw = new THREE.Quaternion();
+
   if (stripes.length > 0) {
     const inst = new THREE.InstancedMesh(UNIT_STRIPE, materials.roadMarking, stripes.length);
+    inst.userData.nonCollidable = true;
     for (let i = 0; i < stripes.length; i++) {
       const st = stripes[i];
-      dummy.position.set(st.x, 0.044, st.z);
-      dummy.rotation.set(0, st.rotY, 0);
+      // Align zebra stripes & wide stop bars to the 3D terrain slope normal so they never bury or float on hills!
+      terrainField.getNormal(st.x, st.z, surfNorm);
+      qTilt.setFromUnitVectors(upVec, surfNorm);
+      qYaw.setFromAxisAngle(upVec, st.rotY);
+      dummy.position.set(st.x, terrainField.getHeight(st.x, st.z) + 0.048, st.z);
+      dummy.quaternion.copy(qTilt).multiply(qYaw);
       dummy.scale.set(st.sx, 1, st.sz);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
@@ -459,10 +470,14 @@ export function buildChunkRoadDetails(
 
   if (laneArrows.length > 0) {
     const arrowInst = new THREE.InstancedMesh(UNIT_ARROW_PLANE, materials.laneArrow, laneArrows.length);
+    arrowInst.userData.nonCollidable = true;
     for (let i = 0; i < laneArrows.length; i++) {
       const ar = laneArrows[i];
-      dummy.position.set(ar.x, 0.046, ar.z);
-      dummy.rotation.set(0, ar.rotY, 0);
+      terrainField.getNormal(ar.x, ar.z, surfNorm);
+      qTilt.setFromUnitVectors(upVec, surfNorm);
+      qYaw.setFromAxisAngle(upVec, ar.rotY);
+      dummy.position.set(ar.x, terrainField.getHeight(ar.x, ar.z) + 0.052, ar.z);
+      dummy.quaternion.copy(qTilt).multiply(qYaw);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       arrowInst.setMatrixAt(i, dummy.matrix);
@@ -483,6 +498,7 @@ export function buildChunkRoadDetails(
 
     for (let i = 0; i < n; i++) {
       const g = gantries[i];
+      const gy = terrainField.getLandHeight(g.x, g.z);
       const cos = Math.cos(g.rotY);
       const sin = Math.sin(g.rotY);
       // Local +X arm vector in world space: (cos, 0, -sin); local +Z front face: (sin, 0, cos)
@@ -491,14 +507,15 @@ export function buildChunkRoadDetails(
       const fx = sin;
       const fz = cos;
 
-      dummy.position.set(g.x, 3.35, g.z);
+      // Embed signal gantry pole 0.55m into ground so it never floats on sloped curbs
+      dummy.position.set(g.x, gy + 3.07, g.z);
       dummy.rotation.set(0, g.rotY, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1.09, 1);
       dummy.updateMatrix();
       poles.setMatrixAt(i, dummy.matrix);
 
       // Horizontal arm extending +3.8m along local +X
-      dummy.position.set(g.x + ax * 3.8, 6.45, g.z + az * 3.8);
+      dummy.position.set(g.x + ax * 3.8, gy + 6.45, g.z + az * 3.8);
       dummy.rotation.set(0, g.rotY, Math.PI * 0.5);
       dummy.updateMatrix();
       arms.setMatrixAt(i, dummy.matrix);
@@ -511,13 +528,13 @@ export function buildChunkRoadDetails(
         const bx = g.x + ax * dist;
         const bz = g.z + az * dist;
 
-        dummy.position.set(bx, 6.14, bz);
+        dummy.position.set(bx, gy + 6.14, bz);
         dummy.rotation.set(0, g.rotY, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         boxes.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(g.x + ax * (dist - 0.8), 6.72, g.z + az * (dist - 0.8));
+        dummy.position.set(g.x + ax * (dist - 0.8), gy + 6.72, g.z + az * (dist - 0.8));
         dummy.updateMatrix();
         cams.setMatrixAt(idx, dummy.matrix);
 
@@ -526,11 +543,11 @@ export function buildChunkRoadDetails(
         for (let side = 0; side < 2; side++) {
           const sgn = side === 0 ? 1 : -1;
           const lIdx = idx * 2 + side;
-          dummy.position.set(bx + ax * redOff + fx * 0.19 * sgn, 6.14, bz + az * redOff + fz * 0.19 * sgn);
+          dummy.position.set(bx + ax * redOff + fx * 0.19 * sgn, gy + 6.14, bz + az * redOff + fz * 0.19 * sgn);
           dummy.updateMatrix();
           reds.setMatrixAt(lIdx, dummy.matrix);
 
-          dummy.position.set(bx + ax * greenOff + fx * 0.19 * sgn, 6.14, bz + az * greenOff + fz * 0.19 * sgn);
+          dummy.position.set(bx + ax * greenOff + fx * 0.19 * sgn, gy + 6.14, bz + az * greenOff + fz * 0.19 * sgn);
           dummy.updateMatrix();
           greens.setMatrixAt(lIdx, dummy.matrix);
         }
@@ -541,7 +558,7 @@ export function buildChunkRoadDetails(
         const sloganMat = getSloganSignMaterial();
         const edgeMat = materials.trafficPole;
         const sb = new THREE.Mesh(UNIT_SLOGAN_BOARD, [edgeMat, edgeMat, edgeMat, edgeMat, sloganMat, sloganMat]);
-        sb.position.set(g.x + ax * 1.4, 4.45, g.z + az * 1.4);
+        sb.position.set(g.x + ax * 1.4, gy + 4.45, g.z + az * 1.4);
         sb.rotation.y = g.rotY;
         group.add(sb);
       }
@@ -596,20 +613,29 @@ export function buildChunkRoadDetails(
     if (!leftClear && !rightClear) continue;
 
     const portal = new THREE.Group();
-    portal.position.set(mx, 0, mz);
+    const centerY = terrainField.getHeight(mx, mz);
+    portal.position.set(mx, centerY, mz);
     // Align portal so local +X spans across the road (left -> right) and local ±Z faces oncoming traffic!
     portal.rotation.y = Math.atan2(-seg.ux, -seg.uz);
 
     const span = halfSpan * 2;
+    const topLegY = 7.6;
     if (leftClear) {
+      // Individually ground left gantry leg down -1.4m below its local terrain height so downhill legs never float!
+      const legBotLocal = terrainField.getLandHeight(lx, lz) - centerY - 1.4;
+      const legH = Math.max(4.0, topLegY - legBotLocal);
       const legL = new THREE.Mesh(UNIT_SIGN_POST, materials.trafficPole);
-      legL.position.set(-halfSpan, 3.8, 0);
+      legL.scale.set(1, legH / 7.6, 1);
+      legL.position.set(-halfSpan, legBotLocal + legH * 0.5, 0);
       legL.castShadow = true;
       portal.add(legL);
     }
     if (rightClear) {
+      const legBotLocal = terrainField.getLandHeight(rx, rz) - centerY - 1.4;
+      const legH = Math.max(4.0, topLegY - legBotLocal);
       const legR = new THREE.Mesh(UNIT_SIGN_POST, materials.trafficPole);
-      legR.position.set(halfSpan, 3.8, 0);
+      legR.scale.set(1, legH / 7.6, 1);
+      legR.position.set(halfSpan, legBotLocal + legH * 0.5, 0);
       legR.castShadow = true;
       portal.add(legR);
     }

@@ -1,0 +1,346 @@
+/* Dedicated styling for Zhucheng3D Human Exploration, Perspective, Climb/Swim & Vehicle Summon HUD */
+
+.player-dock {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 13px;
+  background: rgba(250, 252, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 8px 24px rgba(18, 36, 56, 0.14);
+  z-index: 14;
+  color: #16222e;
+  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+}
+
+body.theme-night .player-dock {
+  background: rgba(14, 22, 36, 0.82);
+  border-color: rgba(120, 165, 225, 0.28);
+  color: #e6f0fa;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+
+body.theme-dusk .player-dock {
+  background: rgba(255, 246, 238, 0.84);
+  border-color: rgba(255, 220, 185, 0.65);
+}
+
+.player-dock-btn {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(20, 45, 70, 0.08);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+body.theme-night .player-dock-btn {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.player-dock-btn:hover {
+  background: rgba(27, 120, 212, 0.2);
+}
+
+.player-dock-btn.active {
+  background: linear-gradient(135deg, #1b78d4, #2298c4);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(27, 120, 212, 0.35);
+}
+
+.player-dock-btn.summon {
+  background: linear-gradient(135deg, rgba(235, 92, 42, 0.18), rgba(242, 153, 36, 0.2));
+  color: #b83c10;
+}
+
+body.theme-night .player-dock-btn.summon {
+  background: rgba(245, 118, 56, 0.26);
+  color: #ffbd96;
+}
+
+.player-dock-btn.summon:hover {
+  background: linear-gradient(135deg, #e55a2b, #f09024);
+  color: #fff;
+}
+
+.player-dock-btn.interior-exit {
+  background: linear-gradient(135deg, #27a88b, #1d8a72);
+  color: #fff;
+}
+
+.player-dock-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(120, 140, 160, 0.28);
+}
+
+/* Contextual Bottom-Center Interaction Pill ([F] 上车 / [F] 进入建筑 / [E] 攀爬) */
+.player-interact-pill {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(14, 26, 42, 0.88);
+  backdrop-filter: blur(12px);
+  color: #f4f9ff;
+  border: 1px solid rgba(130, 198, 255, 0.45);
+  box-shadow: 0 10px 28px rgba(8, 20, 36, 0.38);
+  z-index: 19;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.player-interact-pill.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 10px);
+}
+
+.player-interact-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2894f0, #34c2a3);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13px;
+  font-family: Consolas, monospace;
+  box-shadow: 0 2px 8px rgba(40, 148, 240, 0.45);
+}
+
+.player-interact-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.player-interact-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.player-interact-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+/* Compact On-Foot Status / Stamina / Oxygen / Altitude Card (sits cleanly beside speedometer with zero overlap!) */
+.player-vitals-card {
+  position: fixed;
+  bottom: 18px;
+  left: 234px;
+  width: 248px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(250, 252, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(18, 36, 56, 0.13);
+  z-index: 11;
+  color: #16222e;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+body.theme-night .player-vitals-card {
+  background: rgba(14, 22, 36, 0.8);
+  border-color: rgba(120, 165, 225, 0.25);
+  color: #e6f0fa;
+}
+
+.player-vitals-card.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
+.vitals-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.vitals-state-badge {
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(27, 120, 212, 0.14);
+  color: #1261b0;
+}
+
+body.theme-night .vitals-state-badge {
+  background: rgba(88, 166, 255, 0.22);
+  color: #8fd0ff;
+}
+
+.vitals-state-badge.swim {
+  background: rgba(14, 152, 212, 0.2);
+  color: #0873a8;
+}
+
+.vitals-state-badge.climb {
+  background: rgba(235, 134, 34, 0.2);
+  color: #b85d08;
+}
+
+.vitals-alt {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.vitals-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.vitals-bar-label {
+  width: 26px;
+  opacity: 0.75;
+}
+
+.vitals-bar-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(20, 40, 60, 0.14);
+  overflow: hidden;
+}
+
+body.theme-night .vitals-bar-track {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.vitals-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.vitals-bar-fill.stamina {
+  background: linear-gradient(90deg, #2ec98a, #27a8d8);
+}
+
+.vitals-bar-fill.oxygen {
+  background: linear-gradient(90deg, #2bb8f5, #7ae8ff);
+}
+
+.vitals-keys-mini {
+  font-size: 10px;
+  line-height: 1.5;
+  opacity: 0.76;
+  border-top: 1px solid rgba(120, 140, 160, 0.2);
+  padding-top: 5px;
+}
+
+/* Subtle First-Person Center Crosshair Dot */
+.fp-crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1.5px rgba(15, 28, 45, 0.55), 0 0 8px rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  z-index: 12;
+  transition: opacity 0.2s ease;
+}
+
+.fp-crosshair.hidden {
+  opacity: 0;
+}
+
+/* Underwater Atmospheric Blue Vignette Overlay */
+.underwater-overlay {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(22, 132, 178, 0.24) 20%, rgba(8, 62, 102, 0.62) 100%);
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.underwater-overlay.active {
+  opacity: 1;
+}
+
+/* Smooth Doorway Transition Flash when entering/exiting modeled buildings */
+.interior-fade-overlay {
+  position: fixed;
+  inset: 0;
+  background: #0d1522;
+  pointer-events: none;
+  z-index: 30;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.interior-fade-overlay.active {
+  opacity: 0.92;
+}
+
+/* Interior Room Location Banner */
+.interior-banner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: rgba(16, 28, 46, 0.84);
+  backdrop-filter: blur(10px);
+  color: #f4f9ff;
+  border: 1px solid rgba(255, 214, 138, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  z-index: 16;
+  font-size: 13px;
+  font-weight: 700;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.interior-banner.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -8px);
+}

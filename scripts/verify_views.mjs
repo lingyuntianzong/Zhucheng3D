@@ -126,6 +126,62 @@ const VIEW_PRESETS = {
       waitAfterEvalMs: 720,
     },
   ],
+  // Phase 7 Real-Photo Expansion QA: 6 new landmarks + 4 refined landmarks + dusk/night lighting & road clearance check
+  phase7_landmarks: [
+    { name: 'p7_cangwan_pavilion_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -310.0, y: 3.8, z: 814.5, lx: -274.0, ly: 4.2, lz: 827.5 } },
+    { name: 'p7_cangwan_sinoer_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -284.0, y: 4.8, z: 822.0, lx: -388.0, ly: 17.0, lz: 812.0 } },
+    { name: 'p7_museum_bridge_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=zhucheng_museum&view=fly&lighting=sunny`, cam: { x: -492.0, y: 7.5, z: -2215.0, lx: -498.8, ly: 12.5, lz: -1988.1 } },
+    { name: 'p7_museum_dam_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=zhucheng_museum&view=fly&lighting=night`, cam: { x: -445.0, y: 11.0, z: -2425.0, lx: -512.0, ly: 12.0, lz: -2035.0 } },
+    { name: 'p7_city_hall_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=city_hall&view=fly&lighting=dusk`, cam: { x: -162.0, y: 5.2, z: 530.5, lx: -95.0, ly: 8.5, lz: 548.0 } },
+    { name: 'p7_city_hall_aerial_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=city_hall&view=fly&lighting=sunny`, cam: { x: -140.0, y: 34.0, z: 590.0, lx: -78.0, ly: 9.0, lz: 470.0 } },
+    { name: 'p7_daguanyuan_unicom_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=daguanyuan&view=fly&lighting=sunny`, cam: { x: -847.0, y: 5.6, z: 628.0, lx: -792.0, ly: 18.0, lz: 574.0 } },
+    { name: 'p7_daguanyuan_bridge_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=daguanyuan&view=fly&lighting=dusk`, cam: { x: -868.0, y: 8.5, z: 524.0, lx: -1020.0, ly: 5.0, lz: 524.0 } },
+    { name: 'p7_shiyan_middle_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=shiyan_middle_school&view=fly&lighting=sunny`, cam: { x: 350.0, y: 9.5, z: 1020.0, lx: 215.0, ly: 8.5, lz: 1025.0 } },
+    { name: 'p7_fanhua_middle_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_middle_school&view=fly&lighting=sunny`, cam: { x: 904.0, y: 4.8, z: 566.0, lx: 894.0, ly: 8.5, lz: 512.0 } },
+    { name: 'p7_fanhua_high_gate_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny`, cam: { x: 1956.0, y: 5.2, z: 5500.0, lx: 1910.0, ly: 8.5, lz: 5496.0 } },
+    { name: 'p7_tech_grandstand_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -62.0, y: 5.5, z: -4782.0, lx: -50.0, ly: 5.5, lz: -4732.0 } },
+    { name: 'p7_tech_opposite_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -156.0, y: 12.0, z: -4782.0, lx: -215.0, ly: 16.0, lz: -4806.0 } },
+    { name: 'p7_weihe_sail_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_park&view=fly&lighting=night`, cam: { x: -92.0, y: 16.0, z: -2965.0, lx: 2.0, ly: 16.0, lz: -2852.0 } },
+    { name: 'p7_heping_golden_mall_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -355.0, y: 8.0, z: 533.0, lx: -316.0, ly: 16.0, lz: 575.0 } },
+    { name: 'p7_fudong_residential_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=city_hall&view=fly&lighting=sunny`, cam: { x: 165.0, y: 24.0, z: 478.0, lx: 165.0, ly: 8.0, lz: 640.0 } },
+  ],
+  phase7_reverify: [
+    { name: 'p7_cangwan_pavilion_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -310.0, y: 3.8, z: 814.5, lx: -274.0, ly: 4.2, lz: 827.5 } },
+    { name: 'p7_cangwan_sinoer_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -284.0, y: 4.8, z: 822.0, lx: -388.0, ly: 17.0, lz: 812.0 } },
+    { name: 'p7_museum_dam_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=zhucheng_museum&view=fly&lighting=night`, cam: { x: -445.0, y: 11.0, z: -2425.0, lx: -512.0, ly: 12.0, lz: -2035.0 } },
+    { name: 'p7_daguanyuan_unicom_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=daguanyuan&view=fly&lighting=sunny`, cam: { x: -847.0, y: 5.6, z: 628.0, lx: -792.0, ly: 18.0, lz: 574.0 } },
+    { name: 'p7_shiyan_middle_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=shiyan_middle_school&view=fly&lighting=sunny`, cam: { x: 350.0, y: 9.5, z: 1020.0, lx: 215.0, ly: 8.5, lz: 1025.0 } },
+    { name: 'p7_fanhua_middle_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_middle_school&view=fly&lighting=sunny`, cam: { x: 904.0, y: 4.8, z: 566.0, lx: 894.0, ly: 8.5, lz: 512.0 } },
+    { name: 'p7_fanhua_high_gate_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny`, cam: { x: 1956.0, y: 5.2, z: 5500.0, lx: 1910.0, ly: 8.5, lz: 5496.0 } },
+    { name: 'p7_tech_grandstand_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -62.0, y: 5.5, z: -4782.0, lx: -50.0, ly: 5.5, lz: -4732.0 } },
+    { name: 'p7_weihe_sail_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_park&view=fly&lighting=night`, cam: { x: -92.0, y: 16.0, z: -2965.0, lx: 2.0, ly: 16.0, lz: -2852.0 } },
+    { name: 'p7_heping_golden_mall_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -355.0, y: 8.0, z: 533.0, lx: -316.0, ly: 16.0, lz: 575.0 } },
+  ],
+  // Phase 8 Pilot QA: Museum-Grade True-3D Cangwan Park (Exterior, Interior Eye-Height, Night, SINOER, Theater) + Real Skadi DEM Slopes
+  phase8_cangwan_dem: [
+    { name: 'p8_cangwan_west_terrace_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -308.5, y: 2.35, z: 814.5, lx: -276.0, ly: 3.4, lz: 827.5, fov: 56 } },
+    { name: 'p8_cangwan_pavilion_closeup_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -285.5, y: 1.55, z: 840.2, lx: -274.2, ly: 2.8, lz: 829.8, fov: 54 } },
+    { name: 'p8_cangwan_pavilion_interior_north', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -275.4, y: 2.12, z: 829.2, lx: -276.0, ly: 4.5, lz: 775.0, fov: 62 } },
+    { name: 'p8_cangwan_pavilion_ceiling_dougong', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=dusk`, cam: { x: -272.2, y: 1.95, z: 830.6, lx: -277.0, ly: 5.45, lz: 827.5, fov: 64 } },
+    { name: 'p8_cangwan_plaque_closeup', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -267.8, y: 1.95, z: 833.6, lx: -273.2, ly: 4.15, lz: 830.1, fov: 50 } },
+    { name: 'p8_cangwan_north_shore_chains_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -281.0, y: 1.95, z: 782.0, lx: -292.0, ly: 2.6, lz: 826.0, fov: 56 } },
+    { name: 'p8_cangwan_west_busker_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -312.6, y: 2.15, z: 818.8, lx: -250.0, ly: 6.2, lz: 772.0, fov: 60 } },
+    { name: 'p8_cangwan_sinoer_highrise_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -288.0, y: 4.5, z: 820.0, lx: -390.0, ly: 17.5, lz: 812.0, fov: 58 } },
+    { name: 'p8_cangwan_sinoer_portico_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -356.0, y: 5.2, z: 794.0, lx: -386.0, ly: 10.5, lz: 794.0, fov: 58 } },
+    { name: 'p8_cangwan_theater_bank_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -272.0, y: 3.6, z: 816.0, lx: -232.0, ly: 10.5, lz: 756.0, fov: 58 } },
+    { name: 'p8_cangwan_sw_bookkiosk_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -280.0, y: 2.2, z: 829.5, lx: -308.0, ly: 6.8, lz: 866.0, fov: 60 } },
+    { name: 'p8_cangwan_aerial_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=dusk`, cam: { x: -340.0, y: 46.0, z: 734.0, lx: -284.0, ly: 3.5, lz: 820.0, fov: 56 } },
+    { name: 'p8_dem_weihe_valley_slope', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=zhucheng_museum&view=fly&lighting=sunny`, cam: { x: -380.0, y: 38.0, z: -2450.0, lx: -420.0, ly: 2.0, lz: -1550.0, fov: 56, terrainRelative: true } },
+    { name: 'p8_dem_fengxiang_hills_slope', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fengxiang_lakeside&view=fly&lighting=sunny`, cam: { x: 960.0, y: 42.0, z: 2200.0, lx: 1200.0, ly: 6.0, lz: 2800.0, fov: 56, terrainRelative: true } },
+  ],
+  phase8_plaque_check: [
+    { name: 'p8_cangwan_plaque_closeup', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=sunny`, cam: { x: -267.8, y: 1.95, z: 833.6, lx: -273.2, ly: 4.15, lz: 830.1, fov: 50 } },
+  ],
+  phase8_night_check: [
+    { name: 'p8_cangwan_west_busker_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -312.6, y: 2.15, z: 818.8, lx: -250.0, ly: 6.2, lz: 772.0, fov: 60 } },
+    { name: 'p8_cangwan_sinoer_highrise_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -288.0, y: 4.5, z: 820.0, lx: -390.0, ly: 17.5, lz: 812.0, fov: 58 } },
+    { name: 'p8_cangwan_aerial_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=dusk`, cam: { x: -340.0, y: 46.0, z: 734.0, lx: -284.0, ly: 3.5, lz: 820.0, fov: 56 } },
+  ],
   // Phase 5 Full 8 Anchors x 3 Lighting Presets QA Matrix (24 shots in one sequential Chrome run)
   qa_matrix: [
     'weifang_tech_college',
@@ -270,12 +326,15 @@ async function main() {
         }
 
         if (shot.cam) {
-          const { x, y, z, lx, ly, lz, fov = 56 } = shot.cam;
+          const { x, y, z, lx, ly, lz, fov = 56, terrainRelative = false } = shot.cam;
           await cdp.send('Runtime.evaluate', {
             expression: `(() => {
               const api = window.__ZHUCHENG_CAMERA__;
+              const t = window.__ZHUCHENG_TERRAIN__;
+              const cy = ${terrainRelative} && t ? t.getHeight(${x}, ${z}) + ${y} : ${y};
+              const cly = ${terrainRelative} && t ? t.getHeight(${lx}, ${lz}) + ${ly} : ${ly};
               if (api && typeof api.setPose === 'function') {
-                api.setPose([${x}, ${y}, ${z}], [${lx}, ${ly}, ${lz}], ${fov});
+                api.setPose([${x}, cy, ${z}], [${lx}, cly, ${lz}], ${fov});
               }
             })()`,
           });

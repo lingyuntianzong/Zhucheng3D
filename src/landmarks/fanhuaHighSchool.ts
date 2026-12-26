@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
+import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /** Helper: cool dark-grey pitched hipped roof geometry (verified CCW outward normals) */
@@ -99,6 +101,124 @@ function createTrafficGantry(
   return g;
 }
 
+/** Champagne-sandstone ashlar triumphal gate header plaque with 3D gold calligraphy "繁华中学" (IMG_20250814_113639.jpg) */
+function createFanhuaGoldHeader(): { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 384;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ddd0b9';
+  ctx.fillRect(0, 0, 1024, 384);
+  // Subtle dry-hung limestone ashlar panel grid
+  ctx.strokeStyle = 'rgba(130, 115, 92, 0.35)';
+  ctx.lineWidth = 3;
+  for (let x = 0; x <= 1024; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 384);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 384; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(1024, y);
+    ctx.stroke();
+  }
+  // Drop shadow + bold embossed gold calligraphy "繁 华 中 学" cleanly inset so zero pier clipping occurs!
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 132px "KaiTi", "STKaiti", "Microsoft YaHei", serif';
+  ctx.fillStyle = 'rgba(72, 54, 24, 0.44)';
+  ctx.fillText('繁  华  中  学', 517, 198);
+  const grad = ctx.createLinearGradient(0, 115, 0, 275);
+  grad.addColorStop(0, '#f5de8e');
+  grad.addColorStop(0.5, '#d7b24d');
+  grad.addColorStop(1, '#a88128');
+  ctx.fillStyle = grad;
+  ctx.fillText('繁  华  中  学', 512, 192);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.46,
+    metalness: 0.24,
+    emissive: new THREE.Color('#ffd87a'),
+    emissiveMap: tex,
+    emissiveIntensity: 0.14,
+  });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0xd5c7af, roughness: 0.78 });
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(15.2, 5.2, 3.8),
+    [sideMat, sideMat, sideMat, sideMat, frontMat, frontMat],
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return { mesh, mat: frontMat };
+}
+
+/** Vertical bronze pillar plaque for Fanhua High School Triumphal Gate piers */
+function createVerticalBronzePlaque(chars: string[], textHex: string): { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 128, 512);
+  g.addColorStop(0, '#9a8b6c');
+  g.addColorStop(0.5, '#7c6f55');
+  g.addColorStop(1, '#685b44');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 512);
+  ctx.strokeStyle = '#c9b892';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 116, 500);
+
+  ctx.fillStyle = textHex;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const step = 440 / chars.length;
+  ctx.font = `900 ${Math.min(54, Math.floor(step * 0.84))}px "KaiTi", "Microsoft YaHei", serif`;
+  chars.forEach((ch, idx) => {
+    ctx.fillText(ch, 64, 36 + idx * step + step * 0.45);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.42,
+    metalness: 0.35,
+    emissive: new THREE.Color('#c8a868'),
+    emissiveMap: tex,
+    emissiveIntensity: 0.08,
+  });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0x62553f, roughness: 0.65 });
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 4.3, 0.16),
+    [sideMat, sideMat, sideMat, sideMat, frontMat, frontMat],
+  );
+  return { mesh, mat: frontMat };
+}
+
+/** White marble guardian stone lion on sculpted pedestal (flanking Fanhua Triumphal Gate) */
+function createMarbleLion(stoneMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.45, 1.85), stoneMat);
+  ped.position.y = 0.725;
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 8), stoneMat);
+  body.scale.set(0.85, 0.95, 1.25);
+  body.position.set(0, 1.95, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 10, 8), stoneMat);
+  head.position.set(0, 2.55, 0.45);
+  g.add(ped, body, head);
+  g.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  return g;
+}
+
 /** Tall silver monopole high-voltage power transmission tower (S220 skyline cue) */
 function createPowerTower(steelMat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
@@ -142,7 +262,19 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     // Local -Z goes WEST into campus; Local +X is NORTH (繁华路); Local -X is SOUTH (南湖)
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
-    root.rotation.y = Math.atan2(dirX, dirZ);
+    const rotY = Math.atan2(dirX, dirZ);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(anchor.x, anchor.z, rotY, lx, lz);
+    const landY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getLandHeight(wx, wz) - anchorY;
+    };
+    const roadY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getHeight(wx, wz) - anchorY;
+    };
 
     const facades: THREE.MeshStandardMaterial[] = [];
     const signMats: THREE.MeshStandardMaterial[] = [];
@@ -193,9 +325,9 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
       return m;
     };
 
-    // ---------------- 1. Campus Apron & Ceremonial Central Plaza (strictly y < 0) ----------------
+    // ---------------- 1. Campus Apron & Ceremonial Central Plaza (deepened to 1.8m skirt, top strictly at -0.03) ----------------
     // Shifted cleanly west (z = -202..-8) so east gate sits ~21m clear of S220 road centerline (z = +7.6)
-    addBox(232, 0.12, 198, plazaMat, 0, -0.09, -106, false);
+    addBox(232, 1.8, 198, plazaMat, 0, -0.93, -106, false);
 
     // Grand central ceremonial hardscape plaza along the East-West axis (z = -16..-98)
     addBox(46, 0.08, 84, innerPlazaMat, 0, -0.02, -57, false);
@@ -221,42 +353,168 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     root.add(flag);
     root.userData.wavingFlagGeo = flagGeo;
 
-    // ---------------- 2. Symmetrical East Main Gate Colonnade (facing S220 Longhua St) ----------------
+    // ---------------- 2. Real-Photo Triumphal Stepped Sandstone East Main Gate & Roman-Arched Colonnades (IMG_20250814_113639..113751!) ----------------
     const gz = -13;
-    for (const gx of [-15, -8.5, 8.5, 15]) {
-      addBox(2.2, 8.8, 2.8, creamWallMat, gx, 4.4, gz);
-      addBox(2.6, 1.5, 3.2, warmStoneMat, gx, 0.75, gz);
-    }
-    addBox(36, 2.2, 4.2, creamWallMat, 0, 9.8, gz);
-    addBox(37.2, 0.65, 4.8, slateRoofMat, 0, 11.2, gz);
+    const sandStoneMat = new THREE.MeshStandardMaterial({ color: 0xdccfb8, roughness: 0.78 });
+    const sandTrimMat = new THREE.MeshStandardMaterial({ color: 0xcabca3, roughness: 0.8 });
+    const whiteMarbleMat = new THREE.MeshStandardMaterial({ color: 0xebe8e0, roughness: 0.65 });
+    const boulderMat = new THREE.MeshStandardMaterial({ color: 0x575b60, roughness: 0.92, flatShading: true });
+    const yellowBarrierMat = new THREE.MeshStandardMaterial({ color: 0xe6b622, roughness: 0.55 });
+    const blackBarrierMat = new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.65 });
+    const foldSteelMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e7, roughness: 0.3, metalness: 0.72 });
 
-    // Rooftop steel-frame school name signboard (Wuhan Jiangxia style!)
-    const sign = createSignboard('诸城繁华中学', 'FANHUA HIGH SCHOOL · 南湖校区', 24, 2.8, '#8a2a24', '#fff7e8', '#f5cb69');
-    sign.position.set(0, 10.2, gz + 2.25);
-    root.add(sign);
-    signMats.push(sign.userData.signFrontMat);
-
-    // Flanking guard pavilions & perimeter walls along S220
+    // Central stepped monumental piers (inner main piers at ±9.2m, stepped outer buttresses at ±13.2m)
     for (const sx of [-1, 1]) {
-      addBox(7.5, 4.2, 5.2, creamWallMat, sx * 23, 2.1, gz - 1.5);
-      addBox(8.2, 0.55, 5.8, slateRoofMat, sx * 23, 4.45, gz - 1.5);
-      addBox(82, 2.2, 0.65, warmStoneMat, sx * 68, 1.1, gz);
+      // Main tall inner pier
+      addBox(3.4, 15.8, 4.0, sandStoneMat, sx * 9.2, 7.9, gz);
+      addBox(4.0, 0.75, 4.6, sandTrimMat, sx * 9.2, 16.0, gz);
+      // Mid-stepped buttress pier
+      addBox(2.8, 12.6, 3.6, sandStoneMat, sx * 12.2, 6.3, gz);
+      addBox(3.3, 0.65, 4.1, sandTrimMat, sx * 12.2, 12.8, gz);
+      // Outer pedestrian-arch end pier
+      addBox(3.4, 11.4, 3.6, sandStoneMat, sx * 21.8, 5.7, gz);
+      addBox(4.0, 0.65, 4.2, sandTrimMat, sx * 21.8, 11.6, gz);
+      // Side pedestrian portal header bridging inner & outer piers
+      addBox(8.6, 2.8, 3.2, sandStoneMat, sx * 17.2, 9.2, gz);
+      addBox(2.0, 0.9, 3.2, sandStoneMat, sx * 14.2, 7.5, gz);
+      addBox(2.0, 0.9, 3.2, sandStoneMat, sx * 19.6, 7.5, gz);
     }
+
+    // Central Triumphal Header with 3D gold calligraphy "繁华中学" cleanly centered between central piers!
+    const { mesh: goldHeader, mat: goldHeaderMat } = createFanhuaGoldHeader();
+    goldHeader.position.set(0, 12.8, gz + 0.12);
+    root.add(goldHeader);
+    signMats.push(goldHeaderMat);
+
+    // Raised stepped crown cornice above "繁华中学"
+    addBox(18.8, 1.35, 4.2, sandTrimMat, 0, 16.05, gz);
+    addBox(16.4, 0.75, 3.8, sandStoneMat, 0, 17.05, gz);
+
+    // Signature corbeled inverted-step soffits inside the central vehicle arch (exact detail from IMG_20250814_113639.jpg!)
+    addBox(15.0, 1.05, 3.5, sandStoneMat, 0, 9.75, gz);
+    for (const sx of [-1, 1]) {
+      addBox(2.8, 0.85, 3.5, sandStoneMat, sx * 6.4, 8.85, gz);
+      addBox(1.5, 0.85, 3.5, sandStoneMat, sx * 7.1, 8.05, gz);
+    }
+
+    // Flanking vertical bronze institution plaques on central piers!
+    const leftPlaque = createVerticalBronzePlaque(['诸', '城', '繁', '华', '中', '学'], '#24201a');
+    leftPlaque.mesh.position.set(-9.2, 3.5, gz + 2.1);
+    root.add(leftPlaque.mesh);
+    signMats.push(leftPlaque.mat);
+
+    const rightPlaque = createVerticalBronzePlaque(['中', '共', '繁', '华', '中', '学', '委', '员', '会'], '#a8221e');
+    rightPlaque.mesh.position.set(9.2, 3.5, gz + 2.1);
+    root.add(rightPlaque.mesh);
+    signMats.push(rightPlaque.mat);
+
+    // Pair of white marble guardian stone lions flanking outer piers (IMG_20250814_113743.jpg!)
+    for (const sx of [-1, 1]) {
+      const lion = createMarbleLion(whiteMarbleMat);
+      lion.position.set(sx * 23.6, landY(sx * 23.6, gz + 2.6), gz + 2.6);
+      root.add(lion);
+    }
+
+    // 4-bay Classical Roman-Arched Stone Colonnades extending both left (+X north) & right (-X south) from the Triumphal Arch!
+    const archBayW = 6.2;
+    const archWallH = 7.4;
+    for (const sx of [-1, 1]) {
+      const startX = sx * 25.0;
+      const totalSpan = archBayW * 4 + 2.4;
+      const midX = startX + sx * (totalSpan * 0.5 - 1.2);
+      addFoundationSkirt(root, midX, gz, totalSpan + 12, 4.4, 1.8, sandTrimMat, 0.04);
+      // Continuous upper entablature beam over the 4 Roman arches
+      addBox(totalSpan, 1.9, 2.2, sandStoneMat, midX, archWallH - 0.95, gz);
+      addBox(totalSpan + 0.8, 0.45, 2.6, sandTrimMat, midX, archWallH + 0.2, gz);
+      // 5 rhythmic classical piers forming 4 Roman arch openings
+      for (let b = 0; b <= 4; b++) {
+        const px = startX + sx * (b * archBayW);
+        addBox(1.5, archWallH - 1.6, 2.0, sandStoneMat, px, (archWallH - 1.6) * 0.5, gz);
+        if (b < 4) {
+          const ax = px + sx * (archBayW * 0.5);
+          // Semicircular Roman arch ring spanning between adjacent piers
+          const archRing = new THREE.Mesh(
+            new THREE.TorusGeometry(archBayW * 0.38, 0.42, 6, 14, Math.PI),
+            sandTrimMat,
+          );
+          archRing.position.set(ax, 4.1, gz);
+          archRing.castShadow = true;
+          root.add(archRing);
+        }
+      }
+      // Iconic bold 3D crimson rooftop slogan plaques atop the Roman colonnades!
+      // Facing +Z (looking west from S220): left side is +X ("今天走进繁华" is on -X/south or +X/north -> wait: when facing -Z from +Z, viewer's LEFT is -X, RIGHT is +X!)
+      const mottoText = sx < 0 ? '今天走进繁华' : '明天走向世界';
+      const mottoSign = createSignboard(mottoText, '', 16.5, 2.05, '#ddd0b9', '#c42420', '#c42420');
+      mottoSign.position.set(midX, archWallH + 1.45, gz + 0.6);
+      root.add(mottoSign);
+      signMats.push(mottoSign.userData.signFrontMat);
+
+      // Extended perimeter fence beyond the Roman colonnades (grounded + deepened -1.8m skirt!)
+      const fy = landY(sx * 79, gz);
+      addBox(56, 4.0, 0.65, warmStoneMat, sx * 79, fy + 0.2, gz);
+    }
+
+    // Stainless steel accordion folding gate across central opening + yellow-black forecourt roadblocks
+    const dummy = new THREE.Object3D();
+    const gateBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 1.5, 0.14), foldSteelMat, 22);
+    for (let i = 0; i < 22; i++) {
+      dummy.position.set(-7.6 + i * 0.72, 0.76, gz + 0.8);
+      dummy.rotation.set(0, 0, i % 2 === 0 ? 0.2 : -0.2);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      gateBars.setMatrixAt(i, dummy.matrix);
+    }
+    gateBars.instanceMatrix.needsUpdate = true;
+    root.add(gateBars);
+
+    for (const bx of [-3.6, 3.6]) {
+      addBox(5.6, 0.95, 0.25, yellowBarrierMat, bx, 0.58, gz + 6.5);
+      addBox(5.6, 0.18, 0.3, blackBarrierMat, bx, 0.15, gz + 6.5);
+    }
+
+    // Signature long row of pale granite sphere bollards across the entire S220 forecourt plaza!
+    const bollardCount = 22;
+    const bollardInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 10, 8), whiteMarbleMat, bollardCount);
+    bollardInst.castShadow = true;
+    let bi = 0;
+    for (let i = 0; i < bollardCount; i++) {
+      const bx = -44 + i * 4.2;
+      if (Math.abs(bx) < 6.5) continue; // Keep central roadblock bay clear
+      dummy.position.set(bx, 0.42, gz + 8.8);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bollardInst.setMatrixAt(bi++, dummy.matrix);
+    }
+    bollardInst.count = bi;
+    bollardInst.instanceMatrix.needsUpdate = true;
+    root.add(bollardInst);
+
+    // Sculpted dark-grey Taishan landscape boulder (泰山景石) & black campus LED screen directly inside gate!
+    const rock1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 1), boulderMat);
+    rock1.scale.set(2.05, 0.78, 0.58);
+    rock1.position.set(0, 1.55, gz - 7.5);
+    rock1.castShadow = true;
+    root.add(rock1);
+    const ledFrame = addBox(5.6, 3.2, 0.35, darkHousingMat, -5.2, 4.6, gz - 12.5);
+    void ledFrame;
 
     // S220 Longhua Street intersection cues: L-cantilever signal gantries, zebra crossing, median hedge, power towers
     const gantryNorth = createTrafficGantry(whiteSteelMat, darkHousingMat, redSignal, yellowSignal, greenSignal);
-    gantryNorth.position.set(36, 0, -2.5);
+    gantryNorth.position.set(36, landY(36, -2.5), -2.5);
     root.add(gantryNorth);
 
     const gantrySouth = createTrafficGantry(whiteSteelMat, darkHousingMat, redSignal, yellowSignal, greenSignal);
-    gantrySouth.position.set(-24, 0, 15.8);
+    gantrySouth.position.set(-24, landY(-24, 15.8), 15.8);
     gantrySouth.rotation.y = Math.PI;
     root.add(gantrySouth);
 
-    const dummy = new THREE.Object3D();
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.4, 0.014, 0.62), stripeMat, 14);
+    zebraInst.userData.nonCollidable = true;
     for (let i = 0; i < 14; i++) {
-      dummy.position.set(28, 0.044, 0.2 + i * 1.15);
+      const zz = 0.2 + i * 1.15;
+      dummy.position.set(28, roadY(28, zz) + 0.044, zz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -266,13 +524,14 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     root.add(zebraInst);
 
     // Keep hedges cleanly aligned to the straight north section and clear of the southern road curve
-    addBox(48, 0.65, 1.8, hedgeMat, 64, 0.325, -4.5);
-    addBox(24, 0.65, 1.8, hedgeMat, -36, 0.325, -5.2);
+    addBox(48, 1.2, 1.8, hedgeMat, 64, landY(64, -4.5) + 0.05, -4.5);
+    addBox(24, 1.2, 1.8, hedgeMat, -36, landY(-36, -5.2) + 0.05, -5.2);
 
     // Tall silver monopole transmission towers (distinctive S220 skyline landmarks from 02/03 street view)
     for (const tx of [-98, 98]) {
+      const ty = landY(tx, -6.5);
       const tower = createPowerTower(towerSteelMat);
-      tower.position.set(tx, 0, -6.5);
+      tower.position.set(tx, ty - 1.2, -6.5);
       root.add(tower);
     }
 
@@ -291,15 +550,17 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
       narrowMat: THREE.Material,
       ridgeAlongX: boolean,
     ) => {
+      const by = landY(cx, cz);
       const mats = ridgeAlongX
         ? [narrowMat, narrowMat, flatRoofMat, flatRoofMat, wideMat, wideMat]
         : [wideMat, wideMat, flatRoofMat, flatRoofMat, narrowMat, narrowMat];
-      addBox(w, h, d, mats, cx, h * 0.5, cz);
+      addBox(w, h, d, mats, cx, by + h * 0.5, cz);
+      addFoundationSkirt(root, cx, cz, w + 0.4, d + 0.4, 1.8, warmStoneMat, by + 0.04);
       const roof = new THREE.Mesh(
         createHippedRoof(w + 1.4, d + 1.4, ridgeAlongX ? w - 6 : 0.6, ridgeAlongX ? 0.6 : d - 6, 3.2),
         slateRoofMat,
       );
-      roof.position.set(cx, h, cz);
+      roof.position.set(cx, by + h, cz);
       roof.castShadow = true;
       root.add(roof);
     };
@@ -328,26 +589,30 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
 
     // ---------------- 5. Large Square Hipped-Roof Gymnasium / Auditorium (West of Library) ----------------
     const gymZ = -172;
+    const gymY = landY(0, gymZ);
     const gymH = 12.6;
     const gymFacade = addFacade('#e9edf2', '#6a93b8', 3, 12);
-    addBox(40, gymH, 40, [gymFacade, gymFacade, flatRoofMat, flatRoofMat, gymFacade, gymFacade], 0, gymH * 0.5, gymZ);
+    addBox(40, gymH, 40, [gymFacade, gymFacade, flatRoofMat, flatRoofMat, gymFacade, gymFacade], 0, gymY + gymH * 0.5, gymZ);
+    addFoundationSkirt(root, 0, gymZ, 40.4, 40.4, 1.8, warmStoneMat, gymY + 0.04);
     const gymRoof = new THREE.Mesh(createHippedRoof(42.5, 42.5, 16, 16, 6.2), slateRoofMat);
-    gymRoof.position.set(0, gymH, gymZ);
+    gymRoof.position.set(0, gymY + gymH, gymZ);
     gymRoof.castShadow = true;
     root.add(gymRoof);
     // Rooftop skylight monitor bands (matching 01_satellite_top.png!)
     for (const skx of [-5.2, 0, 5.2]) {
-      addBox(2.2, 0.55, 13.5, skylightMat, skx, gymH + 6.35, gymZ, false);
+      addBox(2.2, 0.55, 13.5, skylightMat, skx, gymY + gymH + 6.35, gymZ, false);
     }
 
     // ---------------- 6. NW Living Zone: Canteen + 6 Student Dormitories with South-Slope Solar Panels ----------------
     // Canteen (3F flat roof with HVAC/exhaust unit grid)
+    const canteenY = landY(82, -124);
     const canteenFacade = addFacade('#f2eadb', '#7094b4', 3, 10);
-    addBox(34, 11.8, 22, canteenFacade, 82, 5.9, -124);
-    addBox(34.6, 0.6, 22.6, flatRoofMat, 82, 12.0, -124);
+    addBox(34, 11.8, 22, canteenFacade, 82, canteenY + 5.9, -124);
+    addFoundationSkirt(root, 82, -124, 34.4, 22.4, 1.8, warmStoneMat, canteenY + 0.04);
+    addBox(34.6, 0.6, 22.6, flatRoofMat, 82, canteenY + 12.0, -124);
     for (let hx = 0; hx < 3; hx++) {
       for (let hz = 0; hz < 2; hz++) {
-        addBox(3.4, 1.4, 2.8, towerSteelMat, 72 + hx * 10, 12.9, -128 + hz * 8);
+        addBox(3.4, 1.4, 2.8, towerSteelMat, 72 + hx * 10, canteenY + 12.9, -128 + hz * 8);
       }
     }
 
@@ -364,10 +629,11 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     ];
     for (const [dx, dz] of dormCoords) {
       const dh = 19.6;
+      const dy = landY(dx, dz);
       addPitchedBuilding(dx, dz, 10.5, 24, dh, dormFacade, dormEnd, false);
       // Angled deep-blue solar collector panel row on south-facing (-X) roof slope!
       const solar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 18.5), solarBlueMat);
-      solar.position.set(dx - 2.6, dh + 1.72, dz);
+      solar.position.set(dx - 2.6, dy + dh + 1.72, dz);
       solar.rotation.z = 0.52;
       root.add(solar);
     }
@@ -376,11 +642,14 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     // Track runs N-S (along X!) at x = -72, z = -126
     const trackX = -72;
     const trackZ = -126;
-    addBox(82, 0.12, 42, trackMat, trackX, 0.01, trackZ, false);
-    addBox(60, 0.15, 26, turfMat, trackX, 0.03, trackZ, false);
+    const trackY = landY(trackX, trackZ);
+    addBox(82, 0.12, 42, trackMat, trackX, trackY + 0.01, trackZ, false);
+    addBox(60, 0.15, 26, turfMat, trackX, trackY + 0.03, trackZ, false);
     // West stepped bleachers overlooking the track (z = -150)
+    const blY = landY(trackX, trackZ - 26);
+    addFoundationSkirt(root, trackX, trackZ - 26.5, 42.4, 9.0, 1.8, warmStoneMat, blY + 0.04);
     for (let s = 0; s < 4; s++) {
-      addBox(42, 0.95 + s * 0.85, 2.0, warmStoneMat, trackX, (0.95 + s * 0.85) * 0.5, trackZ - 23.5 - s * 1.9);
+      addBox(42, 0.95 + s * 0.85, 2.0, warmStoneMat, trackX, blY + (0.95 + s * 0.85) * 0.5, trackZ - 23.5 - s * 1.9);
     }
 
     // Multi-color basketball & volleyball courts west of track (along Huanhu East Rd) & south edge
@@ -414,18 +683,19 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     topCrowns.castShadow = true;
 
     treePos.forEach(([tx, tz, sc], i) => {
-      dummy.position.set(tx, 1.3 * sc, tz);
+      const baseY = landY(tx, tz) - 0.35;
+      dummy.position.set(tx, baseY + 1.3 * sc, tz);
       dummy.rotation.set(0, i * 1.4, 0);
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, 3.55 * sc, tz);
+      dummy.position.set(tx, baseY + 3.55 * sc, tz);
       dummy.scale.set(sc * 1.1, sc * 0.92, sc * 1.1);
       dummy.updateMatrix();
       baseCrowns.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx + Math.cos(i) * 0.6 * sc, 4.45 * sc, tz + Math.sin(i) * 0.6 * sc);
+      dummy.position.set(tx + Math.cos(i) * 0.6 * sc, baseY + 4.45 * sc, tz + Math.sin(i) * 0.6 * sc);
       dummy.scale.set(sc * 0.95, sc * 0.88, sc * 0.95);
       dummy.updateMatrix();
       topCrowns.setMatrixAt(i, dummy.matrix);

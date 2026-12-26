@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
+import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /** Vibrant Chinese storefront fascia signboard (flat commercial lightbox, Wuhan reference style) */
@@ -294,7 +296,19 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
     const yaw = anchor.spawn.yaw;
     const fx = -Math.sin(yaw);
     const fz = -Math.cos(yaw);
-    root.rotation.y = Math.atan2(-fz, fx);
+    const rotY = Math.atan2(-fz, fx);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(anchor.x, anchor.z, rotY, lx, lz);
+    const landY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getLandHeight(wx, wz) - anchorY;
+    };
+    const roadY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getHeight(wx, wz) - anchorY;
+    };
 
     const signMats: THREE.MeshStandardMaterial[] = [];
     const facades = new Map<string, THREE.MeshStandardMaterial>();
@@ -423,8 +437,9 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
 
     placements.forEach((p, i) => {
       const shop = new THREE.Group();
-      shop.position.set(p.x, 0, p.z);
+      shop.position.set(p.x, landY(p.x, p.z), p.z);
       shop.rotation.y = p.rotY;
+      addFoundationSkirt(shop, 0, 0, p.w, p.d, 1.8, slabMat, 0.04);
 
       const floorH = 3.55;
       const H = 4.2 + (p.floors - 1) * floorH;
@@ -532,53 +547,98 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       root.add(shop);
     });
 
-    // ---------------- Setback Corner Commercial Towers (matching refs/heping_street/01_satellite_top.png!) ----------------
-    // 人民商场 / 诸城商厦 / 利群 / 商业大厦 setback mid-high-rise towers rising behind the 2-4F street shops
-    // Kept cleanly clear of the SE diagonal flyover sightline (+62, 22, +58 -> 0, 8, 0)
-    const cornerTowers: { x: number; z: number; w: number; d: number; h: number; wall: string; label: string }[] = [
+    // ---------------- Setback Corner Commercial Towers (matching refs/heping_street/ & 人民东路与和平街交接站在东北角拍的.jpg!) ----------------
+    // 人民商场 / 商业大厦·鑫源金店(金黄竖百叶实景地标!) / 利群 / 商业中心 setback mid-high-rise towers
+    const cornerTowers: { x: number; z: number; w: number; d: number; h: number; wall: string; label: string; isGoldenMall?: boolean }[] = [
       { x: -46, z: -46, w: 30, d: 24, h: 38, wall: '#ece4d7', label: '人民商场大厦' },
       { x: 46, z: -44, w: 26, d: 24, h: 34, wall: '#dce4ec', label: '诸城商业中心' },
       { x: -48, z: 46, w: 28, d: 22, h: 42, wall: '#e5ebf0', label: '利群广场' },
-      { x: 82, z: 42, w: 24, d: 20, h: 28, wall: '#efe6da', label: '诸城商厦' },
+      { x: 44, z: 42, w: 28, d: 22, h: 30, wall: '#c7a254', label: '商业大厦 · 鑫源金店', isGoldenMall: true },
     ];
+    const goldLouverMat = new THREE.MeshStandardMaterial({ color: 0xc29e52, roughness: 0.42, metalness: 0.45 });
     for (const ct of cornerTowers) {
+      const ctY = landY(ct.x, ct.z);
       const rows = Math.round(ct.h / 3.5);
       const tf = getFacade(ct.wall, rows, 7);
       const tBody = new THREE.Mesh(
         new THREE.BoxGeometry(ct.w, ct.h, ct.d),
         [tf, tf, roofMat, roofMat, tf, tf],
       );
-      tBody.position.set(ct.x, ct.h * 0.5, ct.z);
+      tBody.position.set(ct.x, ctY + ct.h * 0.5, ct.z);
       tBody.castShadow = true;
       tBody.receiveShadow = true;
       root.add(tBody);
+      addFoundationSkirt(root, ct.x, ct.z, ct.w, ct.d, 1.8, slabMat, ctY + 0.04);
 
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(ct.w + 0.9, 1.2, ct.d + 0.9), slabMat);
-      crown.position.set(ct.x, ct.h + 0.6, ct.z);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(ct.w + 0.9, 1.2, ct.d + 0.9), ct.isGoldenMall ? goldLouverMat : slabMat);
+      crown.position.set(ct.x, ctY + ct.h + 0.6, ct.z);
       root.add(crown);
+
+      if (ct.isGoldenMall) {
+        // Vertical golden metallic louver ribs + iconic crimson-gold "鑫源金店 / 商业大厦" corner signage!
+        for (let lx = -ct.w * 0.45; lx <= ct.w * 0.45; lx += 1.6) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.24, ct.h - 4.5, 0.42), goldLouverMat);
+          fin.position.set(ct.x + lx, ctY + ct.h * 0.5 + 2.0, ct.z - ct.d * 0.5 - 0.15);
+          root.add(fin);
+        }
+        const mallTopSign = createSignboard('商  业  大  厦', '亚洲品牌500强', 18.0, 2.3, '#b89444', '#8e1c1a', '#fff0be');
+        mallTopSign.rotation.y = Math.PI;
+        mallTopSign.position.set(ct.x, ctY + ct.h + 2.2, ct.z - ct.d * 0.5 - 0.2);
+        root.add(mallTopSign);
+        signMats.push(mallTopSign.userData.signFrontMat);
+
+        const goldShopSign = createSignboard('鑫 源 金 店', 'XIN YUAN JIN DIAN', 16.0, 2.8, '#b59042', '#7a1916', '#ffe49e');
+        goldShopSign.rotation.y = Math.PI;
+        goldShopSign.position.set(ct.x, ctY + ct.h * 0.55, ct.z - ct.d * 0.5 - 0.55);
+        root.add(goldShopSign);
+        signMats.push(goldShopSign.userData.signFrontMat);
+      }
     }
+
+    // Iconic corner curved-glass underground pedestrian passage entrance (地下通道 + 汉白玉栏杆, ref 人民东路与和平街东北角.jpg!)
+    const subway = new THREE.Group();
+    subway.position.set(22, landY(22, 14.5), 14.5);
+    addFoundationSkirt(subway, 0, 0, 9.6, 3.8, 1.4, slabMat, 0.04);
+    const subCanopy = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.2, 9.2, 12, 1, false, 0, Math.PI * 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x90c0db, roughness: 0.22, metalness: 0.35, transparent: true, opacity: 0.78 }),
+    );
+    subCanopy.rotation.z = Math.PI * 0.5;
+    subCanopy.rotation.x = -0.3;
+    subCanopy.position.set(0, 1.2, 0);
+    subway.add(subCanopy);
+    for (const sz of [-1.7, 1.7]) {
+      const mRail = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.95, 0.22), slabMat);
+      mRail.position.set(0, 0.48, sz);
+      subway.add(mRail);
+    }
+    root.add(subway);
 
     // ---------------- Central Crossroads Urban Details (Zebra Crossings, Stop Bars, Traffic Gantries, Street Plates) ----------------
     const dummy = new THREE.Object3D();
     // Crisp white intersection stop bars behind all 4 pedestrian zebra crossings
     for (const sx of [-16.2, 16.2]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.015, 9.8), stripeMat);
-      bar.position.set(sx, 0.044, 0);
+      bar.position.set(sx, roadY(sx, 0) + 0.044, 0);
+      bar.userData.nonCollidable = true;
       root.add(bar);
     }
     for (const sz of [-16.2, 16.2]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.015, 0.55), stripeMat);
-      bar.position.set(0, 0.044, sz);
+      bar.position.set(0, roadY(0, sz) + 0.044, sz);
+      bar.userData.nonCollidable = true;
       root.add(bar);
     }
     // 4-way white pedestrian zebra crossings framing the Heping St × Renmin East Rd intersection
     const zebraPerSide = 8;
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.014, 0.55), stripeMat, zebraPerSide * 4);
+    zebraInst.userData.nonCollidable = true;
     let zi = 0;
     // East & West crossings (spanning Z across Renmin Rd at x = ±12.5)
     for (const sx of [-12.5, 12.5]) {
       for (let k = 0; k < zebraPerSide; k++) {
-        dummy.position.set(sx, 0.044, -4.4 + k * 1.25);
+        const zz = -4.4 + k * 1.25;
+        dummy.position.set(sx, roadY(sx, zz) + 0.044, zz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -588,7 +648,8 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
     // North & South crossings (spanning X across Heping St at z = ±12.5)
     for (const sz of [-12.5, 12.5]) {
       for (let k = 0; k < zebraPerSide; k++) {
-        dummy.position.set(-4.4 + k * 1.25, 0.044, sz);
+        const xx = -4.4 + k * 1.25;
+        dummy.position.set(xx, roadY(xx, sz) + 0.044, sz);
         dummy.rotation.set(0, Math.PI * 0.5, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -604,7 +665,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       [10.2, -10.2, Math.PI],
     ] as [number, number, number][]) {
       const g = new THREE.Group();
-      g.position.set(gx, 0, gz);
+      g.position.set(gx, landY(gx, gz), gz);
       g.rotation.y = rotY;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 6.4, 8), whiteSteelMat);
       pole.position.y = 3.2;
@@ -633,11 +694,12 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       { x: 10.2, z: 10.2, rotY: Math.PI, text: '人民东路' },
     ];
     for (const pd of plateDefs) {
+      const py = landY(pd.x, pd.z);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.5, 8), whiteSteelMat);
-      post.position.set(pd.x, 1.75, pd.z);
+      post.position.set(pd.x, py + 1.75, pd.z);
       root.add(post);
       const plate = createSignboard(pd.text, 'ZHUCHENG', 2.6, 0.78, '#1b4f94', '#ffffff', '#ffffff');
-      plate.position.set(pd.x, 3.2, pd.z);
+      plate.position.set(pd.x, py + 3.2, pd.z);
       plate.rotation.y = pd.rotY;
       root.add(plate);
       signMats.push(plate.userData.signFrontMat);

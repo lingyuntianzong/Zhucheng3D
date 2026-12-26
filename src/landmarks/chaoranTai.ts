@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createSignboard } from './signage';
+import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /**
@@ -375,7 +377,19 @@ export const chaoranTaiLandmark: LandmarkModule = {
     // Local +Z faces south toward 北关路 (road centerline at local z ≈ +55 m)
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
-    root.rotation.y = Math.atan2(dirX, dirZ);
+    const rotY = Math.atan2(dirX, dirZ);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(anchor.x, anchor.z, rotY, lx, lz);
+    const landY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getLandHeight(wx, wz) - anchorY;
+    };
+    const roadY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getHeight(wx, wz) - anchorY;
+    };
 
     const brickTex = createAncientBrickTexture();
     const brickMat = new THREE.MeshStandardMaterial({
@@ -427,9 +441,9 @@ export const chaoranTaiLandmark: LandmarkModule = {
 
     const signMats: THREE.MeshStandardMaterial[] = [];
 
-    // ---------------- 1. Forecourt Plaza & Landscaping (kept cleanly at y < 0) ----------------
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(116, 0.12, 34), plazaMat);
-    plaza.position.set(0, -0.08, 32);
+    // ---------------- 1. Forecourt Plaza & Landscaping (deepened to 1.8m skirt, top strictly at -0.02) ----------------
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(116, 1.8, 34), plazaMat);
+    plaza.position.set(0, -0.92, 32);
     plaza.receiveShadow = true;
     root.add(plaza);
 
@@ -452,9 +466,10 @@ export const chaoranTaiLandmark: LandmarkModule = {
       hedgeInner.castShadow = true;
       root.add(hedgeInner);
 
-      // North-side Beiguan Rd shrub buffer strip (between sidewalk & bike lane)
-      const roadHedge = new THREE.Mesh(new THREE.BoxGeometry(34, 0.62, 1.35), hedgeMat);
-      roadHedge.position.set(sx * 36, 0.31, 48.2);
+      // North-side Beiguan Rd shrub buffer strip (grounded defensively near pad edge)
+      const rhY = landY(sx * 36, 48.2);
+      const roadHedge = new THREE.Mesh(new THREE.BoxGeometry(34, 1.0, 1.35), hedgeMat);
+      roadHedge.position.set(sx * 36, rhY + 0.12, 48.2);
       roadHedge.castShadow = true;
       root.add(roadHedge);
     }
@@ -464,7 +479,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
     const WALL_H = 9.4; // total terrace elevation = 10.8 m
     const TER = PLINTH_H + WALL_H;
 
-    // Helper to place a stone plinth + battered brick tier
+    // Helper to place a stone plinth + battered brick tier + -1.8m buried foundation skirt
     const addWallSection = (
       cx: number,
       cz: number,
@@ -473,6 +488,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
       batterX: number,
       batterZ: number,
     ) => {
+      addFoundationSkirt(root, cx, cz, botW + 0.6, botD + 0.6, 1.8, plinthStone, 0.05);
       const plinth = new THREE.Mesh(
         createBatteredBoxGeometry(botW + 0.5, botD + 0.5, botW + 0.15, botD + 0.15, PLINTH_H, 4.0),
         plinthStone,
@@ -597,6 +613,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
     rampWall.castShadow = true;
     rampWall.receiveShadow = true;
     root.add(rampWall);
+    addFoundationSkirt(root, (rampStartX + rampEndX) * 0.5, rampZ, rampSpan, 3.6, 1.8, plinthStone, 0.04);
 
     // Sloped stone tread & parapet rail along the ramp
     const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampLen + 0.6, 0.32, 3.6), plinthStone);
@@ -646,10 +663,11 @@ export const chaoranTaiLandmark: LandmarkModule = {
     for (let i = 0; i < 10; i++) {
       const bx = -13.5 + i * 3.0;
       const bz = 43.2;
+      const by = landY(bx, bz);
       const disc = new THREE.Mesh(bollardBase, plinthStone);
-      disc.position.set(bx, 0.09, bz);
+      disc.position.set(bx, by + 0.09, bz);
       const ball = new THREE.Mesh(bollardSphere, bollardMat);
-      ball.position.set(bx, 0.5, bz);
+      ball.position.set(bx, by + 0.5, bz);
       ball.castShadow = true;
       root.add(disc, ball);
     }
@@ -657,13 +675,13 @@ export const chaoranTaiLandmark: LandmarkModule = {
     // Pair of traditional stone lanterns flanking the central bastion base
     for (const sx of [-1, 1]) {
       const lantern = createStoneLantern(bollardMat, lanternMat);
-      lantern.position.set(sx * 22.8, 0, 23.5);
+      lantern.position.set(sx * 22.8, landY(sx * 22.8, 23.5), 23.5);
       root.add(lantern);
     }
 
     // Tall white multi-head plaza floodlight mast on east lawn (visible on right of 02_street_front.png)
     const mast = new THREE.Group();
-    mast.position.set(34.5, 0, 34.0);
+    mast.position.set(34.5, landY(34.5, 34.0), 34.0);
     const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 18.5, 10), whiteMetalMat);
     mastPole.position.y = 9.25;
     mastPole.castShadow = true;
@@ -683,7 +701,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
     // Antique black double-arm cast-iron street lamps along Beiguan Rd north edge (03_street_context.png)
     for (const lx of [-46, -24, 24, 46]) {
       const lamp = new THREE.Group();
-      lamp.position.set(lx, 0, 47.6);
+      lamp.position.set(lx, landY(lx, 47.6), 47.6);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 7.6, 8), ironBlackMat);
       pole.position.y = 3.8;
       pole.castShadow = true;
@@ -713,7 +731,8 @@ export const chaoranTaiLandmark: LandmarkModule = {
     const wheelInst = new THREE.InstancedMesh(new THREE.TorusGeometry(0.28, 0.045, 6, 12), ironBlackMat, 14);
     const frameInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.42, 0.92), bikeRedMat, 7);
     for (let i = 0; i < dockCount; i++) {
-      dummy.position.set(-43 + i * 1.85, 0.45, 46.8);
+      const dx = -43 + i * 1.85;
+      dummy.position.set(dx, landY(dx, 46.8) + 0.45, 46.8);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -721,17 +740,18 @@ export const chaoranTaiLandmark: LandmarkModule = {
     }
     for (let i = 0; i < 7; i++) {
       const bx = -39 + i * 2.1;
-      dummy.position.set(bx, 0.52, 46.0);
+      const by = landY(bx, 46.0);
+      dummy.position.set(bx, by + 0.52, 46.0);
       dummy.rotation.set(0, 0.1, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       frameInst.setMatrixAt(i, dummy.matrix);
 
       dummy.rotation.set(0, Math.PI * 0.5 + 0.1, 0);
-      dummy.position.set(bx - 0.04, 0.3, 45.65);
+      dummy.position.set(bx - 0.04, by + 0.3, 45.65);
       dummy.updateMatrix();
       wheelInst.setMatrixAt(i * 2, dummy.matrix);
-      dummy.position.set(bx + 0.04, 0.3, 46.35);
+      dummy.position.set(bx + 0.04, by + 0.3, 46.35);
       dummy.updateMatrix();
       wheelInst.setMatrixAt(i * 2 + 1, dummy.matrix);
     }
@@ -742,8 +762,10 @@ export const chaoranTaiLandmark: LandmarkModule = {
 
     // White pedestrian zebra crossing across Beiguan Rd right in front of the plaza (z ≈ +55)
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.65, 0.014, 5.4), stripeMat, 11);
+    zebraInst.userData.nonCollidable = true;
     for (let i = 0; i < 11; i++) {
-      dummy.position.set(-6.0 + i * 1.2, 0.044, 54.8);
+      const zx = -6.0 + i * 1.2;
+      dummy.position.set(zx, roadY(zx, 54.8) + 0.044, 54.8);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -775,7 +797,7 @@ export const chaoranTaiLandmark: LandmarkModule = {
     const spherePuff = new THREE.SphereGeometry(1.28, 9, 7);
     for (const [tx, tz, sc, slender] of treeSpecs) {
       const t = new THREE.Group();
-      t.position.set(tx, 0, tz);
+      t.position.set(tx, landY(tx, tz) - 0.35, tz);
       const trunkH = slender ? 5.2 * sc : 2.8 * sc;
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.3 * sc, trunkH, 7), trunkMat);
       trunk.position.y = trunkH * 0.5;

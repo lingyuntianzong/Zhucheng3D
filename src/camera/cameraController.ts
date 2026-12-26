@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnchorSpec, CameraMode, LightingPreset, WorldManifest } from '../types/world';
 import { VehicleState } from '../vehicle/vehicleController';
+import { terrainField } from '../world/terrain';
 
 export interface CameraSnapshotMetadata {
   timestamp: string;
@@ -23,14 +24,11 @@ export interface CuratedRefView {
 
 /** Curated street-view & showcase comparison poses matched directly to refs/<landmark>/ */
 export const CURATED_REF_VIEWS: Record<string, CuratedRefView[]> = {
-  chaoran_tai: [
-    { label: '北关路正视 · 汉白玉竖匾 (对标 02_street_front)', pos: [-57.0, 4.5, 229.0], lookAt: [-57.6, 10.5, 175.0], fov: 56 },
-    { label: '北关路东北侧视 · 得利斯世纪城天际线 (对标 03_street_context)', pos: [-115.0, 6.0, 228.0], lookAt: [-45.0, 11.0, 174.0], fov: 56 },
-    { label: '东南高空俯瞰 · 东角楼与城台全貌', pos: [-15.0, 26.0, 238.0], lookAt: [-57.6, 10.0, 172.0], fov: 56 },
-  ],
   weifang_tech_college: [
     { label: '和平街西大门正视 · 白色飞拱与红顶主楼 (对标 02_street_front)', pos: [-168.0, 4.2, -4812.0], lookAt: [-120.0, 9.0, -4817.6], fov: 56 },
     { label: '和平街侧视 · 石狮与实训楼 (对标 03_street_context)', pos: [-175.0, 5.5, -4770.0], lookAt: [-130.0, 9.5, -4820.0], fov: 56 },
+    { label: '操场白色张拉膜主席台实景视角 (对标 技校操场主席台)', pos: [-62.0, 4.5, -4782.0], lookAt: [-50.0, 5.5, -4732.0], fov: 56 },
+    { label: '正门西望对面烂尾楼与格林公馆 (对标 技校正门对面)', pos: [-156.0, 12.0, -4782.0], lookAt: [-215.0, 16.0, -4806.0], fov: 58 },
     { label: '校园航拍全景 · H形教学楼/球场/操场', pos: [-205.0, 62.0, -4745.0], lookAt: [-95.0, 8.0, -4820.0], fov: 56 },
   ],
   weihe_bridge: [
@@ -38,23 +36,62 @@ export const CURATED_REF_VIEWS: Record<string, CuratedRefView[]> = {
     { label: '南岸斜侧望桥 · 汉白玉栏杆与水面倒影 (对标 实拍全景)', pos: [364.0, 26.0, -3453.0], lookAt: [460.0, 4.0, -3520.0], fov: 56 },
   ],
   weihe_park: [
-    { label: '凤凰半岛广场全景 · 动态音乐喷泉与潍河水域', pos: [-91.5, 22.0, -2816.7], lookAt: [-31.5, 6.0, -2896.7], fov: 56 },
-    { label: '亲水木栈观光平台视角 · 远眺潍河大桥', pos: [-125.0, 10.5, -2785.0], lookAt: [-15.0, 5.0, -2890.0], fov: 56 },
+    { label: '凤凰半岛广场全景 · 音乐喷泉与风帆观光塔', pos: [-91.5, 22.0, -2816.7], lookAt: [-10.0, 10.0, -2865.0], fov: 56 },
+    { label: '潍河西岸夜望风帆塔与凤凰雕塑 (对标 实拍夜景)', pos: [-92.0, 16.0, -2965.0], lookAt: [2.0, 16.0, -2852.0], fov: 56 },
+  ],
+  zhucheng_museum: [
+    { label: '潍河公园西边往南看诸城博物馆与和平桥 (对标 实拍日景)', pos: [-492.0, 6.2, -2215.0], lookAt: [-498.8, 12.5, -1988.1], fov: 54 },
+    { label: '和平桥北橡胶坝夜望博物馆悬挑金顶 (对标 实拍夜景)', pos: [-445.0, 11.0, -2425.0], lookAt: [-512.0, 12.0, -2035.0], fov: 54 },
+    { label: '诸城博物馆高空鸟瞰 · 悬挑大屋檐与跨河拱桥', pos: [-375.0, 58.0, -2260.0], lookAt: [-505.0, 10.0, -2030.0], fov: 56 },
   ],
   dinosaur_park: [
     { label: '恐龙博物馆正立面 · 三阶金字塔与钢构幕墙', pos: [-1375.0, 16.0, -1158.0], lookAt: [-1343.0, 13.0, -1098.0], fov: 56 },
     { label: '恐龙雕塑草坪与公园湖景全景', pos: [-1362.9, 26.0, -1208.0], lookAt: [-1422.9, 8.0, -1268.0], fov: 56 },
   ],
+  chaoran_tai: [
+    { label: '北关路正视 · 汉白玉竖匾 (对标 02_street_front)', pos: [-57.0, 4.5, 229.0], lookAt: [-57.6, 10.5, 175.0], fov: 56 },
+    { label: '北关路东北侧视 · 得利斯世纪城天际线 (对标 03_street_context)', pos: [-115.0, 6.0, 228.0], lookAt: [-45.0, 11.0, 174.0], fov: 56 },
+    { label: '东南高空俯瞰 · 东角楼与城台全貌', pos: [-15.0, 26.0, 238.0], lookAt: [-57.6, 10.0, 172.0], fov: 56 },
+  ],
   heping_street: [
     { label: '人民东路武汉级沿街商铺 · 弧形阳台与悬挑侧招 (对标 415_13)', pos: [-332.0, 4.4, 534.0], lookAt: [-292.0, 5.5, 520.0], fov: 56 },
+    { label: '和平街 × 人民东路东北角 · 商业大厦鑫源金店 (对标 实拍)', pos: [-355.0, 8.0, 533.0], lookAt: [-316.0, 16.0, 575.0], fov: 58 },
     { label: '和平街 × 人民东路十字路口俯瞰', pos: [-298.2, 22.0, 591.4], lookAt: [-360.2, 8.0, 533.4], fov: 56 },
+  ],
+  city_hall: [
+    { label: '市政府西往东南望人民东路与府前街 (对标 市政府西实拍)', pos: [-162.0, 4.8, 530.5], lookAt: [-95.0, 8.0, 548.0], fov: 56 },
+    { label: '市政府东往南看府前街红带围墙 (对标 市政府东实拍)', pos: [-28.0, 4.8, 526.0], lookAt: [-48.0, 6.0, 568.0], fov: 56 },
+    { label: '市政府主楼与人民东路礼仪广场俯瞰', pos: [-138.0, 32.0, 588.0], lookAt: [-78.0, 10.0, 465.0], fov: 56 },
+  ],
+  daguanyuan: [
+    { label: '市场街与人民西路交接角 · 联通铁塔与夜市 (对标 大观园实拍)', pos: [-847.0, 5.2, 628.0], lookAt: [-792.0, 18.0, 574.0], fov: 56 },
+    { label: '人民西路往西望扶淇河大桥 (对标 人民西路大桥实拍)', pos: [-868.0, 7.5, 524.0], lookAt: [-1020.0, 5.0, 524.0], fov: 54 },
+    { label: '大观园商圈高空俯瞰 · 联通塔楼/富驿酒店/扶淇河桥', pos: [-748.0, 46.0, 658.0], lookAt: [-820.0, 12.0, 575.0], fov: 56 },
+  ],
+  cangwan_park: [
+    { label: '湖西观景台东望漾月亭与九曲汉白玉桥 (对标 IMG_20260727_190029)', pos: [-308.5, 2.35, 814.5], lookAt: [-276.0, 3.4, 827.5], fov: 56 },
+    { label: '漾月亭内人眼视角北望东营银行与诸城影剧院 (对标 在亭子里往北看)', pos: [-275.4, 2.12, 829.2], lookAt: [-276.0, 4.5, 775.0], fov: 62 },
+    { label: '九曲石桥步入漾月亭正视 · 檐下「漾月亭」竖匾与斗拱 (对标 IMG_20260727_190151)', pos: [-267.8, 1.95, 833.6], lookAt: [-273.2, 4.15, 830.1], fov: 50 },
+    { label: '漾月亭内仰望斗拱方椽藻井与六角宫灯', pos: [-272.2, 1.95, 830.6], lookAt: [-277.0, 5.45, 827.5], fov: 64 },
+    { label: '湖西观景台夜市吉他弹唱点东北望影剧院 (对标 晚上_湖西边)', pos: [-312.6, 2.15, 818.8], lookAt: [-250.0, 6.2, 772.0], fov: 60 },
+    { label: '沧湾湖东望西岸 SINOER 穹顶拱廊大厦与 22F 高层 (对标 湖西对面街道高楼)', pos: [-288.0, 4.5, 820.0], lookAt: [-390.0, 17.5, 812.0], fov: 58 },
+    { label: '沧湾公园高空俯瞰 · 下沉式湖泊、九曲桥与环湖实景地标', pos: [-340.0, 46.0, 734.0], lookAt: [-284.0, 3.5, 820.0], fov: 56 },
+  ],
+  fanhua_middle_school: [
+    { label: '繁华初中南门北望暖橙立德楼与LED门垛 (对标 繁华初中实拍)', pos: [904.0, 4.5, 566.0], lookAt: [894.0, 8.5, 512.0], fov: 56 },
+    { label: '繁华初中校园航拍 · 立德楼与运动场', pos: [978.0, 42.0, 575.0], lookAt: [908.0, 8.0, 475.0], fov: 56 },
+  ],
+  shiyan_middle_school: [
+    { label: '操场东侧西望体艺馆校训墙与至善楼 (对标 实验初中实拍)', pos: [350.0, 8.0, 1020.0], lookAt: [215.0, 8.5, 1025.0], fov: 56 },
+    { label: '实验初中航拍全景 · 条纹草坪操场与教学楼群', pos: [365.0, 48.0, 1085.0], lookAt: [255.0, 8.0, 1030.0], fov: 56 },
   ],
   fengxiang_lakeside: [
     { label: '枫香湖畔滨水栈道与高层塔楼全景 (对标 413_13)', pos: [1030.0, 18.0, 2630.0], lookAt: [1180.0, 20.0, 2560.0], fov: 56 },
     { label: '入口水景广场与双檐六角亭视角', pos: [1117.3, 24.0, 2521.1], lookAt: [1182.3, 8.0, 2576.1], fov: 56 },
   ],
   fanhua_high_school: [
-    { label: 'S220 龙华街东大门正视 · 中轴礼仪广场 (对标 02_street_front)', pos: [1945.0, 8.5, 5518.0], lookAt: [1860.0, 10.0, 5490.0], fov: 56 },
+    { label: '东大门正视 · 凯旋门石材牌楼与罗马拱廊 (对标 繁华高中实拍)', pos: [1956.0, 5.2, 5500.0], lookAt: [1910.0, 8.5, 5496.0], fov: 54 },
+    { label: 'S220 龙华街斜视 · 石球阵与中轴礼仪广场', pos: [1962.0, 10.5, 5536.0], lookAt: [1890.0, 9.0, 5494.0], fov: 56 },
     { label: '南湖校区校园全景俯瞰 · 院落教学楼与操场', pos: [1995.0, 115.0, 5600.0], lookAt: [1820.0, 10.0, 5480.0], fov: 56 },
   ],
 };
@@ -120,7 +157,7 @@ export class CameraController {
   constructor(canvas: HTMLCanvasElement, manifest: WorldManifest, onTourChange?: (status: TourStatus | null) => void) {
     this.manifest = manifest;
     this.onTourChange = onTourChange;
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 5200);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.18, 5200);
     this.camera.position.set(0, 12, 24);
 
     canvas.addEventListener('mousedown', (e) => {
@@ -155,7 +192,8 @@ export class CameraController {
         e.preventDefault();
         this.camera.getWorldDirection(this.lookDir);
         this.camera.position.addScaledVector(this.lookDir, -e.deltaY * 0.08);
-        this.camera.position.y = Math.max(2.0, this.camera.position.y);
+        const minFreeY = terrainField.getTerrainMeshHeight(this.camera.position.x, this.camera.position.z) + 1.6;
+      this.camera.position.y = Math.max(minFreeY, this.camera.position.y);
       },
       { passive: false },
     );
@@ -189,7 +227,13 @@ export class CameraController {
         const list = CURATED_REF_VIEWS[anchorId];
         if (!list || list.length === 0) return null;
         const view = list[index % list.length];
-        window.__ZHUCHENG_CAMERA__!.setPose(view.pos, view.lookAt, view.fov ?? 56);
+        const posGroundY = terrainField.getHeight(view.pos[0], view.pos[2]);
+        const lookGroundY = terrainField.getHeight(view.lookAt[0], view.lookAt[2]);
+        window.__ZHUCHENG_CAMERA__!.setPose(
+          [view.pos[0], Math.max(posGroundY + 1.2, posGroundY + view.pos[1]), view.pos[2]],
+          [view.lookAt[0], lookGroundY + view.lookAt[1], view.lookAt[2]],
+          view.fov ?? 56,
+        );
         return view.label;
       },
       startTour: () => this.startTour(),
@@ -252,10 +296,16 @@ export class CameraController {
 
     this.stopTourSilent();
     this.mode = 'free';
-    this.camera.position.set(view.pos[0], view.pos[1], view.pos[2]);
+    const posGroundY = terrainField.getHeight(view.pos[0], view.pos[2]);
+    const lookGroundY = terrainField.getHeight(view.lookAt[0], view.lookAt[2]);
+    this.camera.position.set(
+      view.pos[0],
+      Math.max(posGroundY + 1.2, posGroundY + view.pos[1]),
+      view.pos[2],
+    );
     this.camera.fov = view.fov ?? 56;
     this.camera.updateProjectionMatrix();
-    this.camera.lookAt(view.lookAt[0], view.lookAt[1], view.lookAt[2]);
+    this.camera.lookAt(view.lookAt[0], lookGroundY + view.lookAt[1], view.lookAt[2]);
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
     this.freeYaw = euler.y;
     this.freePitch = euler.x;
@@ -265,17 +315,21 @@ export class CameraController {
   private getTourStopPose(anchor: AnchorSpec, orbitT: number): { pos: THREE.Vector3; look: THREE.Vector3 } {
     const [ox, oy, oz] = anchor.cameraPreset.offset;
     const [lx, ly, lz] = anchor.cameraPreset.lookAtOffset;
+    const baseElev = terrainField.getHeight(anchor.x, anchor.z);
     const radius = Math.hypot(ox, oz);
     const baseAngle = Math.atan2(oz, ox);
     // Gentle 42-degree cinematic showcase sweep around the landmark
     const sweep = (orbitT - 0.5) * 0.72;
     const ang = baseAngle + sweep;
+    const camX = anchor.x + Math.cos(ang) * radius;
+    const camZ = anchor.z + Math.sin(ang) * radius;
+    const minCamY = terrainField.getHeight(camX, camZ) + 4.0;
     const pos = new THREE.Vector3(
-      anchor.x + Math.cos(ang) * radius,
-      Math.max(14, oy + Math.sin(orbitT * Math.PI) * 6.5),
-      anchor.z + Math.sin(ang) * radius,
+      camX,
+      Math.max(minCamY, baseElev + Math.max(14, oy + Math.sin(orbitT * Math.PI) * 6.5)),
+      camZ,
     );
-    const look = new THREE.Vector3(anchor.x + lx, ly, anchor.z + lz);
+    const look = new THREE.Vector3(anchor.x + lx, baseElev + ly, anchor.z + lz);
     return { pos, look };
   }
 
@@ -340,7 +394,10 @@ export class CameraController {
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0;
     const back = vehicle.forwardDir.clone().multiplyScalar(-11.5);
-    this.smoothedPos.set(vehicle.x + back.x, vehicle.y + 5.2, vehicle.z + back.z);
+    const sx = vehicle.x + back.x;
+    const sz = vehicle.z + back.z;
+    const minSnapY = terrainField.getHeight(sx, sz) + 1.6;
+    this.smoothedPos.set(sx, Math.max(minSnapY, vehicle.y + 5.2), sz);
     this.smoothedLook.set(vehicle.x + vehicle.forwardDir.x * 6, vehicle.y + 1.5, vehicle.z + vehicle.forwardDir.z * 6);
     this.camera.position.copy(this.smoothedPos);
     this.camera.lookAt(this.smoothedLook);
@@ -352,8 +409,12 @@ export class CameraController {
     this.mode = 'free';
     const [ox, oy, oz] = anchor.cameraPreset.offset;
     const [lx, ly, lz] = anchor.cameraPreset.lookAtOffset;
-    this.camera.position.set(anchor.x + ox, oy, anchor.z + oz);
-    this.camera.lookAt(anchor.x + lx, ly, anchor.z + lz);
+    const baseElev = terrainField.getHeight(anchor.x, anchor.z);
+    const camX = anchor.x + ox;
+    const camZ = anchor.z + oz;
+    const minCamY = terrainField.getHeight(camX, camZ) + 4.0;
+    this.camera.position.set(camX, Math.max(minCamY, baseElev + oy), camZ);
+    this.camera.lookAt(anchor.x + lx, baseElev + ly, anchor.z + lz);
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
     this.freeYaw = euler.y;
     this.freePitch = euler.x;
@@ -385,6 +446,10 @@ export class CameraController {
 
         this.camera.position.lerpVectors(this.tourStartPos, this.tourEndPos, ease);
         this.camera.position.y += arcLift;
+        const minTourY = terrainField.getHeight(this.camera.position.x, this.camera.position.z) + 4.0;
+        if (this.camera.position.y < minTourY) {
+          this.camera.position.y = minTourY;
+        }
         this.tourCurrentLook.lerpVectors(this.tourStartLook, this.tourEndLook, ease);
         this.camera.lookAt(this.tourCurrentLook);
 
@@ -405,20 +470,23 @@ export class CameraController {
 
     if (this.mode === 'cockpit') {
       // First-person supercar cockpit camera framed cleanly over flat-bottom wheel & sculpted voxel hood
-      const fx = -Math.sin(vehicle.yaw);
-      const fz = -Math.cos(vehicle.yaw);
-      const rx = -fz;
-      const rz = fx;
-      const eyeY = Math.max(-0.02, vehicle.y + 0.44);
+      const fwd = vehicle.forwardDir;
+      const hLen = Math.hypot(fwd.x, fwd.z);
+      const rx = hLen > 1e-4 ? -fwd.z / hLen : Math.cos(vehicle.yaw);
+      const rz = hLen > 1e-4 ? fwd.x / hLen : -Math.sin(vehicle.yaw);
+      const dryEyeY = vehicle.y + 0.44 - fwd.y * 0.2;
+      const eyeY = vehicle.inWater
+        ? Math.max(terrainField.getWaterSurfaceY(vehicle.x, vehicle.z) + 0.08, dryEyeY)
+        : dryEyeY;
       this.camera.position.set(
-        vehicle.x - rx * 0.34 - fx * 0.2,
+        vehicle.x - rx * 0.34 - fwd.x * 0.2,
         eyeY,
-        vehicle.z - rz * 0.34 - fz * 0.2,
+        vehicle.z - rz * 0.34 - fwd.z * 0.2,
       );
       this.camera.lookAt(
-        vehicle.x - rx * 0.3 + fx * 34,
-        Math.max(-0.2, vehicle.y + 0.15),
-        vehicle.z - rz * 0.3 + fz * 34,
+        vehicle.x - rx * 0.3 + fwd.x * 34,
+        vehicle.y + 0.15 + fwd.y * 34,
+        vehicle.z - rz * 0.3 + fwd.z * 34,
       );
       const speedNorm = THREE.MathUtils.clamp(vehicle.speedKmh / 1000, 0, 1);
       const targetFov = THREE.MathUtils.lerp(64, 82, Math.pow(speedNorm, 0.72)) + (vehicle.boosting ? 3.5 : 0);
@@ -442,14 +510,17 @@ export class CameraController {
       const height = THREE.MathUtils.lerp(4.0, 5.2, speedNorm) + this.orbitPitchOffset * 7.5;
       const totalYaw = vehicle.yaw + this.orbitYawOffset;
 
+      const camX = vehicle.x + Math.sin(totalYaw) * dist;
+      const camZ = vehicle.z + Math.cos(totalYaw) * dist;
+      const minCamY = terrainField.getHeight(camX, camZ) + 1.8;
       const desiredPos = new THREE.Vector3(
-        vehicle.x + Math.sin(totalYaw) * dist,
-        Math.max(2.2, vehicle.y + height),
-        vehicle.z + Math.cos(totalYaw) * dist,
+        camX,
+        Math.max(minCamY, vehicle.y + height),
+        camZ,
       );
       const desiredLook = new THREE.Vector3(
         vehicle.x - Math.sin(vehicle.yaw) * 7.2,
-        Math.max(-0.5, vehicle.y + 1.15),
+        vehicle.y + 1.15,
         vehicle.z - Math.cos(vehicle.yaw) * 7.2,
       );
 
@@ -459,6 +530,11 @@ export class CameraController {
       const lookAlpha = 1 - Math.exp(-(stiffness + 5.0) * clampedDt);
       this.smoothedPos.lerp(desiredPos, posAlpha);
       this.smoothedLook.lerp(desiredLook, lookAlpha);
+
+      const smoothedMinY = terrainField.getHeight(this.smoothedPos.x, this.smoothedPos.z) + 1.6;
+      if (this.smoothedPos.y < smoothedMinY) {
+        this.smoothedPos.y = smoothedMinY;
+      }
 
       this.camera.position.copy(this.smoothedPos);
       // Subtle high-velocity aerodynamic micro-shake above 420 km/h for visceral Mach-0.8 rush
@@ -489,7 +565,8 @@ export class CameraController {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.camera.position.addScaledVector(right, speed);
       if (this.keys.has('KeyE')) this.camera.position.y += speed * 0.75;
       if (this.keys.has('KeyQ')) this.camera.position.y -= speed * 0.75;
-      this.camera.position.y = Math.max(2.0, this.camera.position.y);
+      const minFreeY = terrainField.getTerrainMeshHeight(this.camera.position.x, this.camera.position.z) + 1.6;
+      this.camera.position.y = Math.max(minFreeY, this.camera.position.y);
     }
   }
 

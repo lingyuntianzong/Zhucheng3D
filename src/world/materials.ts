@@ -36,6 +36,13 @@ export function computeCorridorBuildingTint(
     return out;
   }
 
+  // 2B. Old-town / Fudong Mingdi / Beiguan / Mizhou mid-low-rise residential blocks (calibrated to refs/府东名邸/!)
+  if (h >= 8.5 && h < 24 && cx >= -960 && cx <= 1250 && cz >= 160 && cz <= 1500) {
+    const residentialPalette = [0xe8a984, 0xf2ece0, 0xdf9776, 0xebe3d5, 0xe8b594];
+    out.setHex(residentialPalette[hash % residentialPalette.length]).multiplyScalar(shade);
+    return out;
+  }
+
   // 3. Nanhu / Fengxiang Lake southern residential zone: warm travertine & sandstone
   if (cz >= 1850) {
     out.setHex(hash % 3 === 0 ? 0xf2e4d3 : hash % 3 === 1 ? 0xecd9c5 : 0xf6eee3).multiplyScalar(shade);
@@ -338,7 +345,7 @@ function createGroundTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(95, 95);
+  tex.repeat.set(1, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -545,7 +552,8 @@ export interface WorldMaterials {
 
 export function createWorldMaterials(): WorldMaterials {
   const ground = new THREE.MeshStandardMaterial({
-    color: 0xd9e3d2,
+    color: 0xffffff,
+    vertexColors: true,
     map: createGroundTexture(),
     roughness: 0.96,
     metalness: 0.0,
@@ -557,6 +565,9 @@ export function createWorldMaterials(): WorldMaterials {
     color: 0x76c276,
     roughness: 0.92,
     metalness: 0.0,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const roads: Record<RoadTier, THREE.MeshStandardMaterial> = {
@@ -725,6 +736,9 @@ export function createWorldMaterials(): WorldMaterials {
     transparent: true,
     opacity: 0.88,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
   });
 
   const lampGlowPool = new THREE.MeshBasicMaterial({
@@ -774,7 +788,8 @@ export function createWorldMaterials(): WorldMaterials {
 
       buildingSide.emissiveIntensity = cfg.buildingEmissiveIntensity;
       buildingPolySide.emissiveIntensity = cfg.buildingEmissiveIntensity;
-      ground.color.setHex(cfg.groundColor);
+      // Preserve vertex color valley/hill/riverbed hues while tinting naturally for dusk & night
+      ground.color.setHex(preset === 'night' ? 0x3a4d63 : preset === 'dusk' ? 0xefe0cc : 0xffffff);
       lampHead.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 0.9 : 0.0;
       lampGlowPool.opacity = preset === 'night' ? 0.62 : preset === 'dusk' ? 0.24 : 0.0;
       trafficRed.emissiveIntensity = preset === 'night' ? 2.6 : preset === 'dusk' ? 1.5 : 0.95;

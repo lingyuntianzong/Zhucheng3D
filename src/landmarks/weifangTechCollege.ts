@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createLandmarkFacadeMaterial, createSignboard } from './signage';
+import { addFoundationSkirt, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /** Helper: pitched 4-slope hipped roof geometry (trapezoidal ridge prism, verified CCW outward normals) */
@@ -251,7 +253,19 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     // Local -X is NORTH (left when facing gate), Local +X is SOUTH (right when facing gate)
     const dirX = anchor.spawn.x - anchor.x;
     const dirZ = anchor.spawn.z - anchor.z;
-    root.rotation.y = Math.atan2(dirX, dirZ);
+    const rotY = Math.atan2(dirX, dirZ);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(anchor.x, anchor.z, rotY, lx, lz);
+    const landY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getLandHeight(wx, wz) - anchorY;
+    };
+    const roadY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getHeight(wx, wz) - anchorY;
+    };
 
     const facades: THREE.MeshStandardMaterial[] = [];
     const signMats: THREE.MeshStandardMaterial[] = [];
@@ -290,9 +304,9 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
       roughness: 0.3,
     });
 
-    // ---------------- 1. Campus Apron (strictly y < 0 so Heping St markings stay crisp) ----------------
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(195, 0.12, 185), plazaMat);
-    apron.position.set(8, -0.09, -58);
+    // ---------------- 1. Campus Apron (deepened to 1.8m skirt, top strictly at -0.03) ----------------
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(195, 1.8, 185), plazaMat);
+    apron.position.set(8, -0.93, -58);
     apron.receiveShadow = true;
     root.add(apron);
 
@@ -419,10 +433,10 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     gateGroup.add(plaqueWall);
     signMats.push(plaqueMat);
 
-    // Low perimeter walls + red-background campus banners flanking both sides
+    // Low perimeter walls + red-background campus banners flanking both sides (deepened -1.4m skirt!)
     for (const sx of [-1, 1]) {
-      const fence = new THREE.Mesh(new THREE.BoxGeometry(36, 1.8, 0.55), warmStoneMat);
-      fence.position.set(sx * 40, 0.9, -0.2);
+      const fence = new THREE.Mesh(new THREE.BoxGeometry(36, 3.2, 0.55), warmStoneMat);
+      fence.position.set(sx * 40, 0.2, -0.2);
       gateGroup.add(fence);
 
       const bannerText = sx < 0 ? '厚德强技 · 匠心筑梦' : '技能成才 · 技能报国';
@@ -437,19 +451,19 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     // Pair of grand guardian stone lions flanking Heping St forecourt (03_street_context.png)
     for (const sx of [-1, 1]) {
       const lion = createStoneLion(lionStoneMat, lionTrimMat);
-      lion.position.set(sx * 21.5, 0, 31.4);
+      lion.position.set(sx * 21.5, landY(sx * 21.5, 31.4), 31.4);
       root.add(lion);
     }
 
     // Blue vertical "学校驻地 减速慢行" sign on south sidewalk + white T-arm street lamps
     const schoolSign = createSchoolZoneSign();
-    schoolSign.group.position.set(27.5, 0, 33.4);
+    schoolSign.group.position.set(27.5, landY(27.5, 33.4), 33.4);
     root.add(schoolSign.group);
     signMats.push(schoolSign.mat);
 
     for (const lx of [-46, -24, 24, 46]) {
       const lamp = new THREE.Group();
-      lamp.position.set(lx, 0, 32.8);
+      lamp.position.set(lx, landY(lx, 32.8), 32.8);
       const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 9.2, 8), whiteSteelMat);
       lp.position.y = 4.6;
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 2.8), whiteSteelMat);
@@ -464,8 +478,10 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
 
     // Pedestrian zebra crossing across Heping St north of West Gate (x = -26, z = 43)
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 0.014, 0.58), stripeMat, 14);
+    zebraInst.userData.nonCollidable = true;
     for (let i = 0; i < 14; i++) {
-      dummy.position.set(-28, 0.044, 35.2 + i * 1.15);
+      const zz = 35.2 + i * 1.15;
+      dummy.position.set(-28, roadY(-28, zz) + 0.044, zz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -481,7 +497,7 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     const wingFacadeL = addFacade('#eff2f5', '#7ea3be', 5, 11);
     const wingFacadeEnd = addFacade('#eff2f5', '#7ea3be', 5, 4);
 
-    // Central N-S main bar (along X: 68 m long, 14 m deep)
+    // Central N-S main bar (along X: 68 m long, 14 m deep) + -1.8m foundation skirt
     const spineBody = new THREE.Mesh(
       new THREE.BoxGeometry(68, mainH, 14),
       [wingFacadeEnd, wingFacadeEnd, paleWallMat, paleWallMat, spineFacadeW, spineFacadeW],
@@ -490,6 +506,7 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     spineBody.castShadow = true;
     spineBody.receiveShadow = true;
     root.add(spineBody);
+    addFoundationSkirt(root, 0, hallZ, 68.4, 14.4, 1.8, warmStoneMat, 0.04);
 
     // Bright salmon/brick-red pitched hipped roof on central spine
     const spineRoof = new THREE.Mesh(createHippedRoofGeometry(70.5, 16.5, 56, 0.6, 4.4), redRoofMat);
@@ -531,6 +548,7 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
       wing.castShadow = true;
       wing.receiveShadow = true;
       root.add(wing);
+      addFoundationSkirt(root, wx, hallZ, 14.4, 40.4, 1.8, warmStoneMat, 0.04);
 
       const wingRoof = new THREE.Mesh(createHippedRoofGeometry(16.4, 42.4, 0.6, 28, 4.2), redRoofMat);
       wingRoof.position.set(wx, mainH, hallZ);
@@ -554,32 +572,36 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     // ---------------- 4. Satellite-Matched Campus Zones (NW Complex, North Workshops, Courts, Track, Pond) ----------------
     // NW 6-7F modern flat-roof training complex (visible in left distance of 03_street_context.png)
     const nwH = 23.5;
+    const nwY = landY(-64, -18);
     const nwFacade = addFacade('#e7ecef', '#6d94b5', 7, 12);
     const nwBlock = new THREE.Mesh(
       new THREE.BoxGeometry(20, nwH, 46),
       [nwFacade, nwFacade, darkRoofMat, darkRoofMat, nwFacade, nwFacade],
     );
-    nwBlock.position.set(-64, nwH * 0.5, -18);
+    nwBlock.position.set(-64, nwY + nwH * 0.5, -18);
     nwBlock.castShadow = true;
     nwBlock.receiveShadow = true;
     root.add(nwBlock);
+    addFoundationSkirt(root, -64, -18, 20.4, 46.4, 1.8, warmStoneMat, nwY + 0.04);
     const nwParapet = new THREE.Mesh(new THREE.BoxGeometry(20.6, 1.2, 46.6), paleWallMat);
-    nwParapet.position.set(-64, nwH + 0.6, -18);
+    nwParapet.position.set(-64, nwY + nwH + 0.6, -18);
     root.add(nwParapet);
 
     // North industrial training workshop halls
     const workshopFacade = addFacade('#dde2e6', '#728ea6', 2, 14);
     for (const wz of [-62, -92]) {
+      const wsY = landY(-68, wz);
       const ws = new THREE.Mesh(
         new THREE.BoxGeometry(22, 10.5, 22),
         [workshopFacade, workshopFacade, darkRoofMat, darkRoofMat, workshopFacade, workshopFacade],
       );
-      ws.position.set(-68, 5.25, wz);
+      ws.position.set(-68, wsY + 5.25, wz);
       ws.castShadow = true;
       ws.receiveShadow = true;
       root.add(ws);
+      addFoundationSkirt(root, -68, wz, 22.4, 22.4, 1.8, warmStoneMat, wsY + 0.04);
       const wsRoof = new THREE.Mesh(createHippedRoofGeometry(23, 23, 21, 0.5, 2.4), darkRoofMat);
-      wsRoof.position.set(-68, 10.5, wz);
+      wsRoof.position.set(-68, wsY + 10.5, wz);
       root.add(wsRoof);
     }
 
@@ -615,25 +637,204 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     soccerPitch.position.set(trackX, 0.03, trackZ);
     soccerPitch.receiveShadow = true;
     root.add(soccerPitch);
-    // South stepped grandstand bleacher
-    for (let step = 0; step < 3; step++) {
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1 + step * 0.9, 24), lionTrimMat);
-      bl.position.set(trackX + 20.5 + step * 2.0, (1.1 + step * 0.9) * 0.5, trackZ);
+
+    // Real-photo athletic grandstand with billowing white tensile fabric-membrane roof canopy, steel trusses,
+    // central raised VIP podium with dual stairs & stainless railings + "立德树人" banner (ref 技校操场主席台.jpg!)
+    const grandstand = new THREE.Group();
+    const gsY = landY(trackX + 20.5, trackZ);
+    grandstand.position.set(trackX + 20.5, gsY, trackZ);
+    const graniteStepMat = new THREE.MeshStandardMaterial({ color: 0x9b9995, roughness: 0.86 });
+    addFoundationSkirt(grandstand, 2.8, 0, 8.2, 36.4, 1.8, graniteStepMat, 0.04);
+    const podiumWallMat = new THREE.MeshStandardMaterial({ color: 0x676b74, roughness: 0.82 });
+    const membraneMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f2ea,
+      roughness: 0.52,
+      side: THREE.DoubleSide,
+    });
+    for (let step = 0; step < 5; step++) {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55 + step * 0.55, 36), graniteStepMat);
+      bl.position.set(step * 1.35, (0.55 + step * 0.55) * 0.5, 0);
       bl.castShadow = true;
-      root.add(bl);
+      bl.receiveShadow = true;
+      grandstand.add(bl);
+    }
+    // Central raised VIP podium box + dual flanking staircases + stainless rail
+    const vipBox = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.35, 13.5), podiumWallMat);
+    vipBox.position.set(1.8, 1.18, 0);
+    vipBox.castShadow = true;
+    grandstand.add(vipBox);
+    const vipRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 13.4), cableMat);
+    vipRail.position.set(-0.25, 2.8, 0);
+    grandstand.add(vipRail);
+
+    // Sports-meet backdrop ("潍坊市工程技师学院") & flanking crimson "立德树人" banners
+    const stageBackdrop = createSignboard('潍坊市工程技师学院', '师生运动会主席台 · 技能成才', 13.6, 2.6, '#2e7d78', '#fff8e0', '#f5cb66');
+    stageBackdrop.rotation.y = -Math.PI * 0.5;
+    stageBackdrop.position.set(4.1, 4.1, 0);
+    grandstand.add(stageBackdrop);
+    signMats.push(stageBackdrop.userData.signFrontMat);
+
+    for (const sz of [-12.5, 12.5]) {
+      const motto = createSignboard(sz < 0 ? '立 德 树 人' : '匠 心 筑 梦', '', 9.5, 1.75, '#b62b26', '#fff5dc', '#f5c75d');
+      motto.rotation.y = -Math.PI * 0.5;
+      motto.position.set(4.8, 3.6, sz);
+      grandstand.add(motto);
+      signMats.push(motto.userData.signFrontMat);
     }
 
+    // Steel truss mast columns & 5-bay billowing tensile fabric canopy arching cleanly over the grandstand!
+    for (let i = 0; i < 6; i++) {
+      const cz = -17.5 + i * 7.0;
+      const rearCol = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 9.2, 8), whiteSteelMat);
+      rearCol.position.set(6.2, 4.6, cz);
+      rearCol.castShadow = true;
+      grandstand.add(rearCol);
+      // Forward cantilevered truss boom
+      addTubeStrut(grandstand, new THREE.Vector3(6.2, 8.9, cz), new THREE.Vector3(-2.6, 8.1, cz), 0.14, whiteSteelMat, 6);
+      addTubeStrut(grandstand, new THREE.Vector3(6.2, 6.2, cz), new THREE.Vector3(-1.4, 8.2, cz), 0.1, whiteSteelMat, 6);
+    }
+    // Scalloped billowing tensile fabric roof canopy (gentle sine arches across the 5 bays)
+    const canopyGeo = new THREE.PlaneGeometry(10.5, 36.5, 8, 25);
+    canopyGeo.rotateX(-Math.PI * 0.5);
+    const cPos = canopyGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < cPos.count; i++) {
+      const cx = cPos.getX(i);
+      const cz = cPos.getZ(i);
+      const bayWave = Math.abs(Math.sin((cz + 17.5) * (Math.PI / 7.0))) * 0.65;
+      const slope = -cx * 0.08;
+      cPos.setY(i, 8.45 + slope + bayWave);
+    }
+    canopyGeo.computeVertexNormals();
+    const canopyMesh = new THREE.Mesh(canopyGeo, membraneMat);
+    canopyMesh.position.set(1.8, 0, 0);
+    canopyMesh.castShadow = true;
+    grandstand.add(canopyMesh);
+    root.add(grandstand);
+
+    // ---------------- 4B. Opposite-Street Context Across West Gate (ref 技校正门对面的烂尾楼 / 格林公馆 / 绿化带!) ----------------
+    // Placed cleanly at local z = +66 .. +106 (safely west of the gate road at z = +43 and clear of outer local roads!)
+    // (A) Iconic Unfinished Concrete & Blue-Glass High-Rise Skeleton (技校正门对面的烂尾楼.jpg!)
+    const rawConcreteMat = new THREE.MeshStandardMaterial({ color: 0x9b9891, roughness: 0.92 });
+    const rawPilasterMat = new THREE.MeshStandardMaterial({ color: 0x6f6e6b, roughness: 0.9 });
+    const voidWindowMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.95 });
+    const blueShaftMat = new THREE.MeshStandardMaterial({
+      color: 0x2c68a6,
+      roughness: 0.22,
+      metalness: 0.45,
+      emissive: new THREE.Color(0x3a72aa),
+      emissiveIntensity: 0.0,
+    });
+    const unfGroup = new THREE.Group();
+    unfGroup.position.set(-4, landY(-4, 86), 86);
+    const unfH = 38;
+    const unfCore = new THREE.Mesh(new THREE.BoxGeometry(44, unfH, 22), rawConcreteMat);
+    unfCore.position.y = unfH * 0.5;
+    unfCore.castShadow = true;
+    unfCore.receiveShadow = true;
+    unfGroup.add(unfCore);
+    addFoundationSkirt(unfGroup, 0, 0, 44.4, 22.4, 2.2, rawConcreteMat, 0.04);
+    // Lower unfinished 4F concrete annex wing on south side
+    const unfAnnex = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 20), rawConcreteMat);
+    unfAnnex.position.set(27, 7, 1);
+    unfAnnex.castShadow = true;
+    unfGroup.add(unfAnnex);
+    addFoundationSkirt(unfGroup, 27, 1, 14.4, 20.4, 2.2, rawConcreteMat, 0.04);
+    // Vertical dark precast pilasters + unglazed dark window voids + signature bright-blue vertical glass shafts!
+    for (let i = -5; i <= 5; i++) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.95, unfH, 0.75), rawPilasterMat);
+      pil.position.set(i * 4.1, unfH * 0.5, -11.2);
+      unfGroup.add(pil);
+    }
+    for (const bx of [-16, 4]) {
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(4.2, unfH - 4, 0.5), blueShaftMat);
+      shaft.position.set(bx, unfH * 0.5 + 1.5, -11.15);
+      unfGroup.add(shaft);
+    }
+    for (let fl = 0; fl < 9; fl++) {
+      for (const vx of [-8, 12]) {
+        const vWin = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.3, 0.4), voidWindowMat);
+        vWin.position.set(vx, 3.2 + fl * 3.8, -11.15);
+        unfGroup.add(vWin);
+      }
+    }
+    // Weathered concrete perimeter wall around the unfinished lot (extended -1.8m below base)
+    const lotWall = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 0.5), rawConcreteMat);
+    lotWall.position.set(4, 0.3, -22);
+    unfGroup.add(lotWall);
+    root.add(unfGroup);
+
+    // (B) Green Mansion (格林公馆) warm-tan residential towers south-west across the road (站在正门南边看正门对面.jpg!)
+    const glF = addFacade('#d8c8b4', '#566b7d', 11, 7);
+    for (const [gx, gz, gh] of [
+      [42, 82, 34],
+      [68, 92, 30],
+    ] as [number, number, number][]) {
+      const glY = landY(gx, gz);
+      const gl = new THREE.Mesh(
+        new THREE.BoxGeometry(22, gh, 16),
+        [glF, glF, darkRoofMat, darkRoofMat, glF, glF],
+      );
+      gl.position.set(gx, glY + gh * 0.5, gz);
+      gl.castShadow = true;
+      gl.receiveShadow = true;
+      root.add(gl);
+      addFoundationSkirt(root, gx, gz, 22.4, 16.4, 2.2, rawConcreteMat, glY + 0.04);
+      const glRoof = new THREE.Mesh(createHippedRoofGeometry(23, 17, 14, 0.6, 3.0), redRoofMat);
+      glRoof.position.set(gx, glY + gh, gz);
+      root.add(glRoof);
+    }
+    // Cute orange-red roadside campus snack cart parked cleanly on the opposite curb (ref 站在正门南边看正门对面.jpg!)
+    const snackCart = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 1.6), new THREE.MeshStandardMaterial({ color: 0xd95634, roughness: 0.65 }));
+    snackCart.position.set(34, landY(34, 56) + 1.1, 56);
+    snackCart.castShadow = true;
+    root.add(snackCart);
+
+    // (C) North-Side Shaded Greenway Grove & Winding Park Path (ref 正门北边往东看的绿化带.jpg!)
+    const gwY = landY(-46, 72);
+    const greenwayBelt = new THREE.Mesh(new THREE.BoxGeometry(36, 1.4, 46), turfMat);
+    greenwayBelt.position.set(-46, gwY - 0.74, 72);
+    greenwayBelt.receiveShadow = true;
+    root.add(greenwayBelt);
+    const beltPath = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 40), plazaMat);
+    beltPath.position.set(-46, gwY - 0.01, 72);
+    beltPath.rotation.y = 0.22;
+    root.add(beltPath);
+    const greenwayTrees = new THREE.InstancedMesh(new THREE.SphereGeometry(1.85, 10, 8), new THREE.MeshStandardMaterial({ color: 0x45924d, roughness: 0.85 }), 12);
+    const greenwayTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.26, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0x6f513b, roughness: 0.92 }), 12);
+    let gti = 0;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const tx = -58 + r * 12 + (c % 2) * 2.5;
+        const tz = 55 + c * 11;
+        const ty = landY(tx, tz) - 0.35;
+        dummy.position.set(tx, ty + 1.3, tz);
+        dummy.rotation.set(0, gti, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        greenwayTrunks.setMatrixAt(gti, dummy.matrix);
+        dummy.position.set(tx, ty + 3.6, tz);
+        dummy.scale.set(1.15, 0.9, 1.15);
+        dummy.updateMatrix();
+        greenwayTrees.setMatrixAt(gti, dummy.matrix);
+        gti++;
+      }
+    }
+    greenwayTrunks.instanceMatrix.needsUpdate = true;
+    greenwayTrees.instanceMatrix.needsUpdate = true;
+    root.add(greenwayTrunks, greenwayTrees);
+
     // South-West organic landscape pond & garden lawn (south of main H-hall)
-    const pondLawn = new THREE.Mesh(new THREE.BoxGeometry(36, 0.1, 46), turfMat);
-    pondLawn.position.set(66, -0.02, -16);
+    const pondY = landY(66, -16);
+    const pondLawn = new THREE.Mesh(new THREE.BoxGeometry(36, 1.4, 46), turfMat);
+    pondLawn.position.set(66, pondY - 0.72, -16);
     pondLawn.receiveShadow = true;
     root.add(pondLawn);
     const pond1 = new THREE.Mesh(new THREE.CylinderGeometry(11, 11.5, 0.16, 18), pondMat);
     pond1.scale.set(0.85, 1, 1.45);
-    pond1.position.set(66, 0.02, -16);
+    pond1.position.set(66, pondY + 0.02, -16);
     root.add(pond1);
     const pond2 = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8.0, 0.16, 16), pondMat);
-    pond2.position.set(61, 0.02, -26);
+    pond2.position.set(61, pondY + 0.02, -26);
     root.add(pond2);
 
     // ---------------- 5. Tall Conifers/Cedars Behind Fence & Lush Campus Trees ----------------
@@ -657,7 +858,7 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
 
     for (const [cx, cz, sc] of cedarCoords) {
       const tree = new THREE.Group();
-      tree.position.set(cx, 0, cz);
+      tree.position.set(cx, landY(cx, cz) - 0.35, cz);
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * sc, 0.34 * sc, 2.8 * sc, 6), trunkMat);
       tr.position.y = 1.4 * sc;
       tree.add(tr);

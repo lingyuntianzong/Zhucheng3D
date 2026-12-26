@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset } from '../types/world';
+import { terrainField } from '../world/terrain';
 import { createSignboard } from './signage';
+import { buildConformingBoxStrip, evalPitchAlongX, localToWorld } from './terrainHelpers';
 import { LandmarkModule } from './types';
 
 /**
@@ -104,11 +106,27 @@ export const weiheBridgeLandmark: LandmarkModule = {
     root.name = 'landmark_weihe_bridge';
     // Center directly on the true OSM dual-carriageway Weihe Bridge centerline
     // (Northbound [283.16,-3534.8]->[641.56,-3516.42] & Southbound [281.33,-3523.84]->[637.18,-3502.87])
-    root.position.set(460.8, 0, -3518.8);
-    root.rotation.y = Math.atan2(-20.97, 355.85); // Exact bridge heading along local +X
+    const rootX = 460.8;
+    const rootZ = -3518.8;
+    const rotY = Math.atan2(-20.97, 355.85); // Exact bridge heading along local +X
+    root.position.set(rootX, 0, rootZ);
+    root.rotation.y = rotY;
+
+    const anchorY = terrainField.getHeight(anchor.x, anchor.z);
+    const toWorld = (lx: number, lz: number): [number, number] => localToWorld(rootX, rootZ, rotY, lx, lz);
+    const evalBridgeY = (wx: number, wz: number): number => terrainField.getHeight(wx, wz) - anchorY;
+    const bridgeY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return evalBridgeY(wx, wz);
+    };
+    const landY = (lx: number, lz: number): number => {
+      const [wx, wz] = toWorld(lx, lz);
+      return terrainField.getLandHeight(wx, wz) - anchorY;
+    };
 
     const L = 364;
     const halfW = 15.6; // Cleanly spans both dual carriageways (25.9m total) + 2.5m outer granite walkways!
+    const segs = 32; // ~11.8m per segment smoothly hugs C1-continuous cos^2 arch curve!
 
     const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.78 });
     const marbleCarvedMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d8, roughness: 0.84 });
@@ -131,16 +149,37 @@ export const weiheBridgeLandmark: LandmarkModule = {
     });
     const signMats: THREE.MeshStandardMaterial[] = [];
 
-    // 1. Structural deck slab (strictly under arterial road ribbon y=0.032 so lane markings stay razor crisp)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.1, halfW * 2), deckMat);
-    deck.position.y = -0.04;
-    deck.receiveShadow = true;
+    // 1. Structural deck slab (strictly under arterial road ribbon y=+0.034 so lane markings stay razor crisp)
+    const deck = buildConformingBoxStrip(
+      -(L * 0.5 + 7),
+      L * 0.5 + 7,
+      segs,
+      halfW * 2,
+      0.2,
+      0,
+      -0.11,
+      toWorld,
+      evalBridgeY,
+      deckMat,
+      { receiveShadow: true, castShadow: false },
+    );
     root.add(deck);
 
     // Outer concrete fascia beams flanking the bridge edge + tapered piers extending into Weihe River
     for (const sz of [-1, 1]) {
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.78, 0.58), girderMat);
-      fascia.position.set(0, -0.34, sz * (halfW + 0.12));
+      const fascia = buildConformingBoxStrip(
+        -(L * 0.5 + 7),
+        L * 0.5 + 7,
+        segs,
+        0.58,
+        0.78,
+        sz * (halfW + 0.12),
+        -0.34,
+        toWorld,
+        evalBridgeY,
+        girderMat,
+        { receiveShadow: true, castShadow: true },
+      );
       root.add(fascia);
     }
 
@@ -148,26 +187,38 @@ export const weiheBridgeLandmark: LandmarkModule = {
     const pierXs = [-144, -108, -72, -36, 0, 36, 72, 108, 144];
     for (let i = 0; i < pierXs.length; i++) {
       const px = pierXs[i];
+      const py = bridgeY(px, 0);
       const pierCap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.72, halfW * 2.04), girderMat);
-      pierCap.position.set(px, -0.44, 0);
+      pierCap.position.set(px, py - 0.44, 0);
       root.add(pierCap);
       for (const pz of [-halfW + 1.4, 0, halfW - 1.4]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.48, 2.2, 10), girderMat);
-        col.position.set(px, -1.2, pz);
+        const [pwx, pwz] = toWorld(px, pz);
+        const topY = py - 0.44;
+        const botY =
+          Math.min(terrainField.getWaterSurfaceY(pwx, pwz), terrainField.getTerrainMeshHeight(pwx, pwz)) -
+          2.5 -
+          anchorY;
+        const colH = Math.max(2.2, topY - botY);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.48, colH, 10), girderMat);
+        col.position.set(px, topY - colH * 0.5, pz);
         root.add(col);
       }
       // Subtle cantilevered concrete arch haunches bridging adjacent spans (engineering bridge silhouette!)
       if (i < pierXs.length - 1) {
         const midX = (px + pierXs[i + 1]) * 0.5;
         for (const sz of [-1, 1]) {
+          const hz = sz * (halfW - 0.1);
+          const lxL = px + 5.2;
+          const lxR = pierXs[i + 1] - 5.2;
           const haunchL = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 0.52), girderMat);
-          haunchL.position.set(px + 5.2, -0.68, sz * (halfW - 0.1));
-          haunchL.rotation.z = 0.08;
+          haunchL.position.set(lxL, bridgeY(lxL, hz) - 0.68, hz);
+          haunchL.rotation.z = 0.08 + evalPitchAlongX(lxL, hz, toWorld, evalBridgeY);
           const haunchR = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 0.52), girderMat);
-          haunchR.position.set(pierXs[i + 1] - 5.2, -0.68, sz * (halfW - 0.1));
-          haunchR.rotation.z = -0.08;
+          haunchR.position.set(lxR, bridgeY(lxR, hz) - 0.68, hz);
+          haunchR.rotation.z = -0.08 + evalPitchAlongX(lxR, hz, toWorld, evalBridgeY);
           const spanRib = new THREE.Mesh(new THREE.BoxGeometry(16, 0.36, 0.48), girderMat);
-          spanRib.position.set(midX, -0.48, sz * (halfW - 0.1));
+          spanRib.position.set(midX, bridgeY(midX, hz) - 0.48, hz);
+          spanRib.rotation.z = evalPitchAlongX(midX, hz, toWorld, evalBridgeY);
           root.add(haunchL, haunchR, spanRib);
         }
       }
@@ -176,12 +227,14 @@ export const weiheBridgeLandmark: LandmarkModule = {
     // Crisp white pedestrian zebra crossings at West & East bridge approaches (matching 01_satellite_top.png!)
     const approachStripeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f9, roughness: 0.8 });
     const approachZebra = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.015, 0.56), approachStripeMat, 32);
+    approachZebra.userData.nonCollidable = true;
     const zDummy = new THREE.Object3D();
     let azi = 0;
     for (const ax of [-(L * 0.5 + 14), L * 0.5 + 14]) {
       for (let k = 0; k < 16; k++) {
-        zDummy.position.set(ax, 0.044, -10.8 + k * 1.44);
-        zDummy.rotation.set(0, 0, 0);
+        const az = -10.8 + k * 1.44;
+        zDummy.position.set(ax, bridgeY(ax, az) + 0.044, az);
+        zDummy.rotation.set(0, 0, evalPitchAlongX(ax, az, toWorld, evalBridgeY));
         zDummy.scale.set(1, 1, 1);
         zDummy.updateMatrix();
         approachZebra.setMatrixAt(azi++, zDummy.matrix);
@@ -198,28 +251,57 @@ export const weiheBridgeLandmark: LandmarkModule = {
       const bankX = sx * (L * 0.5 + 4);
       // Wide granite abutment wingwalls & sloped stone revetment descending into the water
       for (const sz of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 1.1, 34), bankSlopeMat);
-        wing.position.set(bankX + sx * 6, -0.45, sz * (halfW + 17));
+        const wingX = bankX + sx * 6;
+        const wingZ = sz * (halfW + 17);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 2.8, 34), bankSlopeMat);
+        wing.position.set(wingX, landY(wingX, wingZ) - 1.15, wingZ);
         wing.rotation.z = sx * -0.18;
         wing.receiveShadow = true;
         root.add(wing);
 
-        // Waterside steel safety railing along embankment promenade
-        const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 32), railSteelMat);
-        railBar.position.set(bankX - sx * 1.2, 0.45, sz * (halfW + 17));
-        root.add(railBar);
+        // Waterside steel safety railing segmented along embankment promenade to hug bank slope
+        const railX = bankX - sx * 1.2;
+        for (let k = 0; k < 4; k++) {
+          const zMid = sz * (halfW + 5 + k * 8);
+          const yA = landY(railX, zMid - 4);
+          const yB = landY(railX, zMid + 4);
+          const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 8.05), railSteelMat);
+          railBar.position.set(railX, (yA + yB) * 0.5 + 0.45, zMid);
+          railBar.rotation.x = -Math.atan2(yB - yA, 8);
+          root.add(railBar);
+        }
       }
     }
 
     // Warm sunlit granite pedestrian sidewalks along both edges (reference image 417_13!)
     for (const sz of [-1, 1]) {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.14, 2.35), sidewalkMat);
-      walk.position.set(0, 0.03, sz * (halfW - 1.2));
-      walk.receiveShadow = true;
+      const walk = buildConformingBoxStrip(
+        -(L * 0.5 + 7),
+        L * 0.5 + 7,
+        segs,
+        2.35,
+        0.14,
+        sz * (halfW - 1.2),
+        0.03,
+        toWorld,
+        evalBridgeY,
+        sidewalkMat,
+        { receiveShadow: true, castShadow: false },
+      );
       root.add(walk);
 
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.16, 0.24), marbleMat);
-      curb.position.set(0, 0.06, sz * (halfW - 2.35));
+      const curb = buildConformingBoxStrip(
+        -(L * 0.5 + 7),
+        L * 0.5 + 7,
+        segs,
+        0.24,
+        0.16,
+        sz * (halfW - 2.35),
+        0.06,
+        toWorld,
+        evalBridgeY,
+        marbleMat,
+      );
       root.add(curb);
     }
 
@@ -228,8 +310,9 @@ export const weiheBridgeLandmark: LandmarkModule = {
     const bumperCount = 44;
     const bumpers = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.1, 0.45), dividerMat, bumperCount);
     for (let i = 0; i < bumperCount; i++) {
-      dummy.position.set(-L * 0.48 + i * 8.0, 0.05, -1.1);
-      dummy.rotation.set(0, 0, 0);
+      const bx = -L * 0.48 + i * 8.0;
+      dummy.position.set(bx, bridgeY(bx, -1.1) + 0.05, -1.1);
+      dummy.rotation.set(0, 0, evalPitchAlongX(bx, -1.1, toWorld, evalBridgeY));
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bumpers.setMatrixAt(i, dummy.matrix);
@@ -249,13 +332,14 @@ export const weiheBridgeLandmark: LandmarkModule = {
       const x = -L * 0.5 + i * postSpacing;
       for (const sz of [-1, 1]) {
         const z = sz * (halfW - 0.22);
-        dummy.position.set(x, 0.65, z);
+        const by = bridgeY(x, z);
+        dummy.position.set(x, by + 0.65, z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         posts.setMatrixAt(pi, dummy.matrix);
 
-        dummy.position.set(x, 1.32, z);
+        dummy.position.set(x, by + 1.32, z);
         dummy.scale.set(1, 0.82, 1);
         dummy.updateMatrix();
         caps.setMatrixAt(pi, dummy.matrix);
@@ -268,12 +352,43 @@ export const weiheBridgeLandmark: LandmarkModule = {
 
     for (const sz of [-1, 1]) {
       const z = sz * (halfW - 0.22);
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.15, 0.3), marbleMat);
-      topRail.position.set(0, 1.16, z);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.54, 0.11), marbleCarvedMat);
-      panel.position.set(0, 0.66, z);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(L + 10, 0.28, 0.38), marbleMat);
-      plinth.position.set(0, 0.18, z);
+      const topRail = buildConformingBoxStrip(
+        -(L * 0.5 + 5),
+        L * 0.5 + 5,
+        segs,
+        0.3,
+        0.15,
+        z,
+        1.16,
+        toWorld,
+        evalBridgeY,
+        marbleMat,
+        { castShadow: true },
+      );
+      const panel = buildConformingBoxStrip(
+        -(L * 0.5 + 5),
+        L * 0.5 + 5,
+        segs,
+        0.11,
+        0.54,
+        z,
+        0.66,
+        toWorld,
+        evalBridgeY,
+        marbleCarvedMat,
+      );
+      const plinth = buildConformingBoxStrip(
+        -(L * 0.5 + 5),
+        L * 0.5 + 5,
+        segs,
+        0.38,
+        0.28,
+        z,
+        0.18,
+        toWorld,
+        evalBridgeY,
+        marbleMat,
+      );
       root.add(topRail, panel, plinth);
     }
 
@@ -304,16 +419,18 @@ export const weiheBridgeLandmark: LandmarkModule = {
 
     for (let x = -170; x <= 170; x += 34) {
       for (const sz of [-1, 1]) {
+        const lz = sz * (halfW - 0.85);
         const lamp = createMagnoliaLamp(lampPoleMat, goldTrimMat, globeMat);
-        lamp.position.set(x, 0.08, sz * (halfW - 0.85));
+        lamp.position.set(x, bridgeY(x, lz) + 0.08, lz);
         root.add(lamp);
         poolPositions.push([x, sz * (halfW - 2.6)]);
       }
     }
     const bridgePools = new THREE.InstancedMesh(poolPlane, bridgePoolMat, poolPositions.length);
+    bridgePools.userData.nonCollidable = true;
     poolPositions.forEach(([px, pz], idx) => {
-      dummy.position.set(px, 0.11, pz);
-      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(px, bridgeY(px, pz) + 0.11, pz);
+      dummy.rotation.set(0, 0, evalPitchAlongX(px, pz, toWorld, evalBridgeY));
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bridgePools.setMatrixAt(idx, dummy.matrix);
@@ -330,13 +447,14 @@ export const weiheBridgeLandmark: LandmarkModule = {
     const urnBase = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.24, 0.52, 10), planterMat, urnCoords.length);
     const urnFoliage = new THREE.InstancedMesh(new THREE.SphereGeometry(0.38, 8, 6), shrubMat, urnCoords.length);
     urnCoords.forEach(([ux, uz], i) => {
-      dummy.position.set(ux, 0.36, uz);
+      const by = bridgeY(ux, uz);
+      dummy.position.set(ux, by + 0.36, uz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       urnBase.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(ux, 0.72, uz);
+      dummy.position.set(ux, by + 0.72, uz);
       dummy.scale.set(1.15, 0.72, 1.15);
       dummy.updateMatrix();
       urnFoliage.setMatrixAt(i, dummy.matrix);
@@ -345,20 +463,21 @@ export const weiheBridgeLandmark: LandmarkModule = {
     urnFoliage.instanceMatrix.needsUpdate = true;
     root.add(urnBase, urnFoliage);
 
-    // 4. Bridge-head Stone Monuments & Nameplates at all 4 approaches
+    // 4. Bridge-head Stone Monuments & Nameplates at all 4 approaches (steles extended -1.8m below deck!)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const bx = sx * (L * 0.5 + 8.5);
         const bz = sz * (halfW + 1.4);
-        const stele = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.2, 4.0), marbleMat);
-        stele.position.set(bx, 1.6, bz);
+        const by = bridgeY(bx, bz);
+        const stele = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.0, 4.0), marbleMat);
+        stele.position.set(bx, by + 0.7, bz);
         stele.castShadow = true;
         const steleCap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.35, 4.4), marbleCarvedMat);
-        steleCap.position.set(bx, 3.35, bz);
+        steleCap.position.set(bx, by + 3.35, bz);
         root.add(stele, steleCap);
 
         const sign = createSignboard('潍河大桥', 'WEIHE RIVER BRIDGE · 诸城', 3.4, 1.15, '#1e4a7a', '#fffaf0', '#ecc978');
-        sign.position.set(bx, 2.25, bz + sz * -0.01);
+        sign.position.set(bx, by + 2.25, bz + sz * -0.01);
         sign.rotation.y = sz < 0 ? 0 : Math.PI;
         root.add(sign);
         signMats.push(sign.userData.signFrontMat);
@@ -366,8 +485,14 @@ export const weiheBridgeLandmark: LandmarkModule = {
     }
 
     // 5. Riverside Hexagonal Pavilion & Lush Weeping Willows beside West Bank Abutment (from real Wikimedia photo!)
+    const pavX = -L * 0.5 + 16;
+    const pavZ = halfW + 16;
     const pavilion = createRiverbankPavilion(marbleCarvedMat, redPillarMat, roofTileMat);
-    pavilion.position.set(-L * 0.5 + 16, 0, halfW + 16);
+    const pavPlinth = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.6, 2.0, 6), marbleCarvedMat);
+    pavPlinth.position.y = -0.98;
+    pavPlinth.receiveShadow = true;
+    pavilion.add(pavPlinth);
+    pavilion.position.set(pavX, landY(pavX, pavZ), pavZ);
     root.add(pavilion);
 
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x73553d, roughness: 0.92 });
@@ -375,7 +500,7 @@ export const weiheBridgeLandmark: LandmarkModule = {
     const willowHi = new THREE.MeshStandardMaterial({ color: 0x73c46c, roughness: 0.82 });
     const willowCoords: [number, number, number][] = [
       [-L * 0.5 + 4, halfW + 14, 1.35],
-      [-L * 0.5 + 24, halfW + 19, 1.25],
+      [-L * 0.5 - 2, halfW + 24, 1.25],
       [-L * 0.5 - 6, halfW + 18, 1.4],
       [-L * 0.5 - 16, halfW + 28, 1.35],
       [-L * 0.5 - 12, halfW + 44, 1.45],
@@ -391,9 +516,11 @@ export const weiheBridgeLandmark: LandmarkModule = {
     ];
     const sphereMain = new THREE.SphereGeometry(2.1, 10, 8);
     const spherePuff = new THREE.SphereGeometry(1.5, 9, 7);
-    for (const [wx, wz, sc] of willowCoords) {
+    for (const [lx, lz, sc] of willowCoords) {
+      const [wwx, wwz] = toWorld(lx, lz);
+      if (terrainField.isInWaterBasin(wwx, wwz)) continue;
       const t = new THREE.Group();
-      t.position.set(wx, 0, wz);
+      t.position.set(lx, terrainField.getLandHeight(wwx, wwz) - anchorY - 0.45, lz);
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * sc, 0.36 * sc, 3.2 * sc, 6), trunkMat);
       tr.position.y = 1.6 * sc;
       const c1 = new THREE.Mesh(sphereMain, willowDark);

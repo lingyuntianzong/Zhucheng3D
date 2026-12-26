@@ -3,7 +3,7 @@ import { Kit, curb, type XYZ } from './kit';
 
 // A small die-cut spray of leaves, not an image of a whole tree. Staggered planes
 // at branch tips keep daylight between crowns and cast individual patches of shade.
-function leafSpray(k: Kit) {
+export function leafSpray(k: Kit) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d')!;
   for (let i = 0; i < 53; i++) {
@@ -34,7 +34,7 @@ const summer = [0x6d963d,0x86a948,0x548343,0x618e42,0x9ebd55];
 const lower = [0x395f37,0x47773b,0x537e31,0x618c43];
 const needles = [0x244d3c,0x345942,0x386544,0x456941];
 const bark = 0x604c3f;
-function avenue(k:Kit,x:number,z:number,s:number) {
+export function avenue(k:Kit,x:number,z:number,s:number, compact=false) {
   const lean = (k.rand()-.5)*.6;
   const joint: XYZ = [x+lean,3.75*s,z-.1];
   k.rod(0xe4e1cf,[x,.08,z],[x,1.36,z],.214*s,'pole');
@@ -50,12 +50,12 @@ function avenue(k:Kit,x:number,z:number,s:number) {
     const tip: XYZ = [joint[0]+Math.cos(a)*d,(5.6+k.rand()*2.6)*s,z+Math.sin(a)*d];
     const elbow: XYZ = [joint[0]+Math.cos(a)*d*.65,joint[1]+1.15*s,z+Math.sin(a)*d*.62];
     k.rod(bark,joint,elbow,.13*s,'limb'); k.rod(bark,elbow,tip,.086*s,'limb');
-    for(let j=0;j<5;j++) {
+    for(let j=0;j<(compact?3:5);j++) {
       const b=a+j*1.44, r=(.8+k.rand())*s;
       const q: XYZ = [tip[0]+Math.cos(b)*r,tip[1]+(k.rand()*1.8-.36)*s,tip[2]+Math.sin(b)*r];
       k.rod(0x514035,tip,q,.045*s,'limb');
-      spray(k,q,(2.5+k.rand())*s,2.23*s,q[1]>6.8*s ? summer : lower,4);
-      spray(k,[q[0]+.45,q[1]+.72*s,q[2]-.3],1.82*s,1.38*s,summer,2);
+      spray(k,q,(2.5+k.rand())*s,2.23*s,q[1]>6.8*s ? summer : lower,compact?3:4);
+      if(!compact) spray(k,[q[0]+.45,q[1]+.72*s,q[2]-.3],1.82*s,1.38*s,summer,2);
     }
   }
 }

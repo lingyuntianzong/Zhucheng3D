@@ -38,7 +38,7 @@ export class Kit {
   define(key: string, geo: T.BufferGeometry, mat: T.Material, casts = true, solid = false) {
     this.batches.set(key, {geo, mat, casts, solid, items: [], colors: []});
   }
-  private point([x, y, z]: XYZ) {
+  point([x, y, z]: XYZ) {
     return new T.Vector3(x - this.anchor.x, y + terrainField.getHeight(x, z) - this.base, z - this.anchor.z);
   }
   put(key: string, color: number, pos: XYZ, size: XYZ, rot: number | T.Quaternion = 0) {

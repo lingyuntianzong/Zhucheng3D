@@ -185,13 +185,18 @@ body.theme-night .action-btn.accent {
   left: 16px;
   padding: 12px 14px;
   width: 256px;
+  max-height: calc(100vh - 236px);
+  display: flex;
+  flex-direction: column;
 }
 
 .anchor-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   margin-top: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .anchor-btn {

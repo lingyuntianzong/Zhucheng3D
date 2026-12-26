@@ -1,0 +1,216 @@
+/**
+ * Single-process headless Chrome visual verification utility for Zhucheng 3D.
+ * Strictly launches ONE headless Chrome instance (never parallel WebGL browsers)
+ * and captures high-resolution PNG screenshots of requested anchors / custom camera poses.
+ *
+ * Usage:
+ *   node scripts/verify_views.mjs chaoran_tai weifang_tech_college
+ *   node scripts/verify_views.mjs all
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const ROOT = process.cwd();
+const OUT_DIR = path.join(ROOT, 'artifacts', 'verify');
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+const CHROME_CANDIDATES = [
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+];
+const BROWSER_EXE = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
+if (!BROWSER_EXE) {
+  console.error('No Chrome/Edge executable found.');
+  process.exit(1);
+}
+
+const PREVIEW_PORT = 4179;
+const CDP_PORT = 9333;
+
+/** Preset verification shots: default flyover + street-view matched poses */
+const VIEW_PRESETS = {
+  chaoran_tai: [
+    { name: 'chaoran_tai_front', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=sunny`, cam: { x: -57.0, y: 4.5, z: 229.0, lx: -57.6, ly: 10.5, lz: 175.0 } },
+    { name: 'chaoran_tai_context', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=sunny`, cam: { x: -115.0, y: 6.0, z: 228.0, lx: -45.0, ly: 11.0, lz: 174.0 } },
+    { name: 'chaoran_tai_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=dusk`, cam: { x: -15.0, y: 26.0, z: 238.0, lx: -57.6, ly: 10.0, lz: 172.0 } },
+  ],
+  weifang_tech_college: [
+    { name: 'weifang_tech_front', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -168.0, y: 4.2, z: -4812.0, lx: -120.0, ly: 9.0, lz: -4817.6 } },
+    { name: 'weifang_tech_context', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -175.0, y: 5.5, z: -4770.0, lx: -130.0, ly: 9.5, lz: -4820.0 } },
+    { name: 'weifang_tech_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weifang_tech_college&view=fly&lighting=sunny`, cam: { x: -205.0, y: 62.0, z: -4745.0, lx: -95.0, ly: 8.0, lz: -4820.0 } },
+  ],
+  fanhua_high_school: [
+    { name: 'fanhua_aerial', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=sunny` },
+    { name: 'fanhua_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_high_school&view=fly&lighting=dusk` },
+  ],
+  heping_street: [
+    { name: 'heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny` },
+    { name: 'heping_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=night` },
+  ],
+  weihe_bridge: [
+    { name: 'weihe_bridge_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=fly&lighting=dusk` },
+  ],
+  fengxiang_lakeside: [
+    { name: 'fengxiang_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fengxiang_lakeside&view=fly&lighting=dusk` },
+  ],
+  dinosaur_park: [
+    { name: 'dinosaur_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=fly&lighting=sunny` },
+  ],
+  weihe_park: [
+    { name: 'weihe_park_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_park&view=fly&lighting=sunny` },
+  ],
+};
+
+async function waitForUrl(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return true;
+    } catch {}
+    await sleep(250);
+  }
+  return false;
+}
+
+class CDPClient {
+  constructor(ws) {
+    this.ws = ws;
+    this.seq = 1;
+    this.pending = new Map();
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(ev.data.toString());
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = this.seq++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  close() {
+    this.ws.close();
+  }
+}
+
+async function main() {
+  const requested = process.argv.slice(2);
+  const targets =
+    requested.length === 0 || requested.includes('all')
+      ? Object.keys(VIEW_PRESETS)
+      : requested.filter((k) => VIEW_PRESETS[k]);
+
+  if (targets.length === 0) {
+    console.error('Unknown target(s). Available:', Object.keys(VIEW_PRESETS).join(', '));
+    process.exit(1);
+  }
+
+  // Start Vite preview server on built dist/
+  const previewProc = spawn(
+    process.platform === 'win32' ? 'npx.cmd' : 'npx',
+    ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
+    { cwd: ROOT, stdio: 'ignore', shell: process.platform === 'win32' },
+  );
+
+  let chromeProc = null;
+  const userDataDir = path.join(ROOT, 'artifacts', 'chrome-profile-tmp');
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+
+  try {
+    const ready = await waitForUrl(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    if (!ready) throw new Error('Vite preview failed to start');
+
+    // Launch ONE single headless Chrome instance
+    chromeProc = spawn(
+      BROWSER_EXE,
+      [
+        '--headless=new',
+        '--disable-gpu-sandbox',
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+        `--remote-debugging-port=${CDP_PORT}`,
+        `--user-data-dir=${userDataDir}`,
+        '--window-size=1280,720',
+        '--no-first-run',
+        '--no-default-browser-check',
+        'about:blank',
+      ],
+      { stdio: 'ignore' },
+    );
+
+    const cdpReady = await waitForUrl(`http://127.0.0.1:${CDP_PORT}/json/version`, 15000);
+    if (!cdpReady) throw new Error('Chrome CDP failed to start');
+
+    const pages = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+    const pageTarget = pages.find((p) => p.type === 'page');
+    if (!pageTarget) throw new Error('No page target found');
+
+    const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      ws.addEventListener('open', res, { once: true });
+      ws.addEventListener('error', rej, { once: true });
+    });
+
+    const cdp = new CDPClient(ws);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 720,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    for (const key of targets) {
+      for (const shot of VIEW_PRESETS[key]) {
+        console.log(`Capturing ${shot.name} ...`);
+        await cdp.send('Page.navigate', { url: shot.url });
+        await sleep(3200);
+
+        if (shot.cam) {
+          const { x, y, z, lx, ly, lz, fov = 56 } = shot.cam;
+          await cdp.send('Runtime.evaluate', {
+            expression: `(() => {
+              const api = window.__ZHUCHENG_CAMERA__;
+              if (api && typeof api.setPose === 'function') {
+                api.setPose([${x}, ${y}, ${z}], [${lx}, ${ly}, ${lz}], ${fov});
+              }
+            })()`,
+          });
+          await sleep(700);
+        }
+
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        const outPath = path.join(OUT_DIR, `${shot.name}.png`);
+        fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
+        console.log(`  -> ${outPath}`);
+      }
+    }
+
+    cdp.close();
+  } finally {
+    try {
+      chromeProc?.kill();
+    } catch {}
+    try {
+      previewProc?.kill();
+    } catch {}
+    await sleep(400);
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

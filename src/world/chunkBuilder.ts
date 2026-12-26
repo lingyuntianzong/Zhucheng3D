@@ -828,8 +828,15 @@ export function buildChunkMesh(
       const p1z = mz + nz * hw;
       const p2x = mx - nx * hw;
       const p2z = mz - nz * hw;
-      if (!isInsideAnyRoad(p1x, p1z, 1.4) && !isInsideAnyWater(p1x, p1z)) treeCoords.push([p1x, p1z, 0.96]);
-      if (!isInsideAnyRoad(p2x, p2z, 1.4) && !isInsideAnyWater(p2x, p2z)) treeCoords.push([p2x, p2z, 0.96]);
+      // Avoid scattering generic chunk roadside trees inside bespoke landmark frontages (prevents duplicate trees!)
+      const nearLandmark = (tx: number, tz: number) =>
+        exclusions.some((ex) => (tx - ex.x) ** 2 + (tz - ex.z) ** 2 < (ex.radius * 0.72) ** 2);
+      if (!isInsideAnyRoad(p1x, p1z, 1.4) && !isInsideAnyWater(p1x, p1z) && !nearLandmark(p1x, p1z)) {
+        treeCoords.push([p1x, p1z, 0.96]);
+      }
+      if (!isInsideAnyRoad(p2x, p2z, 1.4) && !isInsideAnyWater(p2x, p2z) && !nearLandmark(p2x, p2z)) {
+        treeCoords.push([p2x, p2z, 0.96]);
+      }
     }
   }
 

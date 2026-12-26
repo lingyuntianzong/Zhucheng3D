@@ -236,7 +236,8 @@ export class CameraController {
   }
 
   toggleMode(vehicle: VehicleState): CameraMode {
-    const next: CameraMode = this.mode === 'follow' ? 'free' : 'follow';
+    const next: CameraMode =
+      this.mode === 'follow' ? 'cockpit' : this.mode === 'cockpit' ? 'free' : 'follow';
     this.setMode(next, vehicle);
     return next;
   }
@@ -398,6 +399,31 @@ export class CameraController {
             phase: 'orbit',
           });
         }
+      }
+      return;
+    }
+
+    if (this.mode === 'cockpit') {
+      // First-person driver's cockpit camera looking over hood & steering wheel (ref 02:52!)
+      const fx = -Math.sin(vehicle.yaw);
+      const fz = -Math.cos(vehicle.yaw);
+      const rx = -fz;
+      const rz = fx;
+      // Driver seat offset: slightly back & cleanly framing curved steering wheel top rim over matte dashboard (ref 02:52!)
+      this.camera.position.set(
+        vehicle.x - rx * 0.34 - fx * 0.24,
+        vehicle.y + 0.92,
+        vehicle.z - rz * 0.34 - fz * 0.24,
+      );
+      this.camera.lookAt(
+        vehicle.x - rx * 0.30 + fx * 32,
+        vehicle.y + 0.58,
+        vehicle.z - rz * 0.30 + fz * 32,
+      );
+      const targetFov = THREE.MathUtils.lerp(64, 72, THREE.MathUtils.clamp(vehicle.speedKmh / 110, 0, 1));
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, clampedDt * 5));
+        this.camera.updateProjectionMatrix();
       }
       return;
     }

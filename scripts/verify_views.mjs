@@ -75,8 +75,9 @@ const VIEW_PRESETS = {
   ],
   m9_showcase: [
     { name: 'm9_drive_weihe_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=follow&lighting=night` },
+    { name: 'm9_cockpit_weihe_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=weihe_bridge&view=cockpit&lighting=dusk` },
+    { name: 'm9_cockpit_heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=cockpit&lighting=sunny` },
     { name: 'm9_tour_chaoran_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=tour&lighting=dusk` },
-    { name: 'm9_drive_heping_sunny', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=follow&lighting=sunny` },
     { name: 'm9_mizhou_night_glow', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=chaoran_tai&view=fly&lighting=night`, cam: { x: -255.0, y: 12.0, z: -918.0, lx: 180.0, ly: 8.0, lz: -938.0 } },
   ],
   // Phase 5 Full 8 Anchors x 3 Lighting Presets QA Matrix (24 shots in one sequential Chrome run)

@@ -98,6 +98,8 @@ export function buildWaterfrontEngineering(
   let vert = 0;
 
   const willowTrees: [number, number, number][] = [];
+  const railPosts: [number, number, number][] = [];
+  const railSpans: [number, number, number, number][] = [];
   const pushQuad = (
     p0: [number, number, number],
     p1: [number, number, number],
@@ -159,6 +161,23 @@ export function buildWaterfrontEngineering(
       const snLen = Math.hypot(-ox * 0.52, 0.85, -oz * 0.52) || 1;
       pushQuad(w0, a0, a1, w1, (-ox * 0.52) / snLen, 0.85 / snLen, (-oz * 0.52) / snLen);
 
+      // Scenic lakeside/riverside promenade railings along iconic Weihe & Nanhu/Dinosaur shores (ref 02:12 & 02:52!)
+      const inRailZone =
+        (mz >= -3650 && mz <= -2550 && mx >= -550 && mx <= 700) ||
+        (mz >= 2350 && mz <= 3250 && mx >= 700 && mx <= 1450) ||
+        (mz >= -1560 && mz <= -980 && mx >= -1760 && mx <= -1140);
+      if (inRailZone && len >= 3.2 && railSpans.length < 420 && !isInsideLandmark(mx, mz, 0.55)) {
+        const yaw = Math.atan2(-dx, -dz);
+        const rx = mx + ox * 0.72;
+        const rz = mz + oz * 0.72;
+        railSpans.push([rx, rz, len, yaw]);
+        const pCount = Math.max(1, Math.min(8, Math.floor(len / 5.5)));
+        for (let pi = 0; pi < pCount && railPosts.length < 950; pi++) {
+          const ft = (pi + 0.5) / pCount;
+          railPosts.push([x1 + dx * ft + ox * 0.72, z1 + dz * ft + oz * 0.72, yaw]);
+        }
+      }
+
       // Continuous lush waterside weeping-willow & poplar belt along Weihe River, Nanhu & Dinosaur Park shores!
       if (isMajorScenicWater && willowTrees.length < 340) {
         treeAcc += len;
@@ -202,8 +221,37 @@ export function buildWaterfrontEngineering(
     group.add(bankMesh);
   }
 
-  // ---------------- 2. Continuous Lush Riverside Willow & Poplar Tree Belt (InstancedMesh, 3 draw calls!) ----------------
+  // ---------------- 1B. Scenic Waterfront Promenade Railings (InstancedMesh, 2 draw calls!) ----------------
   const dummy = new THREE.Object3D();
+  if (railSpans.length > 0 && railPosts.length > 0) {
+    const railWoodMat = new THREE.MeshStandardMaterial({ color: 0xb68d60, roughness: 0.78 });
+    const railStoneMat = new THREE.MeshStandardMaterial({ color: 0xded9cf, roughness: 0.82 });
+    const postInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 1.05, 0.18), railStoneMat, railPosts.length);
+    const barInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.11, 0.12, 1), railWoodMat, railSpans.length * 2);
+
+    railPosts.forEach(([px, pz, yaw], i) => {
+      dummy.position.set(px, 0.48, pz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(i, dummy.matrix);
+    });
+    railSpans.forEach(([rx, rz, slen, yaw], i) => {
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, slen);
+      dummy.position.set(rx, 0.94, rz);
+      dummy.updateMatrix();
+      barInst.setMatrixAt(i * 2, dummy.matrix);
+      dummy.position.set(rx, 0.52, rz);
+      dummy.updateMatrix();
+      barInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+    });
+    postInst.instanceMatrix.needsUpdate = true;
+    barInst.instanceMatrix.needsUpdate = true;
+    group.add(postInst, barInst);
+  }
+
+  // ---------------- 2. Continuous Lush Riverside Willow & Poplar Tree Belt (InstancedMesh, 3 draw calls!) ----------------
   if (willowTrees.length > 0) {
     const n = willowTrees.length;
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.34, 2.9, 6), materials.treeTrunk, n);
@@ -313,6 +361,54 @@ export function buildWaterfrontEngineering(
     caps.instanceMatrix.needsUpdate = true;
     if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
     group.add(bodies, caps);
+  }
+
+  // ---------------- 4. Parked Cars in Scenic Plaza / Campus Curb Bays (ref 00:30 & 02:40, 2 draw calls!) ----------------
+  const rawParked: [number, number, number][] = [
+    // Near Weifang Tech College west forecourt bays
+    [-145, -4782, 0.1], [-145, -4776, 0.1], [-145, -4770, 0.1],
+    [-145, -4852, 0.1], [-145, -4858, 0.1], [-145, -4864, 0.1],
+    // Near Chaoran Tai west/east plaza curbside
+    [-108, 214, 1.57], [-101, 214, 1.57], [-94, 214, 1.57],
+    [-12, 214, 1.57], [-5, 214, 1.57], [2, 214, 1.57],
+    // Near Dinosaur Museum forecourt parking strip
+    [-1365, -1124, -0.45], [-1360, -1128, -0.45], [-1355, -1132, -0.45], [-1350, -1136, -0.45],
+    // Near Fengxiang Lakeside entrance plaza
+    [1182, 2594, 1.55], [1188, 2594, 1.55], [1194, 2594, 1.55],
+    [1214, 2594, 1.55], [1220, 2594, 1.55],
+    // Near Fanhua High School north/south east-gate forecourt
+    [1918, 5454, 0.1], [1918, 5448, 0.1], [1918, 5538, 0.1], [1918, 5544, 0.1],
+  ];
+  const parkedSpecs = rawParked.filter(([px, pz]) => !isInsideAnyWater(px, pz) && !isNearRoad(px, pz, 8.5));
+
+  if (parkedSpecs.length > 0) {
+    const pBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.2 });
+    const pCabinMat = new THREE.MeshStandardMaterial({ color: 0x253749, roughness: 0.18, metalness: 0.4 });
+    const pBodies = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, 0.6, 4.3), pBodyMat, parkedSpecs.length);
+    const pCabins = new THREE.InstancedMesh(new THREE.BoxGeometry(1.56, 0.48, 2.05), pCabinMat, parkedSpecs.length);
+    pBodies.castShadow = true;
+    pBodies.receiveShadow = true;
+    const pCols = [0xf2f4f7, 0x2f3640, 0x326eb0, 0xd84c3c, 0x7a8594, 0xd9a132, 0xe8e4dc];
+    const col = new THREE.Color();
+
+    parkedSpecs.forEach(([px, pz, yaw], i) => {
+      dummy.position.set(px, 0.52, pz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pBodies.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(px + Math.sin(yaw) * 0.16, 1.02, pz + Math.cos(yaw) * 0.16);
+      dummy.updateMatrix();
+      pCabins.setMatrixAt(i, dummy.matrix);
+
+      col.setHex(pCols[i % pCols.length]);
+      pBodies.setColorAt(i, col);
+    });
+    pBodies.instanceMatrix.needsUpdate = true;
+    pCabins.instanceMatrix.needsUpdate = true;
+    if (pBodies.instanceColor) pBodies.instanceColor.needsUpdate = true;
+    group.add(pBodies, pCabins);
   }
 
   return group;

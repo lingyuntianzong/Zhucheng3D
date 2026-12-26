@@ -249,7 +249,7 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     root.add(gantryNorth);
 
     const gantrySouth = createTrafficGantry(whiteSteelMat, darkHousingMat, redSignal, yellowSignal, greenSignal);
-    gantrySouth.position.set(-36, 0, 17.5);
+    gantrySouth.position.set(-24, 0, 15.8);
     gantrySouth.rotation.y = Math.PI;
     root.add(gantrySouth);
 
@@ -265,9 +265,9 @@ export const fanhuaHighSchoolLandmark: LandmarkModule = {
     zebraInst.instanceMatrix.needsUpdate = true;
     root.add(zebraInst);
 
-    for (const hx of [-66, 66]) {
-      addBox(52, 0.65, 1.8, hedgeMat, hx, 0.325, -4.5);
-    }
+    // Keep hedges cleanly aligned to the straight north section and clear of the southern road curve
+    addBox(48, 0.65, 1.8, hedgeMat, 64, 0.325, -4.5);
+    addBox(24, 0.65, 1.8, hedgeMat, -36, 0.325, -5.2);
 
     // Tall silver monopole transmission towers (distinctive S220 skyline landmarks from 02/03 street view)
     for (const tx of [-98, 98]) {

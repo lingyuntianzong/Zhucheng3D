@@ -377,15 +377,19 @@ function createAnimatedWaterMaterial(): {
         float crest = smoothstep(-0.6, 0.85, h0);
         vec3 waterCol = mix(uDeepColor, uShallowColor, crest * 0.72 + 0.12);
 
-        // Fresnel sky/horizon reflection (strong sheen at grazing lake angles like Reference Image #9)
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-        waterCol = mix(waterCol, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.82));
+        // Enhanced grazing Fresnel sky & sunset/moonlight horizon mirror reflection (reference 02:42!)
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.75);
+        vec3 reflCol = mix(uSkyColor, uSunColor, pow(max(dot(reflect(-V, N), L), 0.0), 3.0) * 0.42);
+        waterCol = mix(waterCol, reflCol, clamp(fresnel * 0.84, 0.0, 0.88));
 
-        // Crisp sun/moon sparkle ripples
+        // Shimmering elongated sun/moon glitter pillar stretching across ripples toward viewer
         vec3 H = normalize(L + V);
-        float specBroad = pow(max(dot(N, H), 0.0), 28.0) * 0.35;
-        float specSharp = pow(max(dot(N, H), 0.0), 190.0) * 1.15;
-        waterCol += uSunColor * (specBroad + specSharp);
+        float ndh = max(dot(N, H), 0.0);
+        float glitterWave = 0.65 + 0.35 * sin(p.x * 0.9 - p.y * 0.7 + uTime * 3.1);
+        float specPillar = pow(ndh, 14.0) * 0.28 * glitterWave;
+        float specBroad = pow(ndh, 42.0) * 0.45;
+        float specSharp = pow(ndh, 210.0) * 1.25;
+        waterCol += uSunColor * (specPillar + specBroad + specSharp);
 
         // Distance atmospheric fog matching scene.fog
         float dist = length(cameraPosition - vWorldPos);

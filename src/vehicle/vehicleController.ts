@@ -28,6 +28,9 @@ export class VehicleController {
   readonly vehicle: CANNON.RaycastVehicle;
 
   private readonly wheelMeshes: THREE.Group[] = [];
+  private readonly exteriorCabinGroup = new THREE.Group();
+  private readonly cockpitGroup = new THREE.Group();
+  private readonly steeringWheel = new THREE.Group();
   private readonly brakeLightMat: THREE.MeshStandardMaterial;
   private readonly reverseLightMat: THREE.MeshStandardMaterial;
   private readonly headlightMat: THREE.MeshStandardMaterial;
@@ -239,13 +242,14 @@ export class VehicleController {
     const cabin = new THREE.Mesh(cabinGeo, glassMat);
     cabin.position.set(0, 0.58, 0.14);
     cabin.castShadow = true;
-    this.mesh.add(cabin);
+    this.exteriorCabinGroup.add(cabin);
 
-    // Painted roof panel
+    // Painted roof panel (hidden only in first-person cockpit view for crystal-clear windshield sightline)
     const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.07, 1.32), bodyPaint);
     roof.position.set(0, 0.89, 0.05);
     roof.castShadow = true;
-    this.mesh.add(roof);
+    this.exteriorCabinGroup.add(roof);
+    this.mesh.add(this.exteriorCabinGroup);
 
     // Side mirrors
     for (const sx of [-1.03, 1.03]) {
@@ -300,6 +304,34 @@ export class VehicleController {
     this.headSpotR.target = targetR;
     this.mesh.add(this.headSpotL, this.headSpotR);
 
+    // Minimalist interior cockpit dashboard & live-rotating steering wheel (visible only in Cockpit View — ref 02:52!)
+    const dashMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.78, metalness: 0.12 });
+    const dashTrimMat = new THREE.MeshStandardMaterial({ color: 0x3c4654, roughness: 0.45, metalness: 0.45 });
+    const clusterGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x1c3a56,
+      emissive: new THREE.Color(0x47b2ff),
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+    });
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.22, 0.48), dashMat);
+    dash.position.set(0, 0.44, -0.78);
+    const cluster = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.04), clusterGlowMat);
+    cluster.position.set(-0.34, 0.55, -0.58);
+    this.cockpitGroup.add(dash, cluster);
+
+    this.steeringWheel.position.set(-0.34, 0.62, -0.34);
+    this.steeringWheel.rotation.x = 0.22;
+    const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.024, 8, 24), dashMat);
+    const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), dashTrimMat);
+    wheelHub.rotation.x = Math.PI * 0.5;
+    const wheelSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.028, 0.022), dashTrimMat);
+    const wheelSpokeDown = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.16, 0.022), dashTrimMat);
+    wheelSpokeDown.position.y = -0.08;
+    this.steeringWheel.add(wheelRim, wheelHub, wheelSpoke, wheelSpokeDown);
+    this.cockpitGroup.add(this.steeringWheel);
+    this.cockpitGroup.visible = false;
+    this.mesh.add(this.cockpitGroup);
+
     // 4 sporty 5-spoke alloy wheels (high-contrast spokes make steering deflection & rolling spin unmistakably crisp!)
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x1b2027, roughness: 0.86 });
     const hubDarkMat = new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.55, metalness: 0.4 });
@@ -346,6 +378,11 @@ export class VehicleController {
     for (const w of this.wheelMeshes) {
       scene.add(w);
     }
+  }
+
+  setCockpitVisible(visible: boolean): void {
+    this.cockpitGroup.visible = visible;
+    this.exteriorCabinGroup.visible = !visible;
   }
 
   setHeadlightIntensity(intensity: number): void {
@@ -506,6 +543,7 @@ export class VehicleController {
 
     this.brakeLightMat.emissiveIntensity = braking ? 3.2 : 0.42;
     this.reverseLightMat.emissiveIntensity = activeDriving && forwardSpeed < -0.5 ? 2.4 : 0.0;
+    this.steeringWheel.rotation.z = this.currentSteer * 3.4;
     this.syncVisuals();
 
     // Update lightweight drift / tire dust particles on handbrake or high-speed lateral slide

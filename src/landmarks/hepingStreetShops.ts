@@ -177,7 +177,13 @@ function createStorefrontTexture(accentHex: string): { map: THREE.CanvasTexture;
   return { map, emissiveMap };
 }
 
-/** Curved protruding 2F/3F balcony slab with black vertical iron railings (matching 参考图/415_13.jpg!) */
+const UNIT_BALUSTER_GEO = new THREE.CylinderGeometry(0.025, 0.025, 0.96, 5);
+const UNIT_AC_GEO = new THREE.BoxGeometry(0.85, 0.58, 0.38);
+const UNIT_HANDLE_GEO = new THREE.CylinderGeometry(0.022, 0.022, 0.72, 6);
+const UNIT_CRATE_GEO = new THREE.BoxGeometry(1.05, 0.68, 0.65);
+const UNIT_GOODS_GEO = new THREE.BoxGeometry(0.92, 0.22, 0.52);
+
+/** Curved protruding 2F/3F balcony slab with instanced black vertical iron railings (matching 参考图/415_13.jpg!) */
 function createCurvedBalcony(
   width: number,
   slabMat: THREE.Material,
@@ -206,21 +212,26 @@ function createCurvedBalcony(
   slab.receiveShadow = true;
   g.add(slab);
 
-  // Curved top & bottom black iron handrails + crisp vertical iron balusters
+  // Curved top iron handrail + instanced vertical iron balusters (1 draw call instead of 11!)
   const railPts: THREE.Vector3[] = [];
+  const balusterInst = new THREE.InstancedMesh(UNIT_BALUSTER_GEO, ironMat, segs - 1);
+  const bDummy = new THREE.Object3D();
   for (let i = 0; i <= segs; i++) {
     const a = Math.PI - (i / segs) * Math.PI;
     const rx = Math.cos(a) * (radius - 0.08);
     const rz = Math.sin(a) * (depth - 0.08);
     railPts.push(new THREE.Vector3(rx, 1.18, rz));
     if (i > 0 && i < segs) {
-      const baluster = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.96, 5), ironMat);
-      baluster.position.set(rx, 0.7, rz);
-      g.add(baluster);
+      bDummy.position.set(rx, 0.7, rz);
+      bDummy.updateMatrix();
+      balusterInst.setMatrixAt(i - 1, bDummy.matrix);
     }
   }
+  balusterInst.instanceMatrix.needsUpdate = true;
+  g.add(balusterInst);
+
   const railCurve = new THREE.CatmullRomCurve3(railPts);
-  const topRail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 16, 0.04, 6, false), ironMat);
+  const topRail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 14, 0.04, 6, false), ironMat);
   g.add(topRail);
 
   // Recessed sliding glass balcony window behind the railing
@@ -408,6 +419,8 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       }
     }
 
+    const sharedAwningMats = AWNING_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78 }));
+
     placements.forEach((p, i) => {
       const shop = new THREE.Group();
       shop.position.set(p.x, 0, p.z);
@@ -450,8 +463,8 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
         balc.position.set(0, fy, p.d * 0.5 - 0.02);
         shop.add(balc);
 
-        // White AC outdoor unit mounted beside balcony
-        const ac = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.58, 0.38), acUnitMat);
+        // White AC outdoor unit mounted beside balcony (shared unit geometry)
+        const ac = new THREE.Mesh(UNIT_AC_GEO, acUnitMat);
         ac.position.set(p.w * 0.42, fy + 0.85, p.d * 0.5 + 0.18);
         shop.add(ac);
       }
@@ -469,7 +482,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       door.position.set(0, 1.32, frontZ + 0.1);
       shop.add(door);
       for (const hx of [-0.14, 0.14]) {
-        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 6), handleMat);
+        const handle = new THREE.Mesh(UNIT_HANDLE_GEO, handleMat);
         handle.position.set(hx, 1.25, frontZ + 0.26);
         shop.add(handle);
       }
@@ -489,9 +502,8 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
         signMats.push(blade.userData.signFrontMat);
       }
 
-      // Sloped fabric awning + crisp front valance lip
-      const awningColor = AWNING_COLORS[i % AWNING_COLORS.length];
-      const awningMat = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.78 });
+      // Sloped fabric awning + crisp front valance lip (shared material!)
+      const awningMat = sharedAwningMats[i % sharedAwningMats.length];
       const awning = new THREE.Mesh(new THREE.BoxGeometry(p.w * 0.88, 0.08, 1.55), awningMat);
       awning.position.set(0, 3.16, frontZ + 0.82);
       awning.rotation.x = 0.22;
@@ -502,14 +514,14 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       valance.position.set(0, 2.86, frontZ + 1.56);
       shop.add(valance);
 
-      // Sidewalk display boxes / planter crates flanking storefront (Wuhan lively street edge!)
+      // Sidewalk display boxes / planter crates flanking storefront (shared geometries!)
       if (i % 2 === 1) {
         for (const sx of [-1, 1]) {
-          const crate = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.68, 0.65), crateWoodMat);
+          const crate = new THREE.Mesh(UNIT_CRATE_GEO, crateWoodMat);
           crate.position.set(sx * (p.w * 0.36), 0.34, frontZ + 0.55);
           crate.castShadow = true;
           const goods = new THREE.Mesh(
-            new THREE.BoxGeometry(0.92, 0.22, 0.52),
+            UNIT_GOODS_GEO,
             i % 4 === 1 ? crateTopMat : shrubMat,
           );
           goods.position.set(sx * (p.w * 0.36), 0.74, frontZ + 0.55);

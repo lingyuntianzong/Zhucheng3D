@@ -84,8 +84,12 @@ async function bootstrap() {
       braking: false,
       forwardDir: new THREE.Vector3(-Math.sin(anchor.spawn.yaw), 0, -Math.cos(anchor.spawn.yaw)),
     };
-    if (camCtrl.getMode() === 'follow') {
+    const mode = camCtrl.getMode();
+    if (mode === 'follow') {
       camCtrl.snapToVehicle(dummyState);
+    } else if (mode === 'cockpit') {
+      vehicle.setCockpitVisible(true);
+      camCtrl.update(0.016, dummyState);
     } else {
       camCtrl.flyToAnchorPreset(anchor);
     }
@@ -127,8 +131,15 @@ async function bootstrap() {
     onLightingChange: applyLighting,
     onToggleCamera: () => {
       const next = camCtrl.toggleMode(lastVehicleState);
+      vehicle.setCockpitVisible(next === 'cockpit');
       hud?.setCameraModeLabel(next);
-      hud?.showToast(next === 'follow' ? '切换为第三人称跟随驾驶视角' : '切换为自由探索视角（WASD/QE 漫游，左键拖拽旋转）');
+      hud?.showToast(
+        next === 'follow'
+          ? '切换为第三人称跟随驾驶视角'
+          : next === 'cockpit'
+            ? '切换为驾驶舱第一人称视角（沉浸式方向盘驾驶）'
+            : '切换为自由探索视角（WASD/QE 漫游，左键拖拽旋转）',
+      );
     },
     onToggleTour: toggleTourMode,
     onNextTourStop: () => {
@@ -163,6 +174,9 @@ async function bootstrap() {
   const urlView = urlParams.get('view');
   if (urlView === 'fly') {
     camCtrl.setMode('free');
+  } else if (urlView === 'cockpit') {
+    camCtrl.setMode('cockpit');
+    vehicle.setCockpitVisible(true);
   }
   teleportToAnchor(urlAnchor ?? currentAnchor);
   if (urlView === 'tour') {
@@ -195,14 +209,19 @@ async function bootstrap() {
     if (e.repeat) return;
     if (e.code === 'KeyC') {
       const next = camCtrl.toggleMode(lastVehicleState);
+      vehicle.setCockpitVisible(next === 'cockpit');
       hud?.setCameraModeLabel(next);
-      hud?.showToast(next === 'follow' ? '第三人称跟随视角' : '自由探索视角');
+      hud?.showToast(
+        next === 'follow' ? '第三人称跟随视角' : next === 'cockpit' ? '驾驶舱第一人称视角' : '自由探索视角',
+      );
     } else if (e.code === 'KeyT') {
+      vehicle.setCockpitVisible(false);
       toggleTourMode();
     } else if (e.code === 'KeyN' && camCtrl.getMode() === 'tour') {
       const next = camCtrl.nextTourStop();
       if (next) hud?.showToast(`巡游下一站：【${next.name}】`);
     } else if (e.code === 'KeyV') {
+      vehicle.setCockpitVisible(false);
       cycleCuratedRefView();
     } else if (e.code === 'KeyR') {
       teleportToAnchor(currentAnchor);
@@ -250,7 +269,9 @@ async function bootstrap() {
       fpsTime = 0;
     }
 
-    const drivingActive = camCtrl.getMode() === 'follow';
+    const mode = camCtrl.getMode();
+    const drivingActive = mode === 'follow' || mode === 'cockpit';
+    vehicle.setCockpitVisible(mode === 'cockpit');
     lastVehicleState = vehicle.step(dt, input, drivingActive);
 
     // Stream chunks around camera focus (car in follow mode, camera in free/tour mode)

@@ -101,11 +101,11 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     // Real OSM Fengxiang Lake shore begins at local x ≈ -210; extend an architectural granite-curbed
     // waterfront bay from x = -56 to x = -228 so the timber boardwalk & pavilion genuinely float over water!
     const bayWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x2e8db8,
-      roughness: 0.16,
-      metalness: 0.26,
-      emissive: new THREE.Color(0x164a66),
-      emissiveIntensity: 0.12,
+      color: 0x3496c2,
+      roughness: 0.1,
+      metalness: 0.42,
+      emissive: new THREE.Color(0x1b5978),
+      emissiveIntensity: 0.18,
     });
     const bayWater = new THREE.Mesh(new THREE.BoxGeometry(182, 0.08, 48), bayWaterMat);
     bayWater.position.set(-146, -0.06, -14);
@@ -336,9 +336,9 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     if (podium && !Array.isArray(podium)) podium.emissiveIntensity = preset === 'night' ? 1.2 : preset === 'dusk' ? 0.52 : 0.1;
     if (bollard) bollard.emissiveIntensity = preset === 'night' ? 2.5 : preset === 'dusk' ? 1.1 : 0.16;
     if (bayWater) {
-      bayWater.color.setHex(preset === 'night' ? 0x102a46 : preset === 'dusk' ? 0x3b849c : 0x2e8db8);
-      bayWater.emissive.setHex(preset === 'night' ? 0x0b1c30 : preset === 'dusk' ? 0x4b5c62 : 0x164a66);
-      bayWater.emissiveIntensity = preset === 'night' ? 0.18 : preset === 'dusk' ? 0.24 : 0.12;
+      bayWater.color.setHex(preset === 'night' ? 0x163c61 : preset === 'dusk' ? 0x4b93a8 : 0x3496c2);
+      bayWater.emissive.setHex(preset === 'night' ? 0x143658 : preset === 'dusk' ? 0x5c6d6e : 0x1b5978);
+      bayWater.emissiveIntensity = preset === 'night' ? 0.36 : preset === 'dusk' ? 0.32 : 0.18;
     }
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.95 : preset === 'dusk' ? 0.48 : 0.16;

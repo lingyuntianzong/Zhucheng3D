@@ -140,7 +140,13 @@ export class HudController {
 
   setCameraModeLabel(mode: CameraMode): void {
     this.camBtn.textContent =
-      mode === 'follow' ? '🎥 第三人称跟随' : mode === 'tour' ? '🎬 巡游导览中' : '🕊 自由探索视角';
+      mode === 'follow'
+        ? '🎥 第三人称跟随'
+        : mode === 'cockpit'
+          ? '🚘 驾驶舱第一人称'
+          : mode === 'tour'
+            ? '🎬 巡游导览中'
+            : '🕊 自由探索视角';
     this.tourBtn.classList.toggle('active', mode === 'tour');
     this.tourBtn.textContent = mode === 'tour' ? '⏹ 停止巡游' : '🎬 巡游';
   }

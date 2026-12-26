@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import { AnchorSpec, BuildingTuple, ChunkData, ChunkIndexEntry, LightingPreset, WorldManifest } from '../types/world';
 import { LANDMARK_MODULES } from '../landmarks';
 import { LandmarkModule } from '../landmarks/types';
-import { buildChunkMesh, BuiltChunk, ExclusionZone } from './chunkBuilder';
+import {
+  buildChunkMesh,
+  buildPolygonsGeometry,
+  buildRibbonGeometry,
+  BuiltChunk,
+  ExclusionZone,
+} from './chunkBuilder';
 import { PresetConfig } from './lighting';
 import { createWorldMaterials, WorldMaterials } from './materials';
 
@@ -33,7 +39,34 @@ export class WorldManager {
     }
 
     this.buildBaseGround();
+    this.buildGlobalWater();
     this.mountLandmarks();
+  }
+
+  /** Always-mounted animated water layer (all 19 lakes + 22 rivers = 2 draw calls, zero chunk pop-out!) */
+  private buildGlobalWater(): void {
+    const validPolys = this.manifest.minimap.waterPolys.filter((p) => p.length >= 3);
+    if (validPolys.length > 0) {
+      const polyGeom = buildPolygonsGeometry(validPolys, -0.088);
+      if (polyGeom) {
+        const mesh = new THREE.Mesh(polyGeom, this.materials.water);
+        mesh.name = 'global_water_polys';
+        this.root.add(mesh);
+      }
+    }
+    const validRivers = this.manifest.minimap.rivers.filter((r) => r.pts.length >= 2);
+    if (validRivers.length > 0) {
+      const riverGeom = buildRibbonGeometry(
+        validRivers.map((r) => ({ pts: r.pts, width: r.width })),
+        -0.084,
+        20,
+      );
+      if (riverGeom) {
+        const mesh = new THREE.Mesh(riverGeom, this.materials.water);
+        mesh.name = 'global_water_rivers';
+        this.root.add(mesh);
+      }
+    }
   }
 
   private buildBaseGround(): void {
@@ -160,7 +193,7 @@ export class WorldManager {
       ) {
         return;
       }
-      const built = buildChunkMesh(data, this.materials, this.exclusions);
+      const built = buildChunkMesh(data, this.materials, this.exclusions, this.manifest.minimap.waterPolys);
       this.root.add(built.group);
       this.loadedChunks.set(key, built);
       this.onChunkCountChange?.(this.loadedChunks.size);

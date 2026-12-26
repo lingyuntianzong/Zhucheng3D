@@ -22,7 +22,7 @@ export interface BuiltChunk {
 }
 
 /** Build a merged ribbon BufferGeometry from multiple polylines with rounded joints */
-function buildRibbonGeometry(
+export function buildRibbonGeometry(
   polylines: { pts: [number, number][]; width: number }[],
   yLevel: number,
   uvRepeatMeters: number,
@@ -101,7 +101,7 @@ function buildRibbonGeometry(
 }
 
 /** Build a merged flat ShapeGeometry for polygons (water lakes or green parks) */
-function buildPolygonsGeometry(polys: [number, number][][], yLevel: number): THREE.BufferGeometry | null {
+export function buildPolygonsGeometry(polys: [number, number][][], yLevel: number): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
@@ -295,10 +295,34 @@ const UNIT_CROWN_PUFF = new THREE.SphereGeometry(1.25, 9, 7);
 const UNIT_LAMP_POLE = new THREE.CylinderGeometry(0.07, 0.12, 8.4, 6);
 const UNIT_LAMP_HEAD = new THREE.BoxGeometry(1.15, 0.2, 0.36);
 
+/** Compute unsigned 2D polygon area */
+function polygonArea(pts: [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[(i + 1) % pts.length];
+    a += x1 * z2 - x2 * z1;
+  }
+  return Math.abs(a) * 0.5;
+}
+
+function pointInPoly2D(x: number, z: number, poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
 export function buildChunkMesh(
   data: ChunkData,
   materials: WorldMaterials,
   exclusions: ExclusionZone[],
+  globalWaterPolys: [number, number][][] = [],
 ): BuiltChunk {
   const group = new THREE.Group();
   const ownedGeoms: THREE.BufferGeometry[] = [];
@@ -312,43 +336,54 @@ export function buildChunkMesh(
     return false;
   };
 
-  // 1. Animated shimmering water polygons + river ribbons
-  if (data.waterPolys.length > 0) {
-    const geom = buildPolygonsGeometry(
-      data.waterPolys.map((w) => w.pts),
-      -0.09,
-    );
-    if (geom) {
-      ownedGeoms.push(geom);
-      const mesh = new THREE.Mesh(geom, materials.water);
-      group.add(mesh);
-    }
-  }
-
-  if (data.waterways.length > 0) {
-    const geom = buildRibbonGeometry(
-      data.waterways.map((w) => ({ pts: w.pts, width: w.width })),
-      -0.085,
-      20,
-    );
-    if (geom) {
-      ownedGeoms.push(geom);
-      const mesh = new THREE.Mesh(geom, materials.water);
-      group.add(mesh);
-    }
-  }
-
-  // 2. Parks & green spaces
+  // 1. Water is rendered globally in WorldManager (all 19 lakes + 22 rivers always visible, zero chunk pop-out!)
+  // 2. Parks & green spaces: regular parks sit cleanly BELOW water (y=-0.115) so lakes inside parks
+  //    (Weihe River, Dinosaur Park Lake, Fengxiang Lake / Nanhu) shimmer unobstructed;
+  //    genuine small island parks inside water bodies stay above water (y=-0.055).
   if (data.parks.length > 0) {
-    const geom = buildPolygonsGeometry(
-      data.parks.map((p) => p.pts),
-      -0.045,
-    );
-    if (geom) {
-      ownedGeoms.push(geom);
-      const mesh = new THREE.Mesh(geom, materials.park);
-      mesh.receiveShadow = true;
-      group.add(mesh);
+    const regularParks: [number, number][][] = [];
+    const islandParks: [number, number][][] = [];
+    for (const pk of data.parks) {
+      if (pk.pts.length < 3) continue;
+      const area = polygonArea(pk.pts);
+      let isIsland = false;
+      if (area < 12000 && globalWaterPolys.length > 0) {
+        let cx = 0;
+        let cz = 0;
+        for (const [px, pz] of pk.pts) {
+          cx += px;
+          cz += pz;
+        }
+        cx /= pk.pts.length;
+        cz /= pk.pts.length;
+        for (const wp of globalWaterPolys) {
+          if (wp.length >= 3 && pointInPoly2D(cx, cz, wp)) {
+            isIsland = true;
+            break;
+          }
+        }
+      }
+      if (isIsland) islandParks.push(pk.pts);
+      else regularParks.push(pk.pts);
+    }
+
+    if (regularParks.length > 0) {
+      const geom = buildPolygonsGeometry(regularParks, -0.115);
+      if (geom) {
+        ownedGeoms.push(geom);
+        const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    if (islandParks.length > 0) {
+      const geom = buildPolygonsGeometry(islandParks, -0.055);
+      if (geom) {
+        ownedGeoms.push(geom);
+        const mesh = new THREE.Mesh(geom, materials.park);
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
     }
   }
 

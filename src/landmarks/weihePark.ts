@@ -94,6 +94,30 @@ export const weiheParkLandmark: LandmarkModule = {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5a41, roughness: 0.95 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x58a862, roughness: 0.9, flatShading: true });
 
+    // --- Stone-revetted circular landscaped peninsula (matches refs/weihe_bridge/02_satellite_river_context.png!)
+    // Sits cleanly above global Weihe River water (y=-0.088) so the park's Phoenix Plaza & trees rise on a
+    // real stone-edged green peninsula surrounded by shimmering Weihe River water!
+    const turfMat = new THREE.MeshStandardMaterial({ color: 0x6bc070, roughness: 0.92 });
+    const seawallMat = new THREE.MeshStandardMaterial({ color: 0xc8c4ba, roughness: 0.85 });
+    const peninsula = new THREE.Mesh(new THREE.CylinderGeometry(116, 121, 0.28, 36), turfMat);
+    peninsula.position.set(6, -0.17, -6);
+    peninsula.receiveShadow = true;
+    root.add(peninsula);
+
+    // Pale granite waterfront embankment ring framing the peninsula shore
+    const embankmentRing = new THREE.Mesh(new THREE.RingGeometry(115.2, 118.4, 40), seawallMat);
+    embankmentRing.rotation.x = -Math.PI * 0.5;
+    embankmentRing.position.set(6, -0.025, -6);
+    embankmentRing.receiveShadow = true;
+    root.add(embankmentRing);
+
+    // Causeway land bridge connecting the circular peninsula west-southwest to the Weihe park bank
+    const causeway = new THREE.Mesh(new THREE.BoxGeometry(110, 0.24, 34), turfMat);
+    causeway.position.set(-125, -0.15, -22);
+    causeway.rotation.y = 0.28;
+    causeway.receiveShadow = true;
+    root.add(causeway);
+
     // --- Central plaza
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(38, 38, 0.12, 28), plazaMat);
     plaza.position.set(0, -0.07, 0);

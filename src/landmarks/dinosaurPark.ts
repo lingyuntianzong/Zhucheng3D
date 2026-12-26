@@ -478,8 +478,10 @@ export const dinosaurParkLandmark: LandmarkModule = {
     addDino(makeSinoceratops(0x6c5e4c, 1.05), -42, 16, 0.45);
     addDino(makeSauropod(0x4b8a63, 0.55), -118, -66, -0.3);
 
-    // ---------------- Trees (instanced) avoiding pond & paths ----------------
-    const inPond = (x: number, z: number) => x > -25 && x < 170 && z > -195 && z < 110;
+    // ---------------- Trees (instanced) avoiding the real OSM Dinosaur Park lakes & paths ----------------
+    const inPond = (x: number, z: number) =>
+      (x > -185 && x < 200 && z > -220 && z < -45) ||
+      (x > -25 && x < 185 && z > -195 && z < 115);
     const trees: [number, number, number][] = [];
     for (let ix = 0; ix < 12; ix++) {
       for (let iz = 0; iz < 12; iz++) {

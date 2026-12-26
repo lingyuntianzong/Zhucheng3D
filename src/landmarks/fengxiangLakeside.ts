@@ -97,9 +97,35 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
       root.add(h);
     }
 
-    // ---------------- 2. Lakeside Timber Boardwalk, Stone Balustrade & Warm Path Bollards ----------------
+    // ---------------- 2. Shimmering Lakeside Inlet Bay + Stone Embankment + Timber Boardwalk ----------------
+    // Real OSM Fengxiang Lake shore begins at local x ≈ -210; extend an architectural granite-curbed
+    // waterfront bay from x = -56 to x = -228 so the timber boardwalk & pavilion genuinely float over water!
+    const bayWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x2e8db8,
+      roughness: 0.16,
+      metalness: 0.26,
+      emissive: new THREE.Color(0x164a66),
+      emissiveIntensity: 0.12,
+    });
+    const bayWater = new THREE.Mesh(new THREE.BoxGeometry(182, 0.08, 48), bayWaterMat);
+    bayWater.position.set(-146, -0.06, -14);
+    root.add(bayWater);
+
+    // Crisp granite embankment walls framing the north, south & east edges of the waterfront bay
+    for (const sz of [-1, 1]) {
+      const curbWall = new THREE.Mesh(new THREE.BoxGeometry(184, 0.34, 2.6), stoneMat);
+      curbWall.position.set(-146, -0.04, -14 + sz * 25.2);
+      curbWall.receiveShadow = true;
+      root.add(curbWall);
+    }
+    const eastWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.34, 53), stoneMat);
+    eastWall.position.set(-54, -0.04, -14);
+    eastWall.receiveShadow = true;
+    root.add(eastWall);
+
+    // Timber pilings supporting the boardwalk above the water bay
     const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(188, 0.36, 11.4), deckMat);
-    boardwalk.position.set(-130, 0.08, -14);
+    boardwalk.position.set(-130, 0.22, -14);
     boardwalk.receiveShadow = true;
     boardwalk.castShadow = true;
     root.add(boardwalk);
@@ -113,7 +139,7 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     for (let i = 0; i < postCount; i++) {
       const bx = -222 + i * 3.92;
       for (const sz of [-1, 1]) {
-        dummy.position.set(bx, 0.65, -14 + sz * 5.45);
+        dummy.position.set(bx, 0.79, -14 + sz * 5.45);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -126,9 +152,9 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     for (const sz of [-1, 1]) {
       const rz = -14 + sz * 5.45;
       const topRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.14, 0.26), railMat);
-      topRail.position.set(-130, 1.12, rz);
+      topRail.position.set(-130, 1.26, rz);
       const midRail = new THREE.Mesh(new THREE.BoxGeometry(188, 0.42, 0.09), railMat);
-      midRail.position.set(-130, 0.65, rz);
+      midRail.position.set(-130, 0.79, rz);
       root.add(topRail, midRail);
     }
 
@@ -141,12 +167,12 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
       const bx = -210 + i * 19.5;
       for (const sz of [-1, 1]) {
         const bz = -14 + sz * 4.4;
-        dummy.position.set(bx, 0.68, bz);
+        dummy.position.set(bx, 0.82, bz);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         lampPostInst.setMatrixAt(li, dummy.matrix);
 
-        dummy.position.set(bx, 1.24, bz);
+        dummy.position.set(bx, 1.38, bz);
         dummy.updateMatrix();
         lampBulbInst.setMatrixAt(li, dummy.matrix);
         li++;
@@ -237,21 +263,24 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     }
 
     // ---------------- 5. Lush Multi-Lobe Smooth Crimson Maple (枫香) & Lakeside Trees ----------------
+    // Placed cleanly along the granite waterfront embankments (z = -43 & z = +16) & entrance plaza — never inside water!
     const treePos: [number, number, boolean, number][] = [
       [-34, -24, true, 1.15],
-      [-56, -23, true, 1.25],
-      [-84, -23, true, 1.1],
-      [-112, -5, true, 1.2],
-      [-140, -23, true, 1.15],
-      [-168, -6, true, 1.25],
-      [-196, -23, false, 1.2],
+      [-62, -43, true, 1.25],
+      [-92, -43, true, 1.15],
+      [-124, -43, true, 1.22],
+      [-156, -43, true, 1.18],
+      [-188, -43, false, 1.22],
+      [-64, 15, true, 1.2],
+      [-96, 15, false, 1.15],
+      [-128, 15, true, 1.22],
+      [-160, 15, true, 1.16],
+      [-192, 15, false, 1.2],
       [-30, 22, true, 1.1],
       [-12, 22, false, 1.05],
       [12, 22, true, 1.15],
       [-34, 4, false, 1.2],
       [10, -8, true, 1.15],
-      [-46, 14, true, 1.1],
-      [-70, -4, false, 1.15],
     ];
 
     const sphereMain = new THREE.SphereGeometry(1.85, 10, 8);
@@ -288,22 +317,29 @@ export const fengxiangLakesideLandmark: LandmarkModule = {
     root.userData.windowMats = facadeMats;
     root.userData.podiumGlassMat = podiumGlassMat;
     root.userData.bollardLightMat = bollardLightMat;
+    root.userData.bayWaterMat = bayWaterMat;
     root.userData.signMats = signMats;
     return root;
   },
 
   onLightingChange(group: THREE.Group, preset: LightingPreset): void {
     const wins = group.userData.windowMats as THREE.MeshStandardMaterial[] | undefined;
-    const podium = group.userData.podiumGlassMat as THREE.MeshStandardMaterial | undefined;
+    const podium = group.userData.podiumGlassMat as THREE.MeshStandardMaterial[] | THREE.MeshStandardMaterial | undefined;
     const bollard = group.userData.bollardLightMat as THREE.MeshStandardMaterial | undefined;
+    const bayWater = group.userData.bayWaterMat as THREE.MeshStandardMaterial | undefined;
     const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
 
     const e = preset === 'night' ? 1.12 : preset === 'dusk' ? 0.45 : 0.0;
     wins?.forEach((m) => {
       m.emissiveIntensity = e;
     });
-    if (podium) podium.emissiveIntensity = preset === 'night' ? 1.2 : preset === 'dusk' ? 0.52 : 0.1;
+    if (podium && !Array.isArray(podium)) podium.emissiveIntensity = preset === 'night' ? 1.2 : preset === 'dusk' ? 0.52 : 0.1;
     if (bollard) bollard.emissiveIntensity = preset === 'night' ? 2.5 : preset === 'dusk' ? 1.1 : 0.16;
+    if (bayWater) {
+      bayWater.color.setHex(preset === 'night' ? 0x102a46 : preset === 'dusk' ? 0x3b849c : 0x2e8db8);
+      bayWater.emissive.setHex(preset === 'night' ? 0x0b1c30 : preset === 'dusk' ? 0x4b5c62 : 0x164a66);
+      bayWater.emissiveIntensity = preset === 'night' ? 0.18 : preset === 'dusk' ? 0.24 : 0.12;
+    }
     signs?.forEach((m) => {
       m.emissiveIntensity = preset === 'night' ? 0.95 : preset === 'dusk' ? 0.48 : 0.16;
     });

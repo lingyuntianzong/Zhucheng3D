@@ -137,11 +137,45 @@ export const weiheBridgeLandmark: LandmarkModule = {
     deck.receiveShadow = true;
     root.add(deck);
 
-    // Outer concrete fascia beams flanking the bridge edge (visible from river & side views)
+    // Outer concrete fascia beams flanking the bridge edge + tapered piers extending into Weihe River
     for (const sz of [-1, 1]) {
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.72, 0.55), girderMat);
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 0.78, 0.58), girderMat);
       fascia.position.set(0, -0.34, sz * (halfW + 0.12));
       root.add(fascia);
+    }
+
+    // Tapered reinforced-concrete bridge piers + pile caps visible along the water surface (real photo detail!)
+    const pierXs = [-144, -108, -72, -36, 0, 36, 72, 108, 144];
+    for (const px of pierXs) {
+      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, halfW * 2.04), girderMat);
+      pierCap.position.set(px, -0.42, 0);
+      root.add(pierCap);
+      for (const pz of [-halfW + 1.4, 0, halfW - 1.4]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 2.2, 10), girderMat);
+        col.position.set(px, -1.2, pz);
+        root.add(col);
+      }
+    }
+
+    // Sloped stone riverbank embankments + waterside steel safety railings at both abutments
+    // (Directly grounded in refs/weihe_bridge/濰河在諸城的部分_jpg.jpg!)
+    const bankSlopeMat = new THREE.MeshStandardMaterial({ color: 0xaeb3b8, roughness: 0.9 });
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.45, metalness: 0.55 });
+    for (const sx of [-1, 1]) {
+      const bankX = sx * (L * 0.5 + 4);
+      // Wide granite abutment wingwalls & sloped stone revetment descending into the water
+      for (const sz of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 1.1, 34), bankSlopeMat);
+        wing.position.set(bankX + sx * 6, -0.45, sz * (halfW + 17));
+        wing.rotation.z = sx * -0.18;
+        wing.receiveShadow = true;
+        root.add(wing);
+
+        // Waterside steel safety railing along embankment promenade
+        const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 32), railSteelMat);
+        railBar.position.set(bankX - sx * 1.2, 0.45, sz * (halfW + 17));
+        root.add(railBar);
+      }
     }
 
     // Warm sunlit granite pedestrian sidewalks along both edges (reference image 417_13!)
@@ -275,9 +309,17 @@ export const weiheBridgeLandmark: LandmarkModule = {
       [-L * 0.5 + 4, halfW + 14, 1.35],
       [-L * 0.5 + 24, halfW + 19, 1.25],
       [-L * 0.5 - 6, halfW + 18, 1.4],
+      [-L * 0.5 - 16, halfW + 28, 1.35],
+      [-L * 0.5 - 12, halfW + 44, 1.45],
       [-L * 0.5 + 8, -(halfW + 15), 1.3],
+      [-L * 0.5 - 8, -(halfW + 26), 1.4],
+      [-L * 0.5 - 14, -(halfW + 42), 1.35],
       [L * 0.5 - 6, halfW + 15, 1.3],
+      [L * 0.5 + 10, halfW + 26, 1.4],
+      [L * 0.5 + 12, halfW + 42, 1.35],
       [L * 0.5 - 6, -(halfW + 15), 1.3],
+      [L * 0.5 + 8, -(halfW + 28), 1.38],
+      [L * 0.5 + 14, -(halfW + 45), 1.32],
     ];
     const sphereMain = new THREE.SphereGeometry(2.1, 10, 8);
     const spherePuff = new THREE.SphereGeometry(1.5, 9, 7);

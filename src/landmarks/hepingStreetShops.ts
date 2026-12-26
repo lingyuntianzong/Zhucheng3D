@@ -520,8 +520,45 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       root.add(shop);
     });
 
-    // ---------------- Central Crossroads Urban Details (Zebra Crossings, Traffic Gantries, Street Plates) ----------------
+    // ---------------- Setback Corner Commercial Towers (matching refs/heping_street/01_satellite_top.png!) ----------------
+    // 人民商场 / 诸城商厦 / 利群 / 商业大厦 setback mid-high-rise towers rising behind the 2-4F street shops
+    // Kept cleanly clear of the SE diagonal flyover sightline (+62, 22, +58 -> 0, 8, 0)
+    const cornerTowers: { x: number; z: number; w: number; d: number; h: number; wall: string; label: string }[] = [
+      { x: -46, z: -46, w: 30, d: 24, h: 38, wall: '#ece4d7', label: '人民商场大厦' },
+      { x: 46, z: -44, w: 26, d: 24, h: 34, wall: '#dce4ec', label: '诸城商业中心' },
+      { x: -48, z: 46, w: 28, d: 22, h: 42, wall: '#e5ebf0', label: '利群广场' },
+      { x: 82, z: 42, w: 24, d: 20, h: 28, wall: '#efe6da', label: '诸城商厦' },
+    ];
+    for (const ct of cornerTowers) {
+      const rows = Math.round(ct.h / 3.5);
+      const tf = getFacade(ct.wall, rows, 7);
+      const tBody = new THREE.Mesh(
+        new THREE.BoxGeometry(ct.w, ct.h, ct.d),
+        [tf, tf, roofMat, roofMat, tf, tf],
+      );
+      tBody.position.set(ct.x, ct.h * 0.5, ct.z);
+      tBody.castShadow = true;
+      tBody.receiveShadow = true;
+      root.add(tBody);
+
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(ct.w + 0.9, 1.2, ct.d + 0.9), slabMat);
+      crown.position.set(ct.x, ct.h + 0.6, ct.z);
+      root.add(crown);
+    }
+
+    // ---------------- Central Crossroads Urban Details (Zebra Crossings, Stop Bars, Traffic Gantries, Street Plates) ----------------
     const dummy = new THREE.Object3D();
+    // Crisp white intersection stop bars behind all 4 pedestrian zebra crossings
+    for (const sx of [-16.2, 16.2]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.015, 9.8), stripeMat);
+      bar.position.set(sx, 0.036, 0);
+      root.add(bar);
+    }
+    for (const sz of [-16.2, 16.2]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.015, 0.55), stripeMat);
+      bar.position.set(0, 0.036, sz);
+      root.add(bar);
+    }
     // 4-way white pedestrian zebra crossings framing the Heping St × Renmin East Rd intersection
     const zebraPerSide = 8;
     const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.014, 0.55), stripeMat, zebraPerSide * 4);

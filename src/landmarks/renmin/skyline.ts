@@ -2,7 +2,7 @@ import * as T from 'three';
 import { terrainField } from '../../world/terrain';
 import { Kit, iron, ivory } from './kit';
 import { Face, Letters, frame, sill } from './frontage';
-import { clothingCorner, roundedGlass, shunbang } from './commercialFacades';
+import { clothingCorner, haoxianglaiPavilion, roundedGlass, shunbang } from './commercialFacades';
 
 const pi=Math.PI;
 // Upper volumes are inset into the solid podiums. Four elevations, rather than
@@ -85,66 +85,94 @@ export function hepingEast(k:Kit,l:Letters) {
   }
   end.box(0x7f7063,0,.36,.24,46,.43,.6);
   end.box(0x929897,0,4.07,.38,46,.81,.78);
-  // Glazed street access canopy at the north-east corner. The underground
-  // passage beyond the visible landing is not surveyed; it is not a portal.
-  const g=new Face(k,l,-340,511);
-  for(const s of [-1,1]) {
-    g.box(0xb7b1a7,0,.43,s*1.6,10.2,.56,.38,'box');
-    g.box(0x77a8b8,0,1.56,s*1.59,10,1.94,.063,'pane');
-  }
-  for(let i=0;i<=6;i++) {
-    const u=i*1.65-4.95;
-    for(const s of [-1,1])g.box(iron,u,1.51,s*1.59,.105,2.07,.11,'box');
-    for(let j=0;j<8;j++) {
-      const a=(j-3.5)*.205;
-      const p=g.at(u,2.53+.61*Math.cos(a),2.19*Math.sin(a));
-      const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.atan(.29*Math.tan(a)));
-      k.put('trim',iron,p,[.114,.11,.48],tilt);
-      if(i<6) k.put('pane',0x86adb4,g.at(u+.825,2.53+.61*Math.cos(a),2.19*Math.sin(a)),[1.66,.066,.452],tilt);
+  // Compact NE glazed underground entrance kiosk tucked near the corner curb (0005-012),
+  // leaving the Renmin East north pavement wide open past the department store.
+  const ne=new Face(k,l,-345.0,514.2);
+  ne.box(0x3a4248,0,1.45,0,3.8,2.9,2.4,'box');
+  ne.box(0x526b75,0,1.15,1.22,3.4,1.95,.08,'glass');
+  ne.box(0x526b75,1.92,1.15,0,.08,1.95,2.05,'glass');
+  ne.box(0x282e33,0,2.55,1.22,3.7,.56,.16);
+  ne.box(0x282e33,1.92,2.55,0,.16,.56,2.3);
+  ne.signs.add(ne.at(2.03,2.55,0),2.2,.44,pi/2,'海 派 零 食',null,0xf4ead2);
+  // SE curved stair cover with carved stone balustrade & yellow-green hoarding (ref 东北角拍的.jpg).
+  underpassCanopy(k,l,-344.5,546.5,pi);
+}
+
+// Iconic arched glass-and-stone pedestrian underpass stair cover seen at NW (0005-048..054) & SE corners.
+function underpassCanopy(k:Kit,l:Letters,cx:number,cz:number,yaw=0) {
+  const g=new Face(k,l,cx,cz,yaw);
+  const len=8.6, halfW=1.45;
+  // Sloped arched translucent canopy rising smoothly from the low tail (+u) to the open portal head (-u)
+  for(let i=0;i<=8;i++) {
+    const t=i/8, u=len*(.5-t), topY=.86+t*1.58;
+    for(const s of [-1,1]) {
+      g.box(0xcbc6ba,u,.50,s*halfW,.18,1.00,.22,'box');
+      if(i<8) g.box(0xd8d3c7,u-len/16,.44,s*halfW,len/8-.12,.72,.16,'box');
+    }
+    for(let j=0;j<6;j++) {
+      const a=(j-2.5)*.26;
+      const p=g.at(u,topY+.30*Math.cos(a),halfW*1.04*Math.sin(a));
+      const tilt=new T.Quaternion().setFromEuler(new T.Euler(Math.atan(.25*Math.tan(a)),yaw,0,'YXZ'));
+      k.put('trim',0xc2c6c8,p,[.08,.07,.44],tilt);
+      if(i<8) k.put('pane',0xc8dce2,g.at(u-len/16,topY+.08+.30*Math.cos(a),halfW*1.04*Math.sin(a)),[len/8+.03,.05,.44],tilt);
     }
   }
-  // 0005-012 / 048 / 054: the snack sign belongs to the low stair cover,
-  // not to a neighbouring shop. Do not turn this unsurveyed stair into a portal.
-  const head=new Face(k,l,-335,511,pi/2,g.base);
-  head.text(0,2.43,.09,3.34,.48,'海派网红零食',0xab303a);
-  for(const s of [-1,1]) {
-    g.box(0xc7c2b6,0,1.02,s*1.69,10.22,.12,.22);
-    for(let j=-3;j<=3;j++)g.box(0xd7d2c5,j*1.65,.74,s*1.69,.16,.98,.21);
-  }
+  // Yellow-green hoarding tucked cleanly beneath the sloped canopy curve ("零食折扣仓", 0005-048..054)
+  g.box(0xc2d668,-1.35,1.22,halfW+.05,4.9,1.02,.10);
+  g.signs.add(g.at(-1.35,1.24,halfW+.12),4.6,.86,yaw,'零食折扣仓',null,0x2a3926);
+  // Open portal frame & bright red curved header ("海派网红零食")
+  g.box(0xc42e38,-len*.5+1.15,2.38,halfW+.07,3.3,.64,.15);
+  g.signs.add(g.at(-len*.5+1.15,2.38,halfW+.16),3.1,.50,yaw,'海派网红零食',null,0xfff3e0);
+  const head=new Face(k,l,cx-Math.cos(yaw)*len*.5,cz+Math.sin(yaw)*len*.5,yaw-pi/2,g.base);
+  for(const s of [-1,1]) head.box(0x3a4046,s*halfW,1.35,0,.18,2.7,.22,'box');
+  head.text(0,2.45,.11,halfW*2+.16,.58,'海派网红零食',0xc42e38);
 }
 
 export function hepingWest(k:Kit,l:Letters) {
-  // 0005 00:24–00:54: blue-framed return, stepped advertising boxes and
-  // the older rounded, green-glazed hotel rising behind the clothing store.
-  const f=new Face(k,l,-418.5,501);
-  const returnWall=new Face(k,l,-385,474,pi/2,f.base);
+  // 0005 00:24–00:87: Recessed Clothing World courtyard (z=495.5), projecting 1F
+  // Haoxianglai + Yidunzhou pavilion (z=503.5), NW underpass stair canopy & hedge island,
+  // and Atour Hotel rising behind Clothing World.
+  const f=new Face(k,l,-413.5,495.5);
+  const returnWall=new Face(k,l,-385,471.5,pi/2,f.base);
   clothingCorner(f,returnWall);
-  for(let j=-8;j<=8;j++) {
+  haoxianglaiPavilion(k,l);
+  // NW underpass stair cover ("海派网红零食 / 零食折扣仓") & sculpted corner hedge island (0005-048..054)
+  underpassCanopy(k,l,-387.8,510.8,0);
+  const island=new Face(k,l,-387.5,514.2,0,f.base);
+  island.box(0x6e6a63,0,.18,0,8.2,.36,2.15,'box');
+  island.box(0x3b592c,0,.62,0,7.8,.62,1.88,'box');
+  island.box(0x4a6e34,1.6,.94,.05,3.2,.44,1.42,'trim');
+  island.box(0x476832,-2.2,.88,-.05,2.4,.36,1.35,'trim');
+  // West hedge planter strip separating Renmin East road from the wide Haoxianglai promenade (0005-048..066)
+  const planter=new Face(k,l,-404.5,513.8,0,f.base);
+  planter.box(0x6e6a63,0,.18,0,16.5,.36,1.95,'box');
+  planter.box(0x3b592c,0,.58,0,16.0,.56,1.65,'box');
+  for(let j=-7;j<=7;j++) {
     returnWall.box(0x476474,j*3.12,2.35,.06,2.98,3.31,.18,'glass');
     returnWall.box(iron,j*3.12+1.5,2.35,.16,.125,3.64,.24);
     returnWall.box(sill,j*3.12,.66,.21,3.12,.23,.43);
   }
-  returnWall.text(0,4.4,.72,19,1.08,'衣世界服装超市',0x23548a);
-  tower(k,l,-421,471,48,34,20,37.19,5,false);
+  tower(k,l,-418,468,46,32,20,37.19,5,false);
   for(let j=0;j<13;j++) {
     const t=(j-6)*.225;
-    const q=new Face(k,l,-436+Math.sin(t)*5.4,487+Math.cos(t)*5.4,t);
-    q.box(0x206966,0,28.7,0,1.26,15.9,.26,'glass');
+    const q=new Face(k,l,-433+Math.sin(t)*5.2,482.5+Math.cos(t)*5.2,t);
+    q.box(0x206966,0,28.7,0,1.22,15.9,.26,'glass');
     q.box(0xccc2ae,.605,28.7,.2,.12,15.9,.34);
-    for(let i=0;i<5;i++)q.box(0xb9b2a1,0,21.2+i*3.36,.18,1.3,.37,.31);
+    for(let i=0;i<5;i++)q.box(0xb9b2a1,0,21.2+i*3.36,.18,1.26,.37,.31);
   }
   for(let i=0;i<9;i++) {
-    const u=-14+3.8*i;
+    const u=-14+3.6*i;
     k.rod(sill,f.at(u,35,-11.24),f.at(u,35,-10.94),.91);
     k.rod(frame,f.at(u,35,-10.94),f.at(u,35,-10.83),.72);
   }
-  f.signs.add(f.at(-3,39,-13),19,2.63,0,'亚 朵 客 房',null,0x302e30);
-  for(let j=-4;j<=4;j++)f.box(iron,-3+j*2,38.26,-13.14,.099,2.51,.11);
+  f.signs.add(f.at(-4,39,-12.5),19,2.63,0,'亚 朵 客 房',null,0x302e30);
+  for(let j=-4;j<=4;j++)f.box(iron,-4+j*2,38.26,-12.64,.099,2.51,.11);
   tower(k,l,-408,570,34,25,14.8,51.17,11,true);
-  // Southwest tower: vertical piers on the east, rounded blue glazing on top.
+  // Southwest tower (惠丰大厦): integrated curved blue-glass NE crown flush within walls (0005-024..036).
   const south=new Face(k,l,-408,570);
-  roundedGlass(new Face(k,l,-397,563.5,pi/2,south.base),8.5,47.84,52.19,2);
-  for(let j=0;j<6;j++) south.box(0xb4ac9f,18.28,33.89,-2+j*2.64,.94,38.51,.62);
+  roundedGlass(new Face(k,l,-397.2,563.7,pi/2,south.base),6.1,15.0,51.6,10);
+  south.signs.add(south.at(13.5,52.8,-9.2),10.5,2.2,3*pi/4,'惠 丰 大 厦',null,0xa82a28);
+  for(let j=0;j<6;j++) south.box(0xb4ac9f,17.28,33.2,-2+j*2.64,.82,37.8,.58);
   tower(k,l,-502,574,64,25,15.6,35,6,false);
   // Hui Feng's return faces Heping Street; the side bays away from the
   // filmed corner are extrapolated from the horizontal street facade.
@@ -175,27 +203,41 @@ export function xiguan(k:Kit,l:Letters) {
   const mi=new Face(k,l,-609.875,503);
   mi.box(0xf4f1eb,0,5.42,.36,11.7,4.67,.23);
   mi.text(0,5.47,.57,3.47,3.47,'mi',0xf45e1c);
-  // 0005-174/180: the white tile courses and dark ribbon lights wrap the
-  // corner; side bay count estimated. Keep the shop doors in the south wall.
-  const side=new Face(k,l,-604,491,pi/2);
-  side.box(0xcccac4,0,.37,.17,24,.56,.4);
-  for(let i=-3;i<=3;i++) {
-    side.box(0x425967,i*3.38,1.94,.15,3.27,2.64,.18,'glass');
-    side.box(ivory,i*3.38+1.64,2.12,.29,.17,3.6,.45);
+  // 0005-234: red subsidy banner slung beneath LianDe fascia on Renmin Rd
+  const lian=new Face(k,l,-621.6,503,0,mi.base);
+  lian.text(0,3.18,.42,11.4,.52,'最高补贴1500元',0x9c2026,0xffe8b5);
+  // 0005-180 / 216: 4F Xiaomi corner ends at z=486.5 (depth 16.5 m);
+  // north along Xiguan St steps cleanly down to a low 1F commercial strip (oppo / 奥盛电讯 / 永弘电讯 / 新华眼镜).
+  const side=new Face(k,l,-604,494.75,pi/2);
+  side.box(0xcccac4,0,.37,.17,16.5,.56,.4);
+  for(let i=-2;i<=2;i++) {
+    side.box(0x425967,i*3.22,1.94,.15,3.1,2.64,.18,'glass');
+    side.box(ivory,i*3.22+1.56,2.12,.29,.17,3.6,.45);
   }
   for(let j=0;j<3;j++) {
     const y=8.26+j*3.06;
-    side.box(0x374451,0,y,.08,23.68,1.72,.23,'glass');
-    for(let i=-7;i<=7;i++)side.box(0xb5b1a9,i*1.6,y,.23,.057,1.76,.066);
-    for(let i=0;i<5;i++)side.box(0xc3c0ba,0,y+1+i*.213,.071,24,.023,.17,'flat');
-    side.box(ivory,0,y-.92,.24,24.1,.16,.47);
+    side.box(0x374451,0,y,.08,16.2,1.72,.23,'glass');
+    for(let i=-5;i<=5;i++)side.box(0xb5b1a9,i*1.55,y,.23,.057,1.76,.066);
+    for(let i=0;i<5;i++)side.box(0xc3c0ba,0,y+1+i*.213,.071,16.5,.023,.17,'flat');
+    side.box(ivory,0,y-.92,.24,16.6,.16,.47);
   }
-  side.box(0xf4f1eb,0,5.3,.36,24,3.58,.28);
-  // 0005-216 faces the *side* shops on Xiguan. 234 instead shows LianDe on Renmin.
-  side.text(-8,5.36,.62,2.72,2.72,'mi',0xe95522);
-  side.text(-1.94,5.36,.61,5.6,2.22,'oppo',0xdcdcd8,0x595b59);
-  side.text(2.39,5.36,.61,2.99,2.82,'奥盛\n电讯',0xdcdcd8,0x595b59);
-  side.text(7.91,5.36,.61,7.73,2.82,'新华眼镜',0xa52326);
+  side.box(0xf4f1eb,0,5.3,.36,16.5,3.58,.28);
+  side.text(-3.2,5.36,.62,2.72,2.72,'mi',0xe95522);
+  // Low 1-storey commercial annex extending north along Xiguan St (z = 463..486.5, height 6.4 m)
+  const annex=new Face(k,l,-604,474.75,pi/2,side.base);
+  annex.box(0xdedbd3,0,3.2,-7.5,23.5,6.4,15.0,'box');
+  annex.box(0x7c8288,0,6.5,-7.5,23.7,.22,15.2);
+  for(let i=-3;i<=3;i++) {
+    annex.box(0x3f5664,i*3.3,1.88,.12,3.12,2.85,.18,'glass');
+    annex.box(ivory,i*3.3+1.58,2.0,.24,.16,3.45,.38);
+  }
+  annex.text(-8.2,4.82,.38,7.0,2.5,'oppo',0xdcdcd8,0x494d4c);
+  annex.text(-2.7,4.82,.38,3.5,2.5,'奥盛\n电讯',0xdcdcd8,0x494d4c);
+  annex.text(.7,4.82,.38,2.8,2.5,'永弘\n电讯',0x25282e,0xf0efe8);
+  annex.text(6.8,4.82,.38,8.8,2.5,'新华眼镜',0xa52326);
+  // Paved sidewalk apron wrapping cleanly around Xiaomi corner onto Xiguan St (no bare ground wedge)
+  annex.box(0xbdb8af,-6.0,.02,3.1,42,.26,6.2,'box');
+  annex.box(0xbdb8af,-32.5,.02,3.1,11.5,.26,6.2,'box');
   const post=new Face(k,l,-627.5,552,pi);
   post.text(0,6,.5,44.92,3.02,'中 国 邮 政    CHINA  POST',0x176542,0xffeb96);
   for(let i=0;i<6;i++)post.box(0xb0b4ac,(i-2.5)*7.4,13.1,.33,.51,11.8,.72);
@@ -211,7 +253,7 @@ export function xiguan(k:Kit,l:Letters) {
 
 export function longcheng(k:Kit,l:Letters) {
   // Looking west in 0005-336..354: the purple frame is behind the crossing,
-  // east of the jewellery screen. Keep the foreground stalls off the shop doors.
+  // east of the jewellery screen, seated on lower ground below the rising ramp.
   const huayu=new Face(k,l,-778,498);
   huayu.box(frame,0,10.43,.33,23.88,5.06,.36);
   huayu.text(0,10.43,.56,23.6,4.81,'华宇家居体验馆\n华宇家居广场',0x643273,0xffdb7c);
@@ -222,6 +264,19 @@ export function longcheng(k:Kit,l:Letters) {
     huayu.box(iron,u,13.01,.84,.084,.076,1.29);
     huayu.box(ivory,u,12.96,1.44,.33,.095,.23,'lit');
   }
+  // 0005-336..342: finished east corner facade of market 1 facing Market Street
+  // (replaces the blank beige end wall in 12_market_318.png with bike-shop glazing & signage).
+  const m1East=new Face(k,l,-766,488,pi/2,huayu.base);
+  for(let i=-2;i<=2;i++) {
+    const u=i*3.6;
+    m1East.box(0x3a5460,u,1.95,.06,3.25,3.2,.16,'glass');
+    m1East.box(0xc9bca8,u+1.72,4.65,.18,.28,9.2,.36);
+    m1East.window(u,6.65,.08,2.95,2.25);
+  }
+  m1East.text(-1.2,4.05,.24,16.8,1.52,'初 车 业  ·  富士达自行车',0x9c2426,0xffe49c);
+  m1East.box(0x475056,-1.2,5.35,.22,16.8,.92,.18);
+  m1East.box(0xbdb8af,0,.02,2.6,26,.26,5.2,'box');
+
   // Keep the base entirely in the market gap, clear of the easternmost shop.
   const tower=new Face(k,l,-818.8,498);
   tower.box(0x594440,0,8.55,-2.65,6.1,17.8,5.3,'box');
@@ -232,18 +287,27 @@ export function longcheng(k:Kit,l:Letters) {
     k.rod(0xe1a94d,tower.at(-2.3+1.62*Math.cos(a),14+1.62*Math.sin(a),.43),tower.at(-2.3+1.62*Math.cos(b),14+1.62*Math.sin(b),.43),.119);
   }
   tower.text(-2.35,14,.52,1.92,1.95,'龍',0x594440,0xf1c065);
-  // 0005-396: two-storey returns and advertising frames flank the open lane.
+  // 0005-396: two-storey returns and advertising frames flank the open lane,
+  // plus a background market hall closing the north vista (no empty horizon void).
   for(const sign of [-1,1]) {
-    const lane=new Face(k,l,sign>0?-822:-808,485,sign*pi/2);
-    for(let i=-2;i<=2;i++) {
+    const lane=new Face(k,l,sign>0?-822:-808,480,sign*pi/2,tower.base);
+    for(let i=-4;i<=4;i++) {
       const u=i*3.46;
       lane.window(u,6.42,.06,2.85,2.46);
       lane.box(0x455c62,u,1.86,.06,3.11,3.25,.15,'glass');
       lane.box(0xc4ae85,u+1.62,4.37,.26,.21,8.48,.55);
       lane.box(i%2?0x9d3131:0x245490,u,4.06,.34,3.32,.97,.16);
     }
-    lane.box(0x936538,0,8.42,.36,17.6,.39,.86);
+    lane.box(0x936538,0,8.42,.36,31.2,.39,.86);
+    if(sign>0) lane.text(0,7.55,.42,24,1.28,'市 场 安 全 重 于 泰 山',0xd6be86,0xa82224);
   }
+  const backHall=new Face(k,l,-815,460,0,tower.base);
+  backHall.box(0xd6c39c,0,4.6,-6,26,9.2,12,'box');
+  for(let i=-3;i<=3;i++) {
+    backHall.window(i*3.4,6.4,.08,2.6,2.2);
+    backHall.box(0x3f5660,i*3.4,1.9,.08,2.9,3.1,.14,'glass');
+  }
+  backHall.text(0,4.1,.22,16,1.15,'龍 城 市 場 综 合 厅',0x9a2c2b,0xffe49c);
   for(let j=0;j<13;j++)tower.box(0x4b3d38,-2.95+j*.49,8.67,.012,.018,17.49,.043,'flat');
   for(let j=0;j<4;j++)tower.box(0x51423c,-2.55,14.92-j*.64,.16,3.36,.34,.38);
   const t=new Face(k,l,-824.8,498);
@@ -254,12 +318,14 @@ export function longcheng(k:Kit,l:Letters) {
   // screen frame, not another copy of the ground-floor shop names.
   t.box(0x872f33,27.3,5.57,.36,20.9,1.94,.21);
   for(let i=0;i<7;i++)t.box(0x56262a,17.2+3.38*i,5.57,.48,.072,1.94,.08);
-  // Low ochre strip with small square openings, steel billboard legs and
-  // paired floods. No invented textile mall sign (0005-390..414).
+  // Low ochre strip with small square openings, blue appliance board beside tower,
+  // and pale-blue/white packaging billboard west of it (0005-390..426).
   t.box(0xc6a058,-3.14,6.15,-1.45,11.81,3.57,.18);
   for(let j=-2;j<=2;j++)t.box(0x403832,-3.14+j*2.1,5.93,-1.32,1.05,.98,.19,'glass');
+  t.text(-3.14,9.65,-1.28,11.6,3.2,'浙派集成灶',0x1e4a8c,0xfff2cc);
   t.box(0x94a9b3,-31.12,10.74,-1.31,39.74,4.81,.28);
-  t.box(0xc8c6bb,-22,10.74,-1.13,21.12,4.71,.1);
+  t.text(-41.5,10.74,-1.08,18.2,4.4,'大 创 景 包 装',0x4679a8,0xf2f4f7);
+  t.box(0xc8c6bb,-21.2,10.74,-1.13,19.4,4.71,.1);
   for(let j=0;j<11;j++) {
     const u=-50.28+j*3.82;
     t.box(iron,u,10.33,-1.56,.12,5.84,.27);
@@ -267,6 +333,48 @@ export function longcheng(k:Kit,l:Letters) {
     t.box(iron,u,8.27,-.97,.06,.07,1.14);
     t.box(iron,u,8.39,-.46,.44,.25,.15);
   }
+
+  // 0005-342..426: Lower-level roadside kiosk trailers, corrugated stall roofs & white
+  // market canopies seated on lower natural ground directly below the elevated stone rail
+  // (at z=503.2..507.2, keeping a wide >=4.5 m pedestrian aisle clear in front of all shop doors!).
+  for(const [tx,bg,txt] of [
+    [-770.5,0x649456,'电子配匙'],
+    [-776.2,0x7d659c,'卷 卷 侠'],
+    [-781.6,0x3a6494,'便民摊位'],
+  ] as [number,number,string][]) {
+    const tr=new Face(k,l,tx,505.2);
+    tr.box(bg,0,1.10,0,4.7,1.88,2.1,'box');
+    tr.box(0x3a3d42,0,2.10,0,4.9,.16,2.25);
+    tr.box(0x282b2e,-1.4,.26,1.08,.48,.48,.12,'flat');
+    tr.box(0x282b2e,1.4,.26,1.08,.48,.48,.12,'flat');
+    tr.text(0,1.54,1.09,3.6,.58,txt,0x2c3630,0xffe8a6);
+  }
+  // Low grey corrugated-roof market stalls beneath the stone rail (x=-824..-785, 0005-358..396)
+  for(let sx=-788;sx>=-824;sx-=6) {
+    const sh=new Face(k,l,sx,505.4);
+    sh.box(0x7c7a74,0,1.15,0,5.8,2.3,3.2,'box');
+    sh.box(0x9a9890,0,2.36,0,5.95,.14,3.55);
+    for(let r=-2;r<=2;r++) sh.box(0x6c6b66,r*1.15,2.44,0,.08,.04,3.5,'flat');
+  }
+  // Open-frame weathered steel rooftop letter rail above the stall roofs facing Longcheng Market (0005-396)
+  const roofFrame=new Face(k,l,-810,504.2);
+  for(let i=-4;i<=4;i++) {
+    roofFrame.box(iron,i*3.4,2.85,0,.06,1.05,.06);
+    k.rod(iron,roofFrame.at(i*3.4,3.34,0),roofFrame.at(i*3.4,2.42,1.15),.035);
+  }
+  for(const ry of [2.62,3.24]) roofFrame.box(0x9c9ea0,0,ry,-.04,27.8,.07,.07);
+  roofFrame.signs.add(roofFrame.at(0,2.93,-.09),26.4,.78,0,'干 果 炒 货   里 脊 肉 饼   龙 城 市 场   小 吃 街',null,0xeeece4);
+  // White pitched canvas market canopies directly below the west approach stone rail (0005-408..426)
+  for(let cx=-831;cx>=-888;cx-=5.6) {
+    const cv=new Face(k,l,cx,504.8);
+    for(const sx of [-2.4,2.4]) for(const sz of [-1.4,1.4]) cv.box(iron,sx,1.25,sz,.07,2.5,.07);
+    const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.24);
+    const tiltB=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-.24);
+    k.put('trim',0xe3e0d7,cv.at(0,2.78,.85),[5.45,.08,1.85],tilt);
+    k.put('trim',0xd8d4ca,cv.at(0,2.78,-.85),[5.45,.08,1.85],tiltB);
+    cv.box(0xdad6cc,0,2.38,1.68,5.45,.36,.07,'flat');
+  }
+
   // Red pitched tile roof at the eastern abutment, seen in 0010 looking back.
   for(const s of [-1,1]) {
     const r=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),s*.315);
@@ -274,15 +382,28 @@ export function longcheng(k:Kit,l:Letters) {
     for(let j=0;j<75;j++)k.put('flat',0xbe6f52,t.at(-92.2+j*.5,9.55,-11.5+s*4),[.087,.12,8.7],r);
   }
   t.box(0x94432e,-73.7,10.85,-11.5,38.4,.38,.42);
-  const optician=new Face(k,l,-880,552,pi);
-  optician.box(0xdbdbd4,0,8.17,.47,34,4.59,.61);
-  optician.signs.add(optician.at(0,8.29,.86),27.2,2.83,pi,'康 明 眼 镜 总 店',null,0x9b2228);
-  optician.text(0,11.98,.69,34,2.82,'康明眼镜总店',0x213762);
-  for(let j=-4;j<=4;j++) {
-    const u=j*4;
+
+  // South side lower building (market 4, x=-900..-842): finished west gable end +
+  // Kangming Optician two-tier sign rising cleanly above the elevated south bridge rail (0005-462 / 0010-000).
+  const optician=new Face(k,l,-868,552,pi);
+  optician.box(0xdbdbd4,0,8.17,.47,30,4.59,.61);
+  optician.signs.add(optician.at(0,8.29,.86),24.2,2.83,pi,'康 明 眼 镜 总 店',null,0x9b2228);
+  optician.text(0,11.98,.69,30,2.82,'康明眼镜总店',0x213762);
+  for(let j=-3;j<=3;j++) {
+    const u=j*4.4;
     optician.box(iron,u,6.01,1.21,.09,.09,1.91);
     k.rod(iron,optician.at(u,5.81,.43),optician.at(u,6.97,2.05),.048);
     k.rod(iron,optician.at(u,13.34,.51),optician.at(u,11.92,-1.76),.058);
   }
-  optician.box(iron,0,6.08,2.12,34,.14,.16);
+  optician.box(iron,0,6.08,2.12,30,.14,.16);
+  // Adjacent upper boards west of Kangming seen in 0005-462 ("旭升石材" / "吉心工艺")
+  optician.text(22.5,11.98,.62,13.5,2.7,'旭 升 石 材',0x1d345c,0xf0eee8);
+  optician.text(22.5,8.4,.58,13.5,3.2,'吉 心 工 艺',0x7d232b,0xffe4b8);
+  // Finished west gable windows & horizontal bands on market 4 (eliminates blank grey wall in 0010-000!)
+  const m4West=new Face(k,l,-900,562.5,-pi/2,optician.base);
+  for(let r=0;r<3;r++) {
+    const y=3.2+r*3.2;
+    m4West.box(0xc8c2b6,0,y-1.3,.1,21,.24,.22);
+    for(let i=-2;i<=2;i++) m4West.window(i*3.8,y,.08,2.7,1.85);
+  }
 }

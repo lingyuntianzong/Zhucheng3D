@@ -4,6 +4,7 @@ import { terrainField } from '../../world/terrain';
 import { edgeZ, medianZ as median } from '../../world/renminRoad';
 import { Kit } from './kit';
 import { bankWalls } from '../../world/fuqiWalls';
+import { FUQI_CORRIDOR_WEST, fuqiNorthWallZ, fuqiSouthWallZ } from '../../world/fuqiPassage';
 import { addFuqiRail } from './fuqiRail';
 import { addFuqiBanks, bankTowers } from './fuqiBanks';
 
@@ -124,6 +125,32 @@ function foundations(k: Kit, anchor: AnchorSpec) {
       k.put('pole',0xa19d93,[x,-1.08-h/2,z+d],[.82,h,1.24]);
       k.box(0x938e85,x,-1.34,z+d,1.96,.56,3.3);
     }
+  }
+
+  // Solid west approach embankment & retaining walls (x = -1170..-1106) so the descending
+  // bridge roadbed never floats above natural terrain before touching down.
+  for (let x = FUQI_CORRIDOR_WEST; x < west; x += 4) {
+    const cx = x + 2;
+    const nz = fuqiNorthWallZ(cx), sz = fuqiSouthWallZ(cx);
+    const deckY = terrainField.getHeight(cx, (nz + sz) * .5);
+    const landN = terrainField.getLandHeight(cx, nz);
+    const landS = terrainField.getLandHeight(cx, sz);
+    const drop = deckY - Math.min(landN, landS);
+    if (drop < .08) continue;
+    const yaw = -Math.atan2(median(x + 4) - median(x), 4);
+    const dh = terrainField.getHeight(x + 4, median(x + 4)) - terrainField.getHeight(x, median(x));
+    const q = new T.Quaternion().setFromEuler(new T.Euler(0, yaw, Math.atan2(dh, 4), 'YXZ'));
+    // Solid fill prism cleanly -0.12 m beneath elevated asphalt and outer concrete retaining walls
+    k.put('box', 0x908e88, [cx, -drop * .5 - .36, (nz + sz) * .5], [4.15, drop + .48, sz - nz + .04], q);
+    for (const wz of [nz + .18, sz - .18]) {
+      const hWall = Math.max(.4, terrainField.getHeight(cx, wz) - terrainField.getLandHeight(cx, wz) + .42);
+      k.put('box', 0xb6b2a9, [cx, -hWall * .5 + .09, wz], [4.12, hWall, .40], q);
+    }
+  }
+  // Continue white stone balustrade down the steep upper half of the west approach ramp.
+  for (const s of sides) {
+    const axis = edge(s, 3.05);
+    addFuqiRail(k, [[-1144, axis(-1144)], [west, axis(west)]], walkY);
   }
 }
 

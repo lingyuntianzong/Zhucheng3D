@@ -18,6 +18,7 @@ const exclusions=[
   {x:-418.9,z:468.2,radius:33}, {x:-520.5,z:470.2,radius:32},
   {x:-310,z:574.5,radius:25}, {x:-506.2,z:571.1,radius:27},
   {x:-727,z:486,radius:17}, {x:-915.3,z:473.4,radius:15},
+  {x:-918,z:562,radius:22},
 ];
 for(let x=-900;x<-180;x+=40)exclusions.push({x,z:medianZ(x),radius:42});
 const vehicleBoxes:BuildingTuple[]=[];

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { terrainField } from '../../world/terrain';
-import { Face, frame, sill } from './frontage';
-import { iron } from './kit';
+import { Face, Letters, frame, sill } from './frontage';
+import { Kit, iron } from './kit';
 
 // Raked view at 0005-000 and 0005-030. Use the wall's datum throughout the turn.
 export function roundedGlass(f:Face, radius:number, bottom:number, top:number, levels:number) {
@@ -37,41 +37,133 @@ function frameRails(f:Face,u:number,y:number,v:number,w:number,h:number) {
   }
 }
 
-// 0005-024..066: the diagonal screen, narrow blue posters on buff cladding,
-// and the ribbed blue band are three different planes, not a repeating marquee.
+// 0005-024..087: Chamfered SE corner of Clothing World (recessed at z=495.5),
+// distinct east-facing posters on Heping St, upper west wing rising behind
+// the projecting 1F Haoxianglai + Yidunzhou pavilion (z=503.5), plus the
+// fluted grey corner drum at the SW edge of the main massing.
 export function clothingCorner(f:Face,side:Face) {
-  const blue=0x2465a1;
-  for(const p of [f,side]) {
-    const front=p===f, span=front?67:54, dir=front?1:-1;
-    const u=dir*(span/2-8.2);
-    stonePanel(p,0,span,4.72,20.55,.36);
-    stonePanel(p,u,10.8,4.72,20.55,2.8);
-    p.box(blue,0,20.55,.48,span,.66,1.04);
-    p.box(blue,u,20.55,1.6,10.8,.66,2.71);
-    for(let j=0;j<4;j++) {
-      const x=dir*(span/2-8.2-j*(front?14.4:12.3)), v=j===0?2.8:.36;
-      frameRails(p,x,13.3,v+.16,6.5,9.45);
-      p.text(x,13.3,v+.13,6.36,9.29,['全国\n退换','好品质\n好价格','百店\n同采','奉献 友爱\n互助 进步'][j],j===3?0xe3decf:blue,j===3?0x7a3e35:0xe4e2d6);
-    }
-    const mid=dir*(span/2-26);
-    p.box(0x174b85,mid,5.9,.73,24.8,2.19,.98);
-    for(let i=-21;i<=21;i++)p.box(0x669bc6,mid+i*.57,5.9,1.27,.06,2.11,.15,'flat');
-    p.signs.add(p.at(mid,5.92,1.38),21,2.05,p.yaw,'衣世界服装超市',null);
-    for(const s of [-1,1]) p.box(0x82add4,mid,5.9+s*1.1,1.27,24.94,.115,.19);
-    if(!front)p.text(-20.3,3.72,.47,13,1.69,'oppo',0xece9df,0x4c5956);
+  const blue=0x2465a1, deepBlue=0x174b85;
+  // South recessed wall (x = -442..-385 -> width 57 m, centered on f at -413.5, 495.5).
+  // East wall faces Heping St (z = 447.5..495.5 -> span 48 m, centered on side at -385, 471.5).
+  // Upper volume behind Haoxianglai (x = -442..-421) rests above the 1F pavilion roof (y=5.65..20.8).
+  f.box(0xcabba7,-18,13.2,-24,21,15.2,48,'box');
+  f.box(0xb9ab99,-18,20.9,-24,21,.24,48.4);
+  stonePanel(f,-3.25,50.5,4.9,20.55,.36);
+  f.box(blue,-3.25,20.55,.52,50.5,.72,1.12);
+  // Blue ribbed "衣世界服装超市" fascia above 商场入口 / 云朵影巢 (x = -421..-397 -> local u = -7.5..16.5)
+  f.box(deepBlue,4.5,5.9,.68,24.2,2.16,.92);
+  for(let i=-20;i<=20;i++)f.box(0x669bc6,4.5+i*.57,5.9,1.19,.06,2.08,.14,'flat');
+  f.signs.add(f.at(4.5,5.92,1.29),20.5,2.0,0,'衣世界服装超市',null);
+  for(const s of [-1,1]) f.box(0x82add4,4.5,5.9+s*1.08,1.19,24.3,.115,.18);
+
+  // South-face vertical posters matching 0005-036..066 (east to west: 终身退换, 好品质更低价, 百店同采, 奉献友爱互助进步)
+  const southPosters:[number,string,number,number][]=[
+    [13.5,'终身\n退换',blue,0xe8e6dc],
+    [2.5,'好品质\n更低价',blue,0xe8e6dc],
+    [-11.5,'百店\n同采',blue,0xe8e6dc],
+    [-22.5,'奉献 友爱\n互助 进步',0xe3decf,0x6e3a32],
+  ];
+  for(const [u,txt,bg,fg] of southPosters) {
+    frameRails(f,u,13.8,.52,6.2,9.1);
+    f.text(u,13.8,.49,6.04,8.94,txt,bg,fg);
   }
-  const corner=new Face(f.k,f.signs,-385,501,Math.PI/4,f.base);
-  corner.box(blue,0,12.74,.12,8.13,16.4,.46);
-  frameRails(corner,0,10.86,.51,7.54,11.94);
-  corner.text(0,19.03,.44,7.79,3.61,'衣 世 界\n服 装 超 市',blue);
-  // Poster colours only; omit changing prices, campaign copy and contacts.
-  corner.box(0x992d2b,0,10.86,.41,7.4,11.81,.15,'flat');
+  // Bold red "坤域台球" directly above Haoxianglai's 1F roof, beneath 百店同采 (0005-050..066)
+  f.signs.add(f.at(-11.5,7.35,.52),10.4,1.95,0,'坤域台球',null,0xa82627);
+
+  // Curved fluted grey corner column on SW edge of the main Clothing World tower, flush with roof (0005-066..078)
+  for(let i=0;i<11;i++) {
+    const a=Math.PI+(i+.5)*(Math.PI*.5)/11;
+    const drum=new Face(f.k,f.signs,-440.5+Math.sin(a)*2.0,496.2+Math.cos(a)*2.0,a,f.base);
+    drum.box(i%2?0xa7aeb4:0x959ca3,0,13.15,0,.35,14.9,.28);
+    for(let r=0;r<12;r++) drum.box(0x7c838a,0,6.1+r*1.20,.15,.36,.038,.05,'flat');
+  }
+  f.k.rod(0x889098,f.at(-27,5.7,.7),f.at(-27,20.6,.7),1.95);
+
+  // East facade facing Heping Street (0005-024): distinct posters & blue ribbed band
+  stonePanel(side,3.25,41.5,4.9,20.55,.36);
+  side.box(blue,3.25,20.55,.52,41.5,.72,1.12);
+  const eastPosters:[number,string,number,number][]=[
+    [-8.5,'夏天\n这样穿',0x3d3a42,0xf0d6a4],
+    [3.0,'省心\n省时\n省钱',blue,0xeae8de],
+    [14.5,'挑战全网\n最低价',blue,0xeae8de],
+  ];
+  for(const [u,txt,bg,fg] of eastPosters) {
+    frameRails(side,u,13.8,.52,6.2,9.1);
+    side.text(u,13.8,.49,6.04,8.94,txt,bg,fg);
+  }
+  side.box(deepBlue,3.5,5.9,.68,26,2.16,.92);
+  for(let i=-22;i<=22;i++)side.box(0x669bc6,3.5+i*.57,5.9,1.19,.06,2.08,.14,'flat');
+  side.signs.add(side.at(3.5,5.92,1.29),21,2.0,side.yaw,'衣世界服装超市',null);
+  for(const s of [-1,1]) side.box(0x82add4,3.5,5.9+s*1.08,1.19,26.1,.115,.18);
+  side.text(-16.5,3.72,.42,11.5,1.58,'oppo',0xece9df,0x4c5956);
+  side.text(-4.5,3.72,.42,11.0,1.58,'HONOR',0xece9df,0x353b42);
+
+  // Prominent 45-degree chamfered SE corner housing the signature Clothing World billboard,
+  // bridging cleanly outside the (-385, 495.5) corner above LianDe & OPPO (0005-024..048).
+  const corner=new Face(f.k,f.signs,-384.6,495.9,Math.PI/4,f.base);
+  corner.box(0xcabba7,0,12.8,-2.1,10.2,15.8,4.2,'box');
+  corner.box(blue,0,12.85,.12,9.8,15.8,.46);
+  corner.box(blue,0,20.55,.35,10.1,.72,.92);
+  frameRails(corner,0,11.0,.52,8.8,11.6);
+  corner.text(0,18.95,.45,9.2,3.4,'衣 世 界\n服 装 超 市',blue);
+  corner.box(0xb52b29,0,11.0,.42,8.64,11.46,.15,'flat');
   for(let i=0;i<6;i++) {
-    const h=1.35+(i*7%5)*.55;
-    corner.box(i%2?0xd47741:0xedb76a,(i-2.5)*1.18,5.13+h/2,.52,1.07,h,.08,'flat');
+    const h=1.4+(i*7%5)*.55;
+    corner.box(i%2?0xd97a3e:0xf0be6c,(i-2.5)*1.38,5.3+h/2,.53,1.25,h,.08,'flat');
   }
-  corner.text(0,13.11,.53,6.95,4.73,'亲 子\n乐 园',0x992d2b,0xf2dc92);
-  f.signs.add(f.at(-22,6.57,.48),13,1.91,0,'坤域台球',null,0xa82627);
+  corner.text(0,13.4,.54,8.1,4.7,'火 龙 龙\n亲 子 乐 园',0xb52b29,0xf8e296);
+}
+
+// 0005-050..087: Projecting 1F Haoxianglai (x=-441..-421) + Yidunzhou (x=-454..-441)
+// wing jutting 8 m south in front of Clothing World's recessed courtyard (z=495.5 -> 503.5).
+export function haoxianglaiPavilion(k:Kit,signs:Letters) {
+  const red=0xc7262c, darkRed=0x8c1c22, cream=0xf7efe4;
+  // South continuous fascia for Haoxianglai (20 m) + rabbit-ear brand plaques on both ends
+  const sFace=new Face(k,signs,-431,503.5,0);
+  sFace.box(red,0,4.55,.16,20.2,2.15,.32);
+  sFace.box(darkRed,0,3.34,.22,20.2,.36,.36);
+  sFace.signs.add(sFace.at(0,4.62,.35),12.6,1.88,0,'好 想 来  品牌零食',null,0xfff6ea);
+  sFace.signs.add(sFace.at(0,3.34,.42),19.2,.30,0,'来来来 好想来 又便宜 又好吃   来来来 好想来 又便宜 又好吃',null,0xfbe5c8);
+  for(const rx of [-7.8,7.8]) {
+    for(const [u,y,w,h] of [[rx,4.42,1.65,1.25],[rx-.45,5.15,.44,.82],[rx+.45,5.15,.44,.82]])
+      sFace.box(cream,u,y,.34,w,h,.06,'flat');
+    for(const du of [-.36,.36]) sFace.box(0x2c2224,rx+du,4.54,.38,.18,.22,.06,'flat');
+    sFace.box(red,rx,4.15,.38,.36,.20,.06,'flat');
+  }
+  // Visual 5th low granite curb step along the full 33 m podium (keeps walk_thresholds clearance)
+  sFace.box(0x5d5752,-6.5,.07,1.62,33.2,.14,.32,'flat');
+
+  // Protruding EAST-FACING glass wall & red fascia of Haoxianglai (x=-421, z=495.5..503.5, 8 m deep!)
+  // Directly visible from Heping crosswalk & courtyard in 0005-048, 050, 054, 060, 063, 066!
+  const eFace=new Face(k,signs,-421,499.5,Math.PI/2,sFace.base);
+  eFace.box(0x524c47,0,.44,.04,8.0,.88,.22,'box');
+  eFace.box(0x3a5865,0,2.14,-.04,7.8,2.6,.12,'glass');
+  for(let i=-2;i<=2;i++) eFace.box(frame,i*1.92,2.14,.05,.12,2.7,.18);
+  eFace.box(red,0,4.55,.16,8.2,2.15,.32);
+  eFace.box(darkRed,0,3.34,.22,8.2,.36,.36);
+  eFace.signs.add(eFace.at(1.05,4.62,.35),5.7,1.55,Math.PI/2,'好想来 品牌零食',null,0xfff6ea);
+  eFace.signs.add(eFace.at(0,3.34,.42),7.7,.28,Math.PI/2,'来来来 好想来 又便宜 又好吃',null,0xfbe5c8);
+  for(const [u,y,w,h] of [[-2.65,4.42,1.25,1.02],[-2.98,5.02,.34,.66],[-2.32,5.02,.34,.66]])
+    eFace.box(cream,u,y,.34,w,h,.06,'flat');
+  for(const du of [-.27,.27]) eFace.box(0x2c2224,-2.65+du,4.52,.38,.14,.18,.06,'flat');
+  eFace.box(red,-2.65,4.2,.38,.28,.16,.06,'flat');
+  // Narrow 3-step east apron steps at the protruding glass wall
+  for(let i=0;i<3;i++) eFace.box(i%2?0x4c4844:0x59534e,0,.58-i*.18,.22+i*.32,8.0,.22,.34,'box');
+
+  // Yidunzhou (壹顿粥, x=-454..-441, z=503.5): dark-brown angled mountain-ridge fascia (0005-078..087)
+  const yFace=new Face(k,signs,-447.5,503.5,0,sFace.base);
+  yFace.box(0x4a3d37,0,4.55,.16,13.1,2.15,.32);
+  yFace.box(0x6d2c30,0,5.60,.28,13.1,.16,.44);
+  yFace.box(0x6d2c30,0,3.42,.28,13.1,.16,.44);
+  // Iconic diagonal red-brown mountain peak ridges across the fascia
+  for(const [x0,y0,x1,y1] of [[-6.2,3.5,-3.6,5.5],[-3.6,5.5,-1.4,3.5],[-1.4,3.5,1.8,5.5],[1.8,5.5,4.2,3.5],[4.2,3.5,6.3,5.2]]) {
+    k.rod(0x6e2b2f,yFace.at(x0,y0,.36),yFace.at(x1,y1,.36),.14);
+  }
+  yFace.signs.add(yFace.at(-1.2,4.58,.42),8.8,1.52,0,'壹 顿 粥',null,0xf7e7ca);
+  // West closing wall of Yidunzhou at x=-454 revealing the deep setback to Shunbang (0005-087..090)
+  const wFace=new Face(k,signs,-454,498.5,-Math.PI/2,sFace.base);
+  wFace.box(0xbeb2a0,0,2.85,0,10.2,5.7,.35,'box');
+  wFace.box(0x3b3f44,0,5.68,.06,10.4,.28,.45);
 }
 
 // 0005-090..150. Local +U points east. The 9 ground-floor openings are
@@ -131,6 +223,10 @@ export function shunbang(f:Face) {
   f.signs.add(f.at(-46.5,23,4.38),21,2.39,0,'舜邦 · 时代广场',null,0x473d36);
   f.signs.add(f.at(-46.5,6.77,4.38),21,2.04,0,'驿家主题客房',null);
   f.text(51.5,6.28,4.14,13.96,2.72,'中国移动  5G',0x2767a1);
+  // East corner return visible approaching Shunbang from Yidunzhou (0005-087..096)
+  const eastSide=new Face(k,f.signs,-458,495,Math.PI/2,f.base);
+  eastSide.text(0,6.28,.16,4.2,2.72,'消费99\n移动送手机',0x18437a);
+  stonePanel(eastSide,-2.5,9,4.84,20.92,.32);
   // West return at Xiguan: follow the glazed slots and stone courses, not new shops.
   const side=new Face(k,f.signs,-575,466.5,-Math.PI/2,f.base);
   for(let i=-2;i<=2;i++) {

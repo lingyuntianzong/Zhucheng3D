@@ -143,6 +143,43 @@ export function addFuqiBanks(k: Kit, facades: T.MeshStandardMaterial[]) {
       k.box(0x2449ae,x+v*Math.sin(yaw),y+.23,z+v*Math.cos(yaw),1.16,.11,.829,'trim',yaw);
     }
   }
+  // 0005-444..492: single-storey riverside "公共卫生间 PUBLIC TOILET" sitting on the lower
+  // east embankment terrace beside the rising north bridge rail, roof peeking near rail height.
+  const tx = -933.5, tz = 500.5;
+  const toiletFloor = -2.2 - terrainField.getHeight(tx, tz);
+  k.box(0x88847d, tx, toiletFloor - 1.5, tz, 11.4, 3.0, 6.4, 'box');
+  k.box(0xb5afa3, tx, toiletFloor + 1.85, tz, 11.0, 3.7, 6.0, 'box');
+  k.box(0x8f8a80, tx, toiletFloor + 3.78, tz, 11.35, .28, 6.35, 'box');
+  k.box(0x524e48, tx, toiletFloor + 3.02, tz + 3.05, 10.6, .68, .12, 'trim');
+  k.box(0x282d31, tx, toiletFloor + 1.25, tz + 3.02, 2.2, 2.5, .14, 'box');
+  for (const dx of [-3.4, 3.4]) k.box(0x2c3c44, tx + dx, toiletFloor + 2.05, tz + 3.03, 2.4, .72, .12, 'glass');
+  k.sign([tx, toiletFloor + 3.02, tz + 3.13], 7.4, .56, 0, (g, w, h) => {
+    g.fillStyle = '#4e4b45'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#dcd7cc'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 28px "Microsoft YaHei", sans-serif';
+    g.fillText('公共卫生间  PUBLIC TOILET', w / 2, h / 2);
+  });
+
+  // 0005-504..522 & 0010-003/007: dense cedar, willow & rounded shrub slope hugging the east bridgehead
+  // (plus SE bridgehead willows between abutment and Kangming Optician seen in 0010-000).
+  for (const [bx, bz, idx] of [
+    [-953.5, 502.2, 1], [-950.5, 496.5, 0], [-956.2, 491.0, 1], [-952.0, 485.0, 3],
+    [-939.5, 500.5, 1], [-935.5, 491.5, 0], [-954.0, 499.0, 2], [-924.0, 502.5, 1],
+    [-924.0, 551.5, 0], [-915.0, 553.0, 3], [-907.5, 554.0, 1], [-933.0, 555.0, 0],
+  ] as [number, number, number][]) {
+    if (!terrainField.isInWaterBasin(bx, bz)) tree(k, bx, bz, idx);
+  }
+  for (let i = 0; i < 16; i++) {
+    const sx = -958.5 + (i % 5) * 2.2 + k.rand() * .6;
+    const sz = 493.5 + Math.floor(i / 5) * 3.4 + k.rand() * .8;
+    const sy = terrainField.getLandHeight(sx, sz) - terrainField.getHeight(sx, sz) + .68;
+    spray(k, [sx, sy, sz], 2.75, 1.72, k.pick([0x385c2d, 0x466b32, 0x2f4f28]));
+  }
+  // Sculptural landscaping boulder on the east embankment slope (0010-003 / 0010-007)
+  const rx = -953.0, rz = 491.2;
+  const ry = terrainField.getLandHeight(rx, rz) - terrainField.getHeight(rx, rz) + .62;
+  k.put('stone', 0xbab7ae, [rx, ry, rz], [1.65, 1.05, 1.15], .4);
+
   // Follow the bends of waterPolys[0], stopping short of the bridge. Keep the
   // new landscaping in the strip between the water and both riverside roads.
   const roads = [

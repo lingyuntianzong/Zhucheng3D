@@ -26,7 +26,7 @@ export const underFuqi=(x:number,z:number)=>x>-1082&&x<-932&&Math.abs(z-medianZ(
 // Remove the gaps between the inner edges without laying a second surface on top of the asphalt.
 export function medianBed() {
   const pts: Point[]=[];
-  for(let x=-1106; x<=68; x+=2) pts.push([x,medianZ(x)]);
+  for(let x=-1170; x<=68; x+=2) pts.push([x,medianZ(x)]);
   return {pts,width:5.3};
 }
 

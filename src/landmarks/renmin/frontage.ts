@@ -9,7 +9,7 @@ export const windowColors=[0x486978,0x597887,0x344f5f,0x446270,0x66828c];
 export type Shop=[title:string, color:number, goods?:'food'|'phone'|'clothes'|'gold'|'post'|'books'|'cafe'];
 export interface Block {
   west:number; east:number; front:number; south?:boolean; shops:Shop[];
-  height:number; depth:number; wall:number; style:'stone'|'band'|'grille'|'market'|'gold'|'arcade';
+  height:number; depth:number; wall:number; style:'stone'|'band'|'grille'|'market'|'gold'|'arcade'|'pavilion';
   steps?:number;
   roof?:'lantern'|'slate'|'blue';
   roofAC?:boolean; // Keep equipment behind the roof edge on advertising facades.
@@ -88,7 +88,7 @@ export class Face {
 
 // Retail rooms are actual voids between the load-bearing walls. Preserve a clear doorway and a
 // central aisle even in the narrowest bays. Furniture is indicative, not a survey of shop interiors.
-function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
+function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number,skipFascia=false) {
   const [,bg,kind]=shop, half=width*.5;
   const legacy=legacyBuildings();
   const title=kind==='cafe' && legacy ? '老城书咖 · 示意店址' : shop[0];
@@ -97,7 +97,10 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
   const tint=kind==='food'?0xeecd9f:kind==='phone'?0xe1e7eb:0xdbc9ab;
   const counter=kind==='gold'?brass:kind==='post'?0x23654b:0x957052;
   const fascia=kind==='cafe'?5.9:4.12;
-  if(title) f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
+  if(skipFascia) {
+    // Bespoke wrap-around 1F pavilion fascia is drawn in commercialFacades.ts.
+    f.box(bg,0,floor+fascia-.74,.05,width,.14,.18);
+  } else if(title) f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
   else {
     // No evidence for a tenant: a divided transom, not a blank billboard.
     const transom=kind==='cafe'?5.16:3.38;
@@ -106,8 +109,10 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number) {
     for(let i=0;i<lights;i++) f.box(0x456675,(i+.5-lights/2)*pitch,floor+transom+.01,.093,pitch-.088,1.18,.075,'glass');
     f.box(bg,0,floor+transom+.61,.17,width-.14,.19,.37);
   }
-  f.box(iron,0,floor+fascia+.01,.19,width,.11,.57);
-  f.box(0xf8e9c5,0,floor+fascia-1.48,.22,width-.32,.07,.28,'lit');
+  if(!skipFascia) {
+    f.box(iron,0,floor+fascia+.01,.19,width,.11,.57);
+    f.box(0xf8e9c5,0,floor+fascia-1.48,.22,width-.32,.07,.28,'lit');
+  }
   const top=kind==='cafe'?4.35:2.65;
   const gap=kind==='cafe'?3.14:2.42;
   for(const side of [-1,1]) {
@@ -215,12 +220,13 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
     f.box(0xc1b49f,0,floor-1.35-(s[2]==='cafe'?.018:0),-depth*.5,width,2.7,depth,'box');
     if(depth>roomDepth)f.box(wall,0,floor+2,-(depth+roomDepth)*.5,width,h0,depth-roomDepth,'box');
     for(const side of [-1,1]) f.box(wall,side*(width/2-.083),(floor+h0)/2,-roomDepth/2,.165,h0-floor,roomDepth,'box');
-    for(let i=0;i<steps;i++) f.box(i%2?0xafa49b:0xac9a8c,0,floor-.27-i*.14,.17+.34*i,width,.26,.343,'box');
-    fitout(f,s,width,roomDepth,floor);
+    const stepDark=steps>=4;
+    for(let i=0;i<steps;i++) f.box(stepDark?(i%2?0x4c4844:0x58534e):(i%2?0xafa49b:0xac9a8c),0,floor-.27-i*.14,.17+.34*i,width,.26,.343,'box');
+    fitout(f,s,width,roomDepth,floor,style==='pavilion');
     // Recessed concrete cornice, drip rail and separate roof membrane.
-    f.box(0xb9ab99,0,height+.11,-depth*.5,width,.24,depth+.43);
-    f.box(style==='grille'?0x205799:ivory,0,height-.19,.065,width,.48,.43);
-    if(!b.roof) f.box(sill,0,height+.4,-depth+.2,width,.56,.4);
+    f.box(style==='pavilion'?0x464a4f:0xb9ab99,0,height+.11,-depth*.5,width,.24,depth+.43);
+    f.box(style==='grille'?0x205799:style==='pavilion'?0x3b3f44:ivory,0,height-.19,.065,width,.48,.43);
+    if(!b.roof && style!=='pavilion') f.box(sill,0,height+.4,-depth+.2,width,.56,.4);
     if (b.roof) {
       const blue=b.roof==='blue', slate=blue?0x426786:0x434e54;
       // A shared roof datum over separate entrances, not a stair head per bay.
@@ -240,20 +246,22 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
           }
         }
       }
-    } else if(j%2===0) {
+    } else if(style!=='pavilion' && j%2===0) {
       f.box(0x9b9e9a,0,height+.78,-depth*.64,width*.51,1.15,2.7);
       for(let i=0;i<4;i++) f.box(iron,0,height+.51+i*.2,-depth*.64+1.38,width*.45,.09,.055,'flat');
     }
-    const rows=Math.max(1,Math.round((height-h0)/3.45)), level=(height-h0)/rows;
-    const cols=Math.ceil(width/4.6);
-    for(let r=0;r<rows;r++) {
-      const y=h0+level*(r+.5);
-      // Continuous stone screens and the metal corner wrap are built in skyline.ts.
-      if(style!=='stone'&&style!=='grille'&&style!=='gold') {
-        f.box(style==='market'?0x817f76:0xcfcaca,0,y-level*.49,.066,width,.26,.36);
-        for(let i=0;i<cols;i++) f.window((i+.5-cols/2)*width/cols,y,0,width/cols*.81,level*.59);
+    if(height-h0>1.8) {
+      const rows=Math.max(1,Math.round((height-h0)/3.45)), level=(height-h0)/rows;
+      const cols=Math.ceil(width/4.6);
+      for(let r=0;r<rows;r++) {
+        const y=h0+level*(r+.5);
+        // Continuous stone screens and the metal corner wrap are built in skyline.ts.
+        if(style!=='stone'&&style!=='grille'&&style!=='gold'&&style!=='pavilion') {
+          f.box(style==='market'?0x817f76:0xcfcaca,0,y-level*.49,.066,width,.26,.36);
+          for(let i=0;i<cols;i++) f.window((i+.5-cols/2)*width/cols,y,0,width/cols*.81,level*.59);
+        }
+        for(let i=0;i<cols;i++) f.box(k.pick(windowColors),(i+.5-cols/2)*width/cols,y,-depth-.05,width/cols*.62,level*.53,.13,'flat');
       }
-      for(let i=0;i<cols;i++) f.box(k.pick(windowColors),(i+.5-cols/2)*width/cols,y,-depth-.05,width/cols*.62,level*.53,.13,'flat');
     }
     if(style==='market') {
       const acY=b.roofAC?height+.59:h0+1.02, acZ=b.roofAC?-2.1:.41;

@@ -19,10 +19,15 @@ export const east: Block[] = [
     ['',red],['',0x9c241e,'clothes'],['',tea,'gold'],['品牌女装工厂店',0x579493,'clothes']]},
 ];
 
-// 0005 00:12–02:42. Two parking aisles between the portico and the avenue.
+// 0005 00:12–02:42. Recessed Clothing World courtyard (z=495.5), projecting 1F
+// Haoxianglai + Yidunzhou pavilion (z=503.5), then deep setback to Shunbang (z=493).
 export const square:Block[]=[
-  {west:-452,east:-385,front:501,depth:54,height:20.8,wall:0xcabba7,style:'grille',steps:3,shops:[
-    ['联德手机连锁',0xe9bc54,'phone'],['商 场 入 口',blue,'clothes'],['',coal],['好想来 品牌零食',red,'food'],['',0x652c2e,'food']]},
+  {west:-421,east:-385,front:495.5,depth:48,height:20.8,wall:0xcabba7,style:'grille',steps:2,shops:[
+    ['联德手机连锁',0xe9bc54,'phone'],['六康银楼',0x8f282a,'gold'],['商 场 入 口',blue,'clothes'],['云朵影巢酒店',0x2a2f38]]},
+  {west:-441,east:-421,front:503.5,depth:10.5,height:5.65,wall:0xcabba7,style:'pavilion',steps:4,shops:[
+    ['好想来 品牌零食',red,'food'],['好想来 品牌零食',red,'food']]},
+  {west:-454,east:-441,front:503.5,depth:10.5,height:5.65,wall:0xcabba7,style:'pavilion',steps:4,shops:[
+    ['壹顿粥',0x3a2a28,'food']]},
   {west:-575,east:-458,front:493,depth:53,height:25.2,wall:0xc9baa8,style:'stone',steps:3,shops:[
     ['中国移动  5G',blue,'phone'],['联德手机',0xe9bc54,'phone'],['vivo',coal,'phone'],['八方通讯',coal,'phone'],['中国移动',0x18347b,'phone'],['HONOR',0x4f4843,'phone'],['oppo',0x414642,'phone'],['HUAWEI',coal,'phone'],['客 房',0x382f2b]]},
   {west:-445,east:-385,front:553,south:true,depth:37,height:15.2,wall:0xd8d0bf,style:'arcade',shops:[
@@ -33,11 +38,11 @@ export const square:Block[]=[
 
 // 0005 02:42–05:54. The purple Huayu board is ACROSS Market Street (05:36–05:48).
 export const westGate:Block[]=[
-  {west:-651,east:-604,front:503,depth:24,height:16.1,wall:0xeee9dd,style:'band',steps:1,shops:[
+  {west:-651,east:-604,front:503,depth:16.5,height:16.1,wall:0xeee9dd,style:'band',steps:2,shops:[
     ['小米之家',paper,'phone'],['联德手机连锁',0xe9bc54,'phone'],['',coal,'phone'],['',red]]},
   {west:-708,east:-653,front:506,depth:17,height:11.3,wall:0xd4c3ac,style:'market',steps:3,shops:[
     ['5元3件',red],['2元优品',paper],['香甜糯  中国好栗子',tea,'food'],['',0x95252f,'food'],['',blue],['',0x94606a,'clothes']]},
-  {west:-742,east:-710,front:503,depth:23,height:14.5,wall:0xe8decf,style:'band',shops:[
+  {west:-742,east:-710,front:503,depth:23,height:14.5,wall:0xe8decf,style:'band',steps:4,shops:[
     ['阳光名酒行',paper,'food'],['',0x97ad45],['',0x283746]]},
   {west:-650,east:-605,front:552,south:true,depth:29,height:19,wall:0xd5d3c6,style:'band',shops:[
     ['',0x13754b,'post'],['',0x13754b,'post'],['',0x13754b,'post']]},
@@ -46,13 +51,14 @@ export const westGate:Block[]=[
 ];
 
 // 0005 05:54–08:06 & 0010 facing back east. Leave the central market alley open.
+// Seated on natural lower ground below the rising Fuqi Bridge approach ramp.
 export const market:Block[]=[
   {west:-808,east:-766,front:498,roofAC:true,depth:20,height:9.3,wall:0xe2d6c6,style:'market',shops:[
-    ['车 业',red],['金亿恋珠宝',0x337c76,'gold'],['电子配匙',0x763f36],['黄金加工',0x76222a,'gold']]},
+    ['车 业',red],['金亿恋珠宝',0x337c76,'gold'],['电子配匙',0x763f36],['金亿恋珠宝 · 黄金加工',0x76222a,'gold']]},
   {west:-876,east:-822,front:496,roofAC:true,depth:28,height:10.2,wall:0xcdad63,style:'market',shops:[
     ['千禧家纺',paper],['',blue],['海王健康医药',paper],['齐鲁办公',0x47566d],['',0x722628]]},
   {west:-917,east:-880,front:494,depth:15,height:7.9,wall:0xe2d7bf,style:'band',shops:[
     ['',0x325885],['',red],['',0x784a37]]},
-  {west:-918,east:-842,front:552,south:true,depth:21,height:11.7,wall:0xd7cdc0,style:'market',shops:[
+  {west:-900,east:-842,front:552,south:true,depth:21,height:11.7,wall:0xd7cdc0,style:'market',shops:[
     ['',blue],['',red],['',paper],['',0x88363b],['',0x24594d]]},
 ];

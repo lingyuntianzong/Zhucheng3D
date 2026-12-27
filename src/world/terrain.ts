@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { bankCut, bankOffset } from './fuqiPassage';
+import {
+  bankCut,
+  bankOffset,
+  FUQI_CORRIDOR_EAST,
+  FUQI_CORRIDOR_WEST,
+  fuqiDeckElevation,
+  fuqiNorthWallZ,
+  fuqiSouthWallZ,
+} from './fuqiPassage';
 import { WorldManifest } from '../types/world';
 
 export interface ElevationGridData {
@@ -205,6 +213,10 @@ export class TerrainElevationField {
   /** C1-continuous cross-river bridge deck arches spanning Weihe, Fuqi & Nanhu valleys */
   private readonly bridges: BridgeElevationZone[] = [];
 
+  /** Cached east/west natural ground anchors for the elevated Renmin West Rd + Fuqi Bridge corridor */
+  private fuqiEastY = -3.02;
+  private fuqiWestY = -1.05;
+
   /** Registered GIS water polygons (for unified water levels & riverbed carving) */
   private readonly waterPolys: WaterPolyZone[] = [];
 
@@ -323,7 +335,7 @@ export class TerrainElevationField {
       [-57.6, 172.3, 82, 145], // Chaoran Tai & forecourt plaza
       [-360.2, 533.4, 108, 170], // Heping Street commercial crossroads
       [-78.0, 505.0, 105, 175], // City Hall + Renmin East Road main frontage
-      [-810.0, 568.0, 115, 180], // Daguanyuan Blocks A & B (clear of Fuqi River at x=-1016)
+      [-808.0, 628.0, 66, 108], // Daguanyuan Blocks A & B south of Renmin W Rd (preserves valley drop to Fuqi River!)
       [260.0, 1045.0, 160, 235], // Shiyan Middle School (full 196x226m campus + poplars)
       [912.0, 475.0, 132, 200], // Fanhua Middle School (full campus + north track)
       [1202.3, 2566.1, 90, 165], // Fengxiang Lakeside upper residential terrace (hill slopes naturally to lake!)
@@ -405,8 +417,11 @@ export class TerrainElevationField {
     // 2. Flagship Heping North St Multi-Span Arch Bridge (和平北街跨潍河拱桥, zhuchengMuseum.ts!)
     this.addSpanBridge(-668.0, -2562.0, -462.0, -2207.0, 21.5, 1.6, 2.2);
 
-    // 3. Flagship Renmin West Rd Fuqi River Bridge (人民西路扶淇河大桥, daguanyuan.ts!)
-    this.addSpanBridge(-1107.0, 520.6, -925.0, 527.2, 18.5, 1.0, 1.8);
+    // 3. Flagship Renmin West Rd Fuqi River Bridge & elevated Market St approach
+    //    Handled by the dedicated C1 Hermite corridor profile (x in [-1170, -762]) so flanking
+    //    market buildings remain down at natural valley elevation behind solid retaining walls!
+    this.fuqiEastY = this.getLandHeight(FUQI_CORRIDOR_EAST, 527.8);
+    this.fuqiWestY = this.getLandHeight(FUQI_CORRIDOR_WEST, 520.0);
 
     // 4. City-wide major OSM cross-river bridges (eliminates all 12+ previously submerged bridge roads!)
     this.addSpanBridge(-299.0, 2457.0, -160.0, 2444.0, 19.0, 1.4, 1.8); // 南湖大桥
@@ -485,6 +500,11 @@ export class TerrainElevationField {
 
   /** Return true if (x, z) lies on a registered elevated bridge deck */
   isOnBridge(x: number, z: number): boolean {
+    if (x >= -1107 && x <= -925) {
+      const nz = fuqiNorthWallZ(x);
+      const sz = fuqiSouthWallZ(x);
+      if (z >= nz - 0.5 && z <= sz + 0.5) return true;
+    }
     for (let i = 0; i < this.bridges.length; i++) {
       const b = this.bridges[i];
       const dx = x - b.cx;
@@ -505,6 +525,28 @@ export class TerrainElevationField {
   getHeight(x: number, z: number): number {
     if (!this.data) return 0;
     let h = this.getLandHeight(x, z);
+
+    // Dedicated elevated viaduct approach + arched deck for Renmin West Rd / Fuqi River Bridge.
+    // Crisp 0.95 m lateral transition outside the north/south balustrades keeps market shops on lower land.
+    if (x >= FUQI_CORRIDOR_WEST && x <= FUQI_CORRIDOR_EAST) {
+      const nz = fuqiNorthWallZ(x);
+      const sz = fuqiSouthWallZ(x);
+      if (z >= nz - 1.15 && z <= sz + 1.15) {
+        const deckH = fuqiDeckElevation(x, this.fuqiEastY, this.fuqiWestY);
+        if (deckH > h) {
+          let latWeight = 1.0;
+          if (z < nz - 0.12) {
+            const lt = Math.min(1, (nz - 0.12 - z) / 0.95);
+            latWeight = 1.0 - lt * lt * (3 - 2 * lt);
+          } else if (z > sz + 0.12) {
+            const lt = Math.min(1, (z - (sz + 0.12)) / 0.95);
+            latWeight = 1.0 - lt * lt * (3 - 2 * lt);
+          }
+          const blended = h * (1 - latWeight) + deckH * latWeight;
+          if (blended > h) h = blended;
+        }
+      }
+    }
 
     for (let i = 0; i < this.bridges.length; i++) {
       const b = this.bridges[i];
@@ -545,7 +587,9 @@ export class TerrainElevationField {
   // On the ramp the lower road is the only surface, even at the lip of the cut.
   onBankRoad(x: number, z: number, y: number): boolean {
     if (bankOffset(x,z) >= 8.5 || bankCut(x,z) <= 0) return false;
-    return Math.abs(z-(x < -1000 ? 522 : 526)) > 22 || y < this.getHeight(x,z)-1.15;
+    const underDeck = x >= FUQI_CORRIDOR_WEST && x <= FUQI_CORRIDOR_EAST
+      && z >= fuqiNorthWallZ(x) - 0.15 && z <= fuqiSouthWallZ(x) + 0.15;
+    return !underDeck || y < this.getHeight(x,z) - 1.15;
   }
 
   getSupportHeight(x: number, z: number, y: number): number {

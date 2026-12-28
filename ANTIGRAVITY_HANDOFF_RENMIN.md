@@ -2,6 +2,12 @@
 
 当前分支 `feature/renmin-continuous-city`，基准 `ddde491`，工作树还含多处未提交的既有工程。以下记录优先于旧接入建议。市政府模型已经默认挂载，和平街与大观园分别持有沿街街区和扶淇河桥。不要重复注册。所有 Chrome WebGL 验证串行执行。
 
+## R28–R30 · 博物馆、和平北街拱桥、潍河公园西岸
+
+- 既有 R1–27 已推送至 feature/renmin-continuous-city。开发服务器 5173，入口见 src/landmarks/renmin/README.md。river.ts 与 north.ts 共享 Kit 和车碰撞，桥栏在 zhuchengMuseum.ts。保留现有主馆、广场西侧名人馆与南厅首层及远处人工半岛。资料和推演边界见 docs/manual-landmark-evidence.md。
+- 初次全程卡在 z=-1750，东侧店排后退后，node scripts/verify_river.mjs 5173 通过。人民路经广场折返回和平街、过桥、沿石桩到西岸连续 4336.77 m，直行至潍河左路 3700.96 m，北门支线 225.99 m。双向驾驶到 z=-2660 净位移 3161.08 / 3161.14 m。固定步长，未测实时帧率。生产构建 artifacts/river/build-r30 通过，有大分块警告。移动店排后的核对簿已重建，6002 条、246 区块双模式通过。
+- 本地 artifacts/river/route30.txt 为记录。R29 入口截图早于最后一次铺装、店排及桥栏调整。下一步优先沿红星路向北环路核对，并重拍生产版。原片、调查档案和生成物不在提交范围。
+
 ## R26–R27 · 从人民路沿和平街北行，穿过密州路
 
 - 沿用 city_hall 模块一次挂载 `heping_beiguan_mizhou`。从 `/?street=renmin&stop=north&view=follow` 驶入北行线，步行入口换 view=walk_fp，stop 可用 beiguan、fanrong、huayang、liqun、plaza、mizhou、grove、hutong、tiles。入口列表和路网插值分别在 install.ts、src/world/hepingRoad.ts。

@@ -93,3 +93,5 @@ console.log(drives.length, drives.filter(r => r.failed));
 - 普通楼：原始 GIS 6,002 栋，屏蔽地标范围内重叠代理后 5,900 栋。离线检查 5,739 栋有程序化首层（4,312 栋补全楼和 1,427 栋 OSM 楼），161 栋因边界、净空等约束保持封闭。全量是离线门轴检查，浏览器仅抽查矩形楼、六阶 OSM 楼和跨块五边形楼。不能视为全城逐栋实景复原。
 - 本机截图存放在忽略目录 `artifacts/road05/qa/`，`renmin-street.jpg` 为街景阶段画面（早于车流升级），`taxi-heping.jpg` 与 `cafe-walk.jpg` 为车流升级后的画面。原片与本机派生图不随 Git 提交，运行游戏不依赖这些文件。
 - `8113b9b` 最终生产构建复测：6 个带名室内与 3 栋普通样楼均双向进出成功。书咖另从门内 3.51 m 走到门外 6.37 m，人物落地且房间标签已清空。TypeScript 与 Vite 构建通过，保留两个 JS 分块大于 500 kB 的体积警告。
+
+和平街北段经过博物馆和拱桥后进入潍河公园西岸。使用 `/?street=renmin&stop=museum&view=walk_fp`，stop 也可选 yards、estate、portico、arch、leftbank、shore、sail。启动开发服务器后执行 `node scripts/verify_river.mjs 5173`，单浏览器实测含广场折返的步行路线、直行路线、北门支线与双向驾驶。只测试角色物理，不统计实时帧率。

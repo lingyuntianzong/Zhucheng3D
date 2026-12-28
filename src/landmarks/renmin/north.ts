@@ -1,3 +1,4 @@
+import {riverBoxes,riverMasks,riverDistrict} from './river';
 import * as T from 'three';
 import type {AnchorSpec,BuildingTuple} from '../../types/world';
 import {terrainField} from '../../world/terrain';
@@ -65,11 +66,12 @@ const hotel=[[-291,-594,15,60,16.01],[-319,-615,29,22,11],[-307,-580,16,28,8]];
 const offices=[[-196,-839,35,14,44.25],[-142,-779,38,14,28]];
 const solids=[...mall,...hotel,...offices,...rows.map(([,x,z,w,d,n])=>[x,z,w,d,n*3.1])];
 export const northMasks=[
+  ...riverMasks,
   ...[[-169.4,-1094],[-366.7,-788.4],[-307.1,-600.1],[-173.4,-814.4],[-446.6,-83.6]].map(([x,z])=>({x,z,radius:4})),
   ...Array.from({length:65},(_,i)=>{const z=239-25*i;return {x:hepingX(z)-6,z,radius:28}}),
   ...solids.map(([x,z])=>({x,z,radius:6}))
 ];
-export const northBoxes:BuildingTuple[]=[];
+export const northBoxes:BuildingTuple[]=[...riverBoxes];
 for(const [x,z,w,d,h] of solids){
   const a=Math.ceil(w/21),b=Math.ceil(d/21);
   for(let i=0;i<a;i++)for(let j=0;j<b;j++)
@@ -207,9 +209,9 @@ function frontage(k:Kit){
 function streets(k:Kit){
   for(const s of [-1,1]){
     const edge=(z:number)=>hepingX(z,s>0)+s*6.18;
-    for(let z=261;z>=-1382;z-=2){
+    for(let z=261;z>=-2166;z-=2){
       const x=edge(z), angle=Math.atan((edge(z+1)-edge(z-1))/2);
-      if(Math.abs(z-224)<8||Math.abs(z+336)<79||Math.abs(z+171)<6||Math.abs(z+935)<40)continue;
+      if(Math.abs(z+1399)<8||Math.abs(z+1743)<10||Math.abs(z+1902)<9||Math.abs(z-224)<8||Math.abs(z+336)<79||Math.abs(z+171)<6||Math.abs(z+935)<40)continue;
       const ramp=[-1230,120,15,-27,-78,-181,-465,-549,-594,-648,-709,-805,-875].some(a=>Math.abs(z-a)<5);
       const level=ramp?.065:.15;
       k.box(0xbab6ab,x+s*3.2,level-.15,z,6.4,.30,2.04,'box',angle);
@@ -303,7 +305,7 @@ export function buildNorth(anchor:AnchorSpec,parent:Kit){
   mall.forEach(r=>landmark(k,r,'mall'));
   hotel.forEach(r=>landmark(k,r,'hotel'));
   offices.forEach(r=>landmark(k,r,'office'));
-  streets(k);frontage(k);courtyards(k);grove(k);
+  streets(k);frontage(k);courtyards(k);grove(k);riverDistrict(k);
   return k.finish();
 }
 
@@ -325,6 +327,10 @@ for(const s of [-1,1]){
     house(s*29,v,10,14,i%3===0?9.4:6.5,true);
   }
 }
+
+// Dense red-tile strip east of the workshops.
+for(let i=0;i<8;i++)for(let j=0;j<4;j++)
+  house(112+j*57,-317+16*i,48,8,3.4+(i%3)*.18);
 
 function courtyards(k:Kit){
   const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tilt);

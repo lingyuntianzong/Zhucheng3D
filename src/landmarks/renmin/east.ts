@@ -86,24 +86,27 @@ export function panels(k:Kit) {
   }
 }
 
-export function block(k:Kit,[kind,x,z,w,d,n,front=0,names=[]]:Wing) {
+export function block(k:Kit,[kind,x,z,w,d,n,front=0,names=[]]:Wing,angle=0) {
   const high=kind==='tower',court=kind==='court',bank=kind==='bank',mall=kind==='mall';
   const level=mall?4.46:bank?3.75:kind==='base'?3.9:3.08;
   const lobby=front&&!mall&&!bank?1.25:0,h=n*level+lobby;
   const base=terrainField.getHeight(x,z);
-  const pos=(u:number,y:number,v:number):[number,number,number]=>
-    [x+u,y+base-terrainField.getHeight(x+u,z+v),z+v];
+  const c=Math.cos(angle),sine=Math.sin(angle);
+  const pos=(u:number,y:number,v:number):[number,number,number]=>{
+      const px=x+c*u+sine*v,pz=z+c*v-sine*u;
+      return [px,y+base-terrainField.getHeight(px,pz),pz];
+    };
   const box=(color:number,u:number,y:number,v:number,a:number,b:number,c:number,key='trim')=>
-    k.put(key,color,pos(u,y,v),[a,b,c]);
+    k.put(key,color,pos(u,y,v),[a,b,c],angle);
   const wall=court?0xd68d64:high?k.pick([0xdcc7ae,0xe6d9c3,0xc4b3a1]):mall?0xb9afa0:bank?0xf4f2e9:kind==='school'?0xe5b995:0xd9dbd6;
   box(wall,0,h/2-1,0,w,h+2,d,'box');
   box(iron,0,h+.08,0,w+.55,.19,d+.55);
   box(ivory,0,h-.19,0,w+.92,.34,d+.92);
   box(high?0x755b50:0x8f8880,0,.44,0,w+.2,1.05,d+.2);
-  k.shade(x,z,.12,w+9,d+7);
+  k.shade(x,z,.12,w+9,d+7,angle);
   for(const face of [1,-1,2,-2]){
     const side=Math.abs(face)===2,s=Math.sign(face),span=side?d:w;
-    const yaw=side?s*Math.PI/2:s===1?0:Math.PI;
+    const yaw=angle+(side?s*Math.PI/2:s===1?0:Math.PI);
     const pt=(u:number,y:number,v:number)=>side?pos(s*(w/2+v),y,-u*s):pos(u*s,y,s*(d/2+v));
     const trim=(c:number,u:number,y:number,v:number,a:number,b:number,l:number,key='trim')=>
       k.put(key,c,pt(u,y,v),[a,b,l],yaw);
@@ -176,7 +179,7 @@ export function block(k:Kit,[kind,x,z,w,d,n,front=0,names=[]]:Wing) {
   if(court||kind==='tile'&&d<20) {
     const slope=Math.atan(3.6/d);
     for(const s of [-1,1]) k.put('trim',court?0x89483b:0xa45240,pos(0,h+1,s*d/4),
-      [w+.82,.32,(d/2+.5)/Math.cos(slope)],new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),s*slope));
+      [w+.82,.32,(d/2+.5)/Math.cos(slope)],new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),s*slope)));
     box(0x874337,0,h+1.96,0,w+.8,.29,.45);
     for(let u=4-w/2;u<w/2-1;u+=5.3){
       box(0x355267,u,h+1.62,1.9,1.94,.31,1.69);
@@ -185,7 +188,7 @@ export function block(k:Kit,[kind,x,z,w,d,n,front=0,names=[]]:Wing) {
     if(court)for(let u=6-w/2;u<w/2-2;u+=13){
       box(ivory,u,h+.35,d/2-.69,5.6,.95,1.9);
       for(const s of [-1,1]) k.put('trim',ivory,pos(u+s*1.47,h+1.48,d/2+.2),[3.32,.29,.5],
-        new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-s*.46));
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-s*.46)));
     }
   } else if(high||mall){
     for(let u=8-w/2;u<w/2-2;u+=17) {

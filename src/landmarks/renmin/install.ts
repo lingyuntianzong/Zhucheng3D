@@ -5,6 +5,14 @@ import { laneZ } from '../../world/renminRoad';
 // Only in the optional street link. Keep the original landmarks and their
 // normal spawns untouched. Foot views include the courtyards and south alley.
 const northStops=[
+  {id:'yards',x:-277,z:-1460,yaw:-1.36},
+  {id:'estate',x:-312,z:-1699,yaw:1.26},
+  {id:'museum',x:-482,z:-1855,yaw:.126},
+  {id:'portico',x:-506,z:-2041,yaw:-3.02},
+  {id:'arch',x:-466,z:-2248,yaw:.53},
+  {id:'leftbank',x:-625,z:-2625,yaw:-.88},
+  {id:'shore',x:-411,z:-2922,yaw:-1.44},
+  {id:'sail',x:-373,z:-3052,yaw:-1.98},
   {id:'north',x:-345,z:501,yaw:-.096},
   {id:'beiguan',x:-311,z:216,yaw:-1.52},
   {id:'fanrong',x:-269,z:-308,yaw:.76},
@@ -51,9 +59,9 @@ export function installRenmin(manifest: WorldManifest, stopId?:string|null) {
   const parent=manifest.anchors.find(a=>a.id===stop.anchor);
   if(!parent)return;
   if(northStops.includes(stop)){
-    const z=stop.z;
+    const z=Math.max(-2603,stop.z);
     return {foot:stop,anchor:{...parent,spawn:{
-      x:hepingX(z),z,yaw:Math.atan(hepingX(z)-hepingX(z-1)),roadName:'和平街',
+      x:hepingX(z),z,yaw:Math.atan(hepingX(z)-hepingX(z-1)),roadName:z<-2206?'和平北街':'和平街',
     }}};
   }
   const x=stop.x;

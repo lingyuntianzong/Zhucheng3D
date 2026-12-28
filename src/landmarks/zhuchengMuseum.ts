@@ -354,6 +354,20 @@ export const zhuchengMuseumLandmark: LandmarkModule = {
     // Continuous terrain/arch-conforming concrete deck fascia edge beams & carved pale-stone balustrade railings
     const railPostCount = 72;
     const postInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 1.18, 0.34), railStoneMat, railPostCount * 2);
+    const slab = new THREE.Shape();
+    const halfBay = brLen*.49/(railPostCount-1);
+    slab.moveTo(-halfBay,0);slab.lineTo(halfBay,0);
+    slab.lineTo(halfBay,.76);slab.lineTo(-halfBay,.76);slab.closePath();
+    for(let i=-2;i<=2;i++){
+      const hole=new THREE.Path();
+      for(let j=0;j<16;j++){
+        const a=-j*Math.PI/8, x=i*1.04+.39*Math.cos(a), y=.38+.245*Math.sin(a);
+        if(j===0)hole.moveTo(x,y);else hole.lineTo(x,y);
+      }
+      hole.closePath();slab.holes.push(hole);
+    }
+    const panelGeo=new THREE.ExtrudeGeometry(slab,{depth:.16,bevelEnabled:false}).translate(0,0,-.08);
+    const capGeo=new THREE.BoxGeometry(.43,.15,.45);
     let rpi = 0;
 
     for (const side of [-1, 1]) {
@@ -389,19 +403,26 @@ export const zhuchengMuseumLandmark: LandmarkModule = {
         railStoneMat,
         { castShadow: true },
       );
-      const midRail = buildConformingBoxStrip(
-        -brLen * 0.5,
-        brLen * 0.5,
-        brSegs,
-        0.14,
-        0.56,
-        railZ,
-        0.62,
-        brToWorld,
-        evalBrY,
-        railStoneMat,
-      );
-      bridge.add(topRail, midRail);
+      bridge.add(topRail);
+      // The sunny bridge photos show daylight through oval openings.
+      // One inclined panel per bay, with a continuous cap and stone feet.
+      const pitch = brLen * .98 / (railPostCount - 1);
+      const panels = new THREE.InstancedMesh(panelGeo,railStoneMat,railPostCount-1);
+      const caps = new THREE.InstancedMesh(capGeo,railStoneMat,railPostCount);
+      for(let i=0;i<railPostCount;i++){
+        const px=-brLen*.49+i*pitch;
+        dummy.position.set(px,brY(px,railZ)+1.24,railZ);
+        dummy.rotation.set(0,0,0);
+        dummy.updateMatrix();
+        caps.setMatrixAt(i,dummy.matrix);
+        if(i===railPostCount-1)break;
+        const y0=brY(px,railZ), y1=brY(px+pitch,railZ);
+        dummy.position.set(px+pitch/2,(y0+y1)/2+.11,railZ);
+        dummy.rotation.z=Math.atan2(y1-y0,pitch);
+        dummy.updateMatrix();
+        panels.setMatrixAt(i,dummy.matrix);
+      }
+      bridge.add(panels,caps);
 
       for (let i = 0; i < railPostCount; i++) {
         const px = -brLen * 0.49 + (i / (railPostCount - 1)) * (brLen * 0.98);

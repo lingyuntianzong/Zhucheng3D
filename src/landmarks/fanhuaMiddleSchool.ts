@@ -90,15 +90,15 @@ export const fanhuaMiddleSchoolLandmark: LandmarkModule = {
     apron.receiveShadow = true;
     root.add(apron);
 
-    // ---------------- 2. Signature Warm Terracotta-Salmon 4-Story "立德楼" (IMG_20240628_184619.jpg!) ----------------
-    // Placed right at OSM (888, 512) facing south (+Z) toward the main gate!
+    // ---------------- 2. Signature Warm Terracotta-Salmon 5-Story "立德楼" (IMG_20240628_184619.jpg!) ----------------
+    // Placed right at OSM (888, 512) facing south (+Z) toward the main gate — verified 5F x 8 wide bays!
     const [ldX, ldZ] = toLocal(888, 512);
     const ldY = landY(888, 512);
     const lideW = 50;
-    const lideH = 15.6;
+    const lideH = 16.2;
     const lideD = 18;
-    const lideF = createLandmarkFacadeMaterial('#dc8966', '#4c657a', 4, 12);
-    const lideS = createLandmarkFacadeMaterial('#dc8966', '#4c657a', 4, 4);
+    const lideF = createLandmarkFacadeMaterial('#dc8966', '#4c657a', 5, 8);
+    const lideS = createLandmarkFacadeMaterial('#dc8966', '#4c657a', 5, 4);
     facades.push(lideF, lideS);
 
     const lideBody = new THREE.Mesh(
@@ -110,6 +110,15 @@ export const fanhuaMiddleSchoolLandmark: LandmarkModule = {
     lideBody.receiveShadow = true;
     root.add(lideBody);
     addFoundationSkirt(root, ldX, ldZ, lideW + 0.4, lideD + 0.4, 1.8, stoneMat, ldY + 0.04);
+
+    // 9 projecting coral-salmon vertical pilasters framing the 8 wide double-window bays (IMG_20240628_184619.jpg)
+    for (let i = 0; i <= 8; i++) {
+      const px = ldX - lideW * 0.5 + (i / 8) * lideW;
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.68, lideH + 0.15, 0.42), salmonTrimMat);
+      pilaster.position.set(px, ldY + lideH * 0.5, ldZ + lideD * 0.5 + 0.14);
+      pilaster.castShadow = true;
+      root.add(pilaster);
+    }
 
     // Crisp horizontal salmon roof parapet & recessed stone entrance portico
     const lideCap = new THREE.Mesh(new THREE.BoxGeometry(lideW + 0.8, 1.1, lideD + 0.8), salmonTrimMat);

@@ -29,20 +29,20 @@ export interface PresetConfig {
 
 const PRESETS: Record<LightingPreset, PresetConfig> = {
   sunny: {
-    skyTop: 0x3b8ed9,
-    skyHorizon: 0xd4ecfc,
+    skyTop: 0x7a9fd0,
+    skyHorizon: 0xf4e7d8,
     skyBottom: 0xe8efe8,
     cloudColor: 0xffffff,
-    cloudShadow: 0xbcd4eb,
+    cloudShadow: 0xc2cde0,
     cloudOpacity: 0.72,
     starIntensity: 0.0,
-    sunColor: 0xfff6e5,
+    sunColor: 0xffe4bc,
     sunIntensity: 1.95,
-    sunPos: [240, 310, 150],
-    hemiSky: 0xc2e4ff,
-    hemiGround: 0xd4cab8,
+    sunPos: [210, 185, 165],
+    hemiSky: 0xcfe0ff,
+    hemiGround: 0xd9c3a0,
     hemiIntensity: 0.96,
-    fogColor: 0xd7ecfb,
+    fogColor: 0xe6dfe6,
     fogNear: 620,
     fogFar: 2600,
     exposure: 1.06,
@@ -64,7 +64,7 @@ const PRESETS: Record<LightingPreset, PresetConfig> = {
     starIntensity: 0.05,
     sunColor: 0xffd291,
     sunIntensity: 1.92,
-    sunPos: [310, 74, -180],
+    sunPos: [-320, 72, 45],
     hemiSky: 0xffdfb8,
     hemiGround: 0x766c6d,
     hemiIntensity: 0.92,
@@ -106,6 +106,17 @@ const PRESETS: Record<LightingPreset, PresetConfig> = {
   },
 };
 
+// DJI 0004 / 0010 filenames indicate 15:43–15:56 local time on Aug 31.
+// Approximate late-afternoon sun at 36°N, 119.4°E (+X east, +Z south).
+// Only the explicit street route uses this daylight. Colours are visual estimates.
+export const renminAfternoon: PresetConfig = {
+  ...PRESETS.sunny,
+  skyTop:0x6196d8, skyHorizon:0xe9f2fa, cloudShadow:0xc2d3e5,
+  cloudOpacity:.94, sunPos:[-263,170,65], sunColor:0xfff2de,
+  hemiSky:0xd7e6fc, hemiGround:0xd2c7b3, hemiIntensity:1.11,
+  fogColor:0xcadce7, fogNear:295, fogFar:2050,
+};
+
 export class LightingSystem {
   readonly sunLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
@@ -117,6 +128,7 @@ export class LightingSystem {
     uCloudColor: { value: THREE.Color };
     uCloudShadow: { value: THREE.Color };
     uCloudOpacity: { value: number };
+    uAfternoon: { value: boolean };
     uStarIntensity: { value: number };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
@@ -126,7 +138,7 @@ export class LightingSystem {
   private readonly scene: THREE.Scene;
   private readonly renderer: THREE.WebGLRenderer;
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, private readonly daylight=PRESETS.sunny) {
     this.scene = scene;
     this.renderer = renderer;
 
@@ -147,7 +159,7 @@ export class LightingSystem {
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    const p0 = PRESETS.sunny;
+    const p0 = this.daylight;
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color(p0.skyTop) },
       uHorizonColor: { value: new THREE.Color(p0.skyHorizon) },
@@ -155,6 +167,7 @@ export class LightingSystem {
       uCloudColor: { value: new THREE.Color(p0.cloudColor) },
       uCloudShadow: { value: new THREE.Color(p0.cloudShadow) },
       uCloudOpacity: { value: p0.cloudOpacity },
+      uAfternoon: { value: p0===renminAfternoon },
       uStarIntensity: { value: p0.starIntensity },
       uSunDir: { value: new THREE.Vector3(...p0.sunPos).normalize() },
       uSunColor: { value: new THREE.Color(p0.sunColor) },
@@ -181,6 +194,7 @@ export class LightingSystem {
         uniform vec3 uCloudColor;
         uniform vec3 uCloudShadow;
         uniform float uCloudOpacity;
+        uniform bool uAfternoon;
         uniform float uStarIntensity;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
@@ -236,7 +250,13 @@ export class LightingSystem {
             float n = fbm(uv);
             float n2 = fbm(uv * 2.2 - vec2(uTime * 0.005, 0.0));
             float cloudMask = smoothstep(0.47, 0.78, n * 0.75 + n2 * 0.25);
-            float horizonFade = smoothstep(0.03, 0.22, h) * smoothstep(0.95, 0.35, h);
+            float horizonFade = smoothstep(0.03, 0.22, h) * (1.0-smoothstep(0.35, 0.95, h));
+            if(uAfternoon) {
+              // Broken lower bank of cumulus above the river in 0010.
+              float edge=fbm(uv*5.6+vec2(uTime*.013,0.));
+              cloudMask=smoothstep(.425,.635,.62*n+.24*n2+.14*edge);
+              horizonFade=smoothstep(.025,.105,h)*(1.-smoothstep(.27,.74,h));
+            }
             float alpha = cloudMask * horizonFade * uCloudOpacity;
             float sunLit = clamp(0.45 + pow(sunAmt, 3.0) * 0.65 + (n2 - 0.5) * 0.35, 0.0, 1.0);
             vec3 cCol = mix(uCloudShadow, uCloudColor, sunLit);
@@ -270,7 +290,7 @@ export class LightingSystem {
   }
 
   getConfig(): PresetConfig {
-    return PRESETS[this.currentPreset];
+    return this.currentPreset==='sunny' ? this.daylight : PRESETS[this.currentPreset];
   }
 
   getSunDirection(): THREE.Vector3 {
@@ -279,7 +299,8 @@ export class LightingSystem {
 
   applyPreset(preset: LightingPreset): PresetConfig {
     this.currentPreset = preset;
-    const cfg = PRESETS[preset];
+    const cfg = this.getConfig();
+    this.skyUniforms.uAfternoon.value=cfg===renminAfternoon;
 
     this.skyUniforms.uTopColor.value.setHex(cfg.skyTop);
     this.skyUniforms.uHorizonColor.value.setHex(cfg.skyHorizon);
@@ -318,7 +339,7 @@ export class LightingSystem {
 
   /** Keep shadow frustum and sky dome centered on the player/camera anchor */
   followTarget(x: number, z: number): void {
-    const cfg = PRESETS[this.currentPreset];
+    const cfg = this.getConfig();
     this.skyMesh.position.set(x, 0, z);
     const snap = 2.0;
     const sx = Math.round(x / snap) * snap;

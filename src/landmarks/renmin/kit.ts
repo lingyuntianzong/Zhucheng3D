@@ -33,6 +33,22 @@ export class Kit {
     this.define('bulb', new T.SphereGeometry(1, 10, 7), this.lamps, false);
     this.define('stone', new T.DodecahedronGeometry(1), matte);
   }
+  // Ground contact survives when the sun shadow map moves away from the street.
+  // A single instanced radial falloff per section, no depth writes or collision.
+  shade(x:number,z:number,y:number,w:number,d:number,yaw=0) {
+    if(!this.batches.has('contact')) {
+      const c=document.createElement('canvas'); c.width=c.height=64;
+      const g=c.getContext('2d')!;
+      const a=g.createRadialGradient(32,32,0,32,32,32);
+      a.addColorStop(0,'rgba(30,22,20,.68)');
+      a.addColorStop(.56,'rgba(30,22,20,.43)');
+      a.addColorStop(1,'rgba(30,22,20,0)');
+      g.fillStyle=a; g.fillRect(0,0,64,64);
+      const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+      this.define('contact',new T.PlaneGeometry().rotateX(-Math.PI/2),mat,false);
+    }
+    this.put('contact',0xffffff,[x,y,z],[w,1,d],yaw);
+  }
   rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
   pick(a: number[]) { return a[Math.floor(this.rand() * a.length)]; }
   define(key: string, geo: T.BufferGeometry, mat: T.Material, casts = true, solid = false) {
@@ -49,6 +65,17 @@ export class Kit {
   }
   box(c: number, x:number, y:number, z:number, w:number, h:number, d:number, key='trim', yaw=0) {
     this.put(key, c, [x,y,z], [w,h,d], yaw);
+  }
+  // The .62 m body probe can pass under a thin middle bar as the road
+  // streams in. Use one raycastable panel per bay, spanning the pickets.
+  // Hide the material only. WorldCollision traverses visible objects.
+  divider(x:number,z:number,width:number,rot:number|T.Quaternion=0) {
+    if(!this.batches.has('divider')) {
+      const mat=new T.MeshBasicMaterial();
+      mat.visible=false;
+      this.define('divider',new T.BoxGeometry(),mat,false,true);
+    }
+    this.put('divider',0xffffff,[x,.66,z],[width,.78,.063],rot);
   }
   rod(c: number, a: XYZ, b: XYZ, radius: number, key='rod') {
     const v = new T.Vector3(...b).sub(new T.Vector3(...a));
@@ -124,4 +151,25 @@ export class Kit {
     }
     return this.root;
   }
+}
+
+// Small mottled grey slabs with darker aggregate, diced joints and a 4 m repeat.
+export function paving(random: () => number) {
+  const c = document.createElement('canvas'); c.width = c.height = 768;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#706d68'; g.fillRect(0,0,768,768);
+  for (let i=0; i<8; i++) for (let j=0; j<8; j++) {
+    const v = 168 + Math.floor(random()*11);
+    g.fillStyle = `rgb(${v+2},${v+1},${v})`;
+    g.fillRect(96*i+1,96*j+1,94.7,94.7);
+  }
+  const pixels = g.getImageData(0,0,768,768);
+  for (let i=0;i<pixels.data.length;i+=4) {
+    const grain = (random()-.5)*34 - (random()<.018 ? 41 : 0);
+    for(let j=0;j<3;j++) pixels.data[i+j] += grain;
+  }
+  g.putImageData(pixels,0,0);
+  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(.25,.25); map.anisotropy = 8;
+  return new T.MeshStandardMaterial({map,roughness:.93});
 }

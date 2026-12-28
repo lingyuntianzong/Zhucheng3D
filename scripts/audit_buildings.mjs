@@ -238,7 +238,25 @@ function run(data, {gx,gz}, legacy) {
     }
     const door = doors.get(colliderBoxes[i]) ?? null;
     if (!legacy && door) checkAxis(group, door, `${gx}_${gz}: ${footprintSource(b).osm}`);
-    result.set(b, {bays, door});
+    let original=b;
+    if(!legacy && !data.buildingPolys.includes(b)) {
+      // Retain the packed ID for the ledger, but validate rendered rings and
+      // require the replacement to partition the original footprint exactly.
+      const src=footprintSource(b);
+      assert(['w834854607','w1526298738'].includes(src.osm));
+      original=data.buildingPolys.find(x=>footprintSource(x).osm===src.osm);
+      assert(original && original.h===b.h && !result.has(original));
+      const wing=src.osm==='w1526298738';
+      assert.deepEqual(src.shared,wing?[3]:[1]);
+      assert.deepEqual(b.pts,wing?original.pts:original.pts.filter((_,i)=>i!==2&&i!==3));
+      const other=filteredPolys.find(x=>footprintSource(x).osm===(wing?'w834854607':'w1526298738'));
+      assert(other);
+      if(!wing) {
+        assert.deepEqual(original.pts.slice(1,5),other.pts);
+        assert.deepEqual([b.pts[1],b.pts[2]],[other.pts[0],other.pts[3]]);
+      }
+    }
+    result.set(original, {bays, door});
   }
   if(!legacy) assert.equal(vert,uv?.count??0);
   group.traverse(o => {

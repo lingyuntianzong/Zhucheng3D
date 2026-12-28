@@ -34,11 +34,36 @@ const summer = [0x6d963d,0x86a948,0x548343,0x618e42,0x9ebd55];
 const lower = [0x395f37,0x47773b,0x537e31,0x618c43];
 const needles = [0x244d3c,0x345942,0x386544,0x456941];
 const bark = 0x604c3f;
-export function avenue(k:Kit,x:number,z:number,s:number, compact=false) {
+// 0004 00:16–52. The lower trunks retain a patchy grey wash, with
+// fissures continuing up the fork. Separate seed keeps crown layout stable.
+function avenueBark(k:Kit) {
+  const canvas=document.createElement('canvas');
+  canvas.width=256; canvas.height=384;
+  const g=canvas.getContext('2d')!;
+  let seed=412;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
+  g.fillStyle='#96928c';g.fillRect(0,0,256,384);
+  for(let i=0;i<3400;i++) {
+    const x=random()*256, y=random()*384, len=3+random()*39;
+    g.strokeStyle=random()<.5?'rgba(54,49,42,.48)':'rgba(220,213,199,.53)';
+    g.lineWidth=.6+random()*2.7;
+    g.beginPath();g.moveTo(x,y);
+    g.lineTo(x+random()*5-2.5,y+len*.6);g.lineTo(x+random()*5-2.5,y+len);g.stroke();
+  }
+  for(let i=0;i<9500;i++) {
+    g.fillStyle=i%2?'#645f59':'#d1ccc4';
+    g.fillRect(random()*256,random()*384,1+random(),1+random()*3);
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  k.define('gate_bark',new T.CylinderGeometry(1,1,1,8),
+    new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.012,roughness:1}),true,true);
+}
+export function avenue(k:Kit,x:number,z:number,s:number, compact=false, festive?:Kit) {
   const lean = (k.rand()-.5)*.6;
   const joint: XYZ = [x+lean,3.75*s,z-.1];
-  k.rod(0xe4e1cf,[x,.08,z],[x,1.36,z],.214*s,'pole');
-  k.rod(bark,[x,1.34,z],joint,.199*s,'pole');
+  const trunk=festive?'gate_bark':'pole';
+  k.rod(festive?0xe3e1df:0xe4e1cf,[x,.08,z],[x,1.36,z],.214*s,trunk);
+  k.rod(festive?0xafa49c:bark,[x,1.34,z],joint,.199*s,trunk);
   for(let j=0;j<12;j++) {
     const a=j*2.4, r=.183*s;
     const h=(.4+k.rand()*.57)*(joint[1]-1.34);
@@ -50,6 +75,13 @@ export function avenue(k:Kit,x:number,z:number,s:number, compact=false) {
     const tip: XYZ = [joint[0]+Math.cos(a)*d,(5.6+k.rand()*2.6)*s,z+Math.sin(a)*d];
     const elbow: XYZ = [joint[0]+Math.cos(a)*d*.65,joint[1]+1.15*s,z+Math.sin(a)*d*.62];
     k.rod(bark,joint,elbow,.13*s,'limb'); k.rod(bark,elbow,tip,.086*s,'limb');
+    // Use the actual fork as the hanger so the cord meets a branch.
+    if(festive && i<5) {
+      const [px,py,pz]=elbow;
+      const y=py-.52-festive.rand()*.7, r=.118+festive.rand()*.082;
+      festive.rod(0x625b4d,elbow,[px,y,pz],.009);
+      festive.put('globe',festive.pick([0xffed43,0xffe43a,0xff698e,0xffbe48]),[px,y,pz],[r,r,r]);
+    }
     for(let j=0;j<(compact?3:5);j++) {
       const b=a+j*1.44, r=(.8+k.rand())*s;
       const q: XYZ = [tip[0]+Math.cos(b)*r,tip[1]+(k.rand()*1.8-.36)*s,tip[2]+Math.sin(b)*r];
@@ -60,11 +92,56 @@ export function avenue(k:Kit,x:number,z:number,s:number, compact=false) {
   }
 }
 
-export function landscape(k: Kit) {
+export function landscape(k: Kit, festive:Kit) {
+  avenueBark(k);
+  // The evening photograph looking southeast shows open woven spheres.
+  // Draw only the strands so dark branches remain visible through the globes.
+  const weave=document.createElement('canvas');weave.width=256;weave.height=128;
+  const ctx=weave.getContext('2d')!;
+  ctx.lineWidth=3;ctx.strokeStyle='white';
+  for(let i=0;i<17;i++) {
+    ctx.beginPath();
+    for(let x=0;x<=256;x+=2)
+      ctx.lineTo(x,64+(37+26*Math.cos(2.4*i))*Math.sin(x*Math.PI/128+i*2.4));
+    ctx.stroke();
+  }
+  const map=new T.CanvasTexture(weave);map.anisotropy=4;
+  festive.define('globe',new T.SphereGeometry(1,14,10),new T.MeshBasicMaterial({
+    map,alphaTest:.28,side:T.DoubleSide,toneMapped:false
+  }),false);
   leafSpray(k);
+  // 0004 00:46–59: woody climbers interlace the last rail bays. Keep the
+  // wires thin, with gaps through to the evergreen backdrop.
+  for(let i=0;i<22;i++) {
+    const x=-121-i*1.78, z=curb(x)-5.27;
+    let start:XYZ=[x,1.36,z];
+    for(let j=1;j<=6;j++) {
+      const u=x+.38*Math.sin(i+j*.84)+j*.093;
+      const end:XYZ=[u,1.36+.285*j,z+.056*Math.cos(j*3.1)];
+      k.rod(0x67533c,start,end,.019-j*.0018,'limb');
+      if((j+i)%3!==0) {
+        const dx=.23*Math.sin(i*9+j*4);
+        k.rod(0x766446,end,[u+dx,end[1]+.17,z+.07],.009,'limb');
+        k.put('leaf',(i+j)%2?0x83914a:0x687c42,[u+dx,end[1]+.15,z+.08],[.42,.31,1],dx);
+      }
+      start=end;
+    }
+  }
+  // Night-only pavement spill, using the existing ornament visibility.
+  const pool=document.createElement('canvas');pool.width=pool.height=128;
+  const g=pool.getContext('2d')!, fade=g.createRadialGradient(64,64,0,64,64,64);
+  fade.addColorStop(0,'#ffdfaa88');fade.addColorStop(.4,'#ffdc9544');fade.addColorStop(1,'#ffd49800');
+  g.fillStyle=fade;g.fillRect(0,0,128,128);
+  festive.define('gate_light',new T.PlaneGeometry().rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(pool),transparent:true,opacity:.26,depthWrite:false,blending:T.AdditiveBlending
+  }),false);
+  for(const x of [-157,-88.4]) {
+    festive.put('gate_light',0xffedd9,[x,.088,curb(x)+4.5],[17,1,10]);
+    festive.put('gate_light',0xffedd9,[x,.22,curb(x)-2.4],[13,1,5.4]);
+  }
   for(let i=0; i<13; i++) {
     const x = -91.6-6*i, z = curb(x)-.97;
-    avenue(k,x,z,.99+k.rand()*.19);
+    avenue(k,x,z,.99+k.rand()*.19,false,festive);
     k.box(0x453e34,x,.184,z,1.46,.025,1.46,'flat');
     for(let j=-12;j<=12;j++) {
       if(Math.abs(j)>4) k.box(0x51635c,x+j*.058,.202,z,.033,.02,1.42,'flat');

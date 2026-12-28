@@ -91,6 +91,29 @@ try {
   await delay(800);
   assert.equal(await evaluate(`window.__ZHUCHENG_WORLD__?.countByName('renmin_east_dji04')`),1);
   await shot('main-default');
+  // A busy startup can deliver a timestamp older than bootstrap's clock.
+  // Reproduce on the actual first render rather than waiting for the camera
+  // to settle, which previously hid a flight hundreds of metres off the deck.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = cb => {
+      const camera=window.__ZHUCHENG_CAMERA__, car=window.__ZHUCHENG_VEHICLE__;
+      if(!camera || !car) return request(cb);
+      window.requestAnimationFrame=request;
+      const stamp=performance.now()-700;
+      return request(()=>{
+        cb(stamp);
+        const [x,y,z]=camera.getPose().pos, c=car.getState();
+        window.firstBridgeFrame={distance:Math.hypot(x-c.x,z-c.z),lift:y-c.y,wet:c.inWater};
+      });
+    };
+  `});
+  await send('Page.navigate',{url:origin+'/?street=renmin&stop=bridge&view=follow'});
+  await until(()=>evaluate('!!window.firstBridgeFrame'),'first bridge frame');
+  const {distance,lift,wet}=await evaluate('window.firstBridgeFrame');
+  console.log('bridge first frame',distance,lift,wet);
+  assert(!wet && distance>=7 && distance<=13 && lift>=1 && lift<=7,'follow camera left the vehicle');
+  await shot('bridge-driving');
   assert.deepEqual(errors,[]);console.log('Route, walking, driving, default city_hall renmin mount and runtime exceptions: OK');
 } finally {
   ws?.close();if(chrome.exitCode===null)chrome.kill();await exit;

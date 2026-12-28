@@ -4,12 +4,12 @@ import type { RoadFeature, MinimapData } from '../types/world';
 // Keep one survey frame for the sidewalk, median, road paint and westbound route.
 type Point = [number, number];
 export const westbound: Point[] = [
-  [68.26,530.43],[-76.77,525.98],[-175.58,524.86],[-357.92,523.12],[-369.77,522.76],
-  [-477.53,519.82],[-592.49,522.2],[-755.35,520.15],[-925.63,519.01],[-1105.96,513.38],
+  [1206.8,575.27],[407.63,543.18],[393.71,542.14],[253.62,536.66],[68.26,530.43],[-76.77,525.98],[-175.58,524.86],[-357.92,523.12],[-369.77,522.76],
+  [-477.53,519.82],[-592.49,522.2],[-755.35,520.15],[-925.63,519.01],[-1105.96,513.38],[-1322.85,498.42],[-1393.74,495.25],
 ];
 const eastbound: Point[] = [
-  [71.06,541.86],[-76.93,538.25],[-250.88,536.09],[-359.48,535.35],[-371.38,535.41],
-  [-480.73,532.72],[-591.93,534.87],[-752.67,535.64],[-935.09,535.27],[-1106.87,527.76],
+  [1208.09,587.57],[407.17,557.63],[394.41,556.58],[71.06,541.86],[-76.93,538.25],[-250.88,536.09],[-359.48,535.35],[-371.38,535.41],
+  [-480.73,532.72],[-591.93,534.87],[-752.67,535.64],[-935.09,535.27],[-1106.87,527.76],[-1326.49,511.38],[-1509.98,504.62],
 ];
 export function laneZ(x:number, north=true) {
   const p=north?westbound:eastbound;
@@ -26,7 +26,7 @@ export const underFuqi=(x:number,z:number)=>x>-1082&&x<-932&&Math.abs(z-medianZ(
 // Remove the gaps between the inner edges without laying a second surface on top of the asphalt.
 export function medianBed() {
   const pts: Point[]=[];
-  for(let x=-1170; x<=68; x+=2) pts.push([x,medianZ(x)]);
+  for(let x=-1170; x<=902; x+=2) pts.push([x,medianZ(x)]);
   return {pts,width:5.3};
 }
 

@@ -73,30 +73,33 @@ function createFuqianDirectionalSign(): { group: THREE.Group; mat: THREE.MeshSta
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 44px "Microsoft YaHei", sans-serif';
-  ctx.fillText('东关大街  东武街', 256, 62);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillRect(36, 108, 440, 3);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 36px "Microsoft YaHei", sans-serif';
-  ctx.fillText('诸城市人民政府', 132, 178);
-  ctx.fillText('兴华东路', 392, 166);
-  ctx.fillText('文化路', 392, 212);
-
-  // Central white pill "府前街"
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(216, 158, 92, 42);
-  ctx.fillStyle = '#0e57a5';
-  ctx.font = '900 26px "Microsoft YaHei", sans-serif';
-  ctx.fillText('府前街', 262, 180);
-
-  // Bottom lane arrows row
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(36, 268, 440, 3);
-  ctx.font = '900 46px "Segoe UI", sans-serif';
-  ctx.fillText('↰   ↑   ↑   ↱', 256, 326);
-
+  // Readable on the winter photo facing southeast. Lane arrows are diagrammatic.
+  const word=(text:string,x:number,y:number,size:number,width:number)=>{
+    ctx.font='bold '+size+'px "Microsoft YaHei",sans-serif';
+    ctx.fillText(text,x,y,width);
+  };
+  word('东关大街   东武街',256,48,42,453);
+  word('Dongguan St.        Dongwu St.',256,86,18,432);
+  for(const [x,top,sub,bottom,sub2] of [
+    [101,'诸城市','Zhucheng','人民政府','People’s Government'],
+    [414,'兴华东路','Xinghua East Rd.','文化路','Wenhua Rd.'],
+  ] as const) {
+    word(top,x,136,34,152);word(sub,x,165,15,147);
+    word(bottom,x,204,34,151);word(sub2,x,237,14,149);
+  }
+  word('↑',256,137,65,56);
+  word('←       →',256,198,34,151);
+  ctx.fillRect(210,181,92,36);
+  ctx.fillRect(251,150,10,106);
+  ctx.fillStyle='#0e57a5'; word('府前街',256,199,28,85);
+  ctx.fillStyle='#fff';ctx.fillRect(30,261,452,4);
+  for(let i=0;i<4;i++)word(['↰','↑','↑','↱'][i],72+90*i,314,59,67);
+  for(let i=1;i<=4;i++)for(let j=0;j<4;j++)ctx.fillRect(26+90*i,274+21*j,3,12);
+  ctx.lineWidth=4;
+  for(const x of [416,462]){ctx.beginPath();ctx.arc(x,329,14,0,Math.PI*2);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(416,329);ctx.lineTo(429,303);ctx.lineTo(451,303);
+  ctx.lineTo(435,329);ctx.lineTo(416,329);ctx.moveTo(462,329);ctx.lineTo(447,292);
+  ctx.lineTo(458,292);ctx.moveTo(435,329);ctx.lineTo(424,295);ctx.lineTo(435,295);ctx.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -111,7 +114,7 @@ function createFuqianDirectionalSign(): { group: THREE.Group; mat: THREE.MeshSta
 
   const board = new THREE.Mesh(
     new THREE.BoxGeometry(0.16, 2.7, 3.8),
-    [frontMat, frontMat, backMat, backMat, backMat, backMat],
+    [backMat, frontMat, backMat, backMat, backMat, backMat],
   );
   board.position.set(0, 6.2, -4.6);
   g.add(board);
@@ -171,17 +174,19 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
       facades.push(darkGlassMat);
 
       // ---------------- 1. North Side of Renmin East Rd: 诸城市人民政府大院 & Ceremonial Plaza ----------------
-      // Strictly north of Renmin East Rd north edge (z <= 515)
+      // Strictly north of Renmin East Rd north edge (z <= 515); compensate DEM delta vs anchor (-78, 520)
+      const govBaseY = terrainField.getLandHeight(-78, 446) - anchorY;
+      const plazaBaseY = terrainField.getLandHeight(-78, 474) - anchorY;
       const [plX, plZ] = toLocal(-78, 474);
-      const northApron = new THREE.Mesh(new THREE.BoxGeometry(118, 0.6, 82), plazaMat);
-      northApron.position.set(plX, -0.315, plZ);
+      const northApron = new THREE.Mesh(new THREE.BoxGeometry(118, 1.4, 82), plazaMat);
+      northApron.position.set(plX, plazaBaseY - 0.715, plZ);
       northApron.receiveShadow = true;
       root.add(northApron);
 
       // Symmetrical landscaped lawns flanking the ceremonial avenue
       for (const sx of [-1, 1]) {
         const lawn = new THREE.Mesh(new THREE.BoxGeometry(36, 0.06, 36), lawnMat);
-        lawn.position.set(plX + sx * 30, -0.02, plZ + 14);
+        lawn.position.set(plX + sx * 30, plazaBaseY - 0.02, plZ + 14);
         lawn.receiveShadow = true;
         root.add(lawn);
       }
@@ -198,28 +203,28 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
         new THREE.BoxGeometry(govW, govH, govD),
         [govF, govF, flatRoofMat, flatRoofMat, govF, govF],
       );
-      govBody.position.set(govX, govH * 0.5, govZ);
+      govBody.position.set(govX, govBaseY + govH * 0.5, govZ);
       govBody.castShadow = true;
       govBody.receiveShadow = true;
-      const govPlinth = new THREE.Mesh(new THREE.BoxGeometry(govW + 0.16, 1.8, govD + 0.16), civicStoneMat);
-      govPlinth.position.set(govX, -0.9, govZ);
+      const govPlinth = new THREE.Mesh(new THREE.BoxGeometry(govW + 0.16, 2.2, govD + 0.16), civicStoneMat);
+      govPlinth.position.set(govX, govBaseY - 1.1, govZ);
       govPlinth.receiveShadow = true;
       root.add(govBody, govPlinth);
 
       // Classical monumental portico columns & raised central parapet
       for (let i = -3; i <= 3; i++) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 12.5, 10), civicStoneMat);
-        col.position.set(govX + i * 3.8, 6.25, govZ + govD * 0.5 + 2.4);
+        col.position.set(govX + i * 3.8, govBaseY + 6.25, govZ + govD * 0.5 + 2.4);
         col.castShadow = true;
         root.add(col);
       }
       const porticoCanopy = new THREE.Mesh(new THREE.BoxGeometry(28, 1.35, 5.2), civicStoneMat);
-      porticoCanopy.position.set(govX, 13.1, govZ + govD * 0.5 + 2.2);
+      porticoCanopy.position.set(govX, govBaseY + 13.1, govZ + govD * 0.5 + 2.2);
       porticoCanopy.castShadow = true;
       root.add(porticoCanopy);
 
       const govCornice = new THREE.Mesh(new THREE.BoxGeometry(govW + 2.2, 1.35, govD + 2.2), corniceMat);
-      govCornice.position.set(govX, govH + 0.65, govZ);
+      govCornice.position.set(govX, govBaseY + govH + 0.65, govZ);
       root.add(govCornice);
 
       // Emblem medallion + golden title signboard "诸城市人民政府"
@@ -228,18 +233,19 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
         new THREE.MeshStandardMaterial({ color: 0xd9352c, roughness: 0.4, metalness: 0.3 }),
       );
       emblem.rotation.x = Math.PI * 0.5;
-      emblem.position.set(govX, 17.8, govZ + govD * 0.5 + 0.4);
+      emblem.position.set(govX, govBaseY + 17.8, govZ + govD * 0.5 + 0.4);
       root.add(emblem);
 
       const govSign = createSignboard('诸城市人民政府', 'ZHUCHENG MUNICIPAL PEOPLE\'S GOVERNMENT', 20.5, 2.5, '#8f2520', '#ffeeb8', '#f5c762');
-      govSign.position.set(govX, 14.9, govZ + govD * 0.5 + 4.9);
+      govSign.position.set(govX, govBaseY + 14.9, govZ + govD * 0.5 + 4.9);
       root.add(govSign);
       signMats.push(govSign.userData.signFrontMat);
 
       // Flagpole & real-time waving national flag on the front plaza (z = 486)
       const [fpX, fpZ] = toLocal(-78, 486);
+      const fpBaseY = terrainField.getLandHeight(-78, 486) - anchorY;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 16.0, 8), fenceWhiteMat);
-      pole.position.set(fpX, 8.0, fpZ);
+      pole.position.set(fpX, fpBaseY + 8.0, fpZ);
       root.add(pole);
       const flagGeo = new THREE.PlaneGeometry(3.6, 2.25, 10, 4);
       flagGeo.translate(1.8, 0, 0);
@@ -247,7 +253,7 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
         flagGeo,
         new THREE.MeshStandardMaterial({ color: 0xd9352c, roughness: 0.68, side: THREE.DoubleSide }),
       );
-      flag.position.set(fpX, 14.8, fpZ);
+      flag.position.set(fpX, fpBaseY + 14.8, fpZ);
       flag.castShadow = true;
       root.add(flag);
       root.userData.wavingFlagGeo = flagGeo;
@@ -382,13 +388,6 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
         fenceBaseInst.instanceMatrix.needsUpdate = true;
         root.add(fencePanelInst, fenceBaseInst);
 
-        // Real-photo blue overhead directional gantry sign facing westbound/eastbound traffic on Renmin East Rd!
-        const dirSign = createFuqianDirectionalSign();
-        const [dsX, dsZ] = toLocal(-108, 545.2);
-        dirSign.group.position.set(dsX, 0, dsZ);
-        root.add(dirSign.group);
-        signMats.push(dirSign.mat);
-
         // Crisp zebra crossing across Renmin East Rd east of Fuqian St (y = 0.044!)
         const zebraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.8, 0.014, 0.58), stripeMat, 14);
         const [zx, zz] = toLocal(-64, 523.0);
@@ -477,9 +476,18 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
       } else {
         const front = street.buildRenmin(anchor);
         root.add(front.group);
+        root.userData.ornaments = front.ornaments;
         facades.push(front.windows);
         lanternMats.push(front.lamps);
       }
+
+      // Keep the eastbound sign in both versions; the new street replaces
+      // the old median and pavement but the blue board remains visible on site.
+      const dirSign = createFuqianDirectionalSign();
+      const [dsX,dsZ]=toLocal(-116,544.42);
+      dirSign.group.position.set(dsX,terrainField.getHeight(-116,544.42)-anchorY,dsZ);
+      root.add(dirSign.group);
+      signMats.push(dirSign.mat);
 
       root.userData.facades = facades;
       root.userData.signMats = signMats;
@@ -490,6 +498,7 @@ export function createCityHall(street?: typeof Renmin): LandmarkModule {
     onLightingChange(group: THREE.Group, preset: LightingPreset): void {
       const facades = group.userData.facades as THREE.MeshStandardMaterial[] | undefined;
       const signs = group.userData.signMats as THREE.MeshStandardMaterial[] | undefined;
+      if (group.userData.ornaments) group.userData.ornaments.visible = preset !== 'sunny';
       const lanterns = group.userData.lanternMats as THREE.MeshStandardMaterial[] | undefined;
 
       const e = preset === 'night' ? 0.88 : preset === 'dusk' ? 0.34 : 0.0;

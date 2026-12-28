@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { AnchorSpec, LightingPreset, WorldManifest } from './types/world';
-import { LightingSystem } from './world/lighting';
+import { LightingSystem, renminAfternoon } from './world/lighting';
 import { WorldManager } from './world/worldManager';
 import { WaterPhysicsMap } from './world/waterPhysics';
 import { terrainField } from './world/terrain';
@@ -32,6 +32,7 @@ declare global {
     __ZHUCHENG_WORLD__?: {
       countByName: (name: string) => number;
       nearbyTraffic: () => ReturnType<TrafficSystem['getNearbyTraffic']>;
+      getRenderInfo: () => { calls: number; triangles: number; geometries: number; textures: number };
     };
   }
 }
@@ -76,11 +77,10 @@ async function bootstrap() {
   const manifest = (await manifestResp.json()) as WorldManifest;
 
   const streetPreview = params.get('street') === 'renmin';
-  if (streetPreview) {
-    const { installRenmin } = await import('./landmarks/renmin/install');
-    installRenmin(manifest);
-  }
-  const lighting = new LightingSystem(scene, renderer);
+  const streetStart = streetPreview
+    ? (await import('./landmarks/renmin/install')).installRenmin(manifest, params.get('stop'))
+    : undefined;
+  const lighting = new LightingSystem(scene, renderer, streetPreview ? renminAfternoon : undefined);
   let hud: HudController | null = null;
 
   const world = new WorldManager(manifest, (count) => {
@@ -96,6 +96,12 @@ async function bootstrap() {
       });
       return count;
     },
+    getRenderInfo: () => ({
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    }),
   };
 
   const traffic = new TrafficSystem(manifest);
@@ -268,7 +274,7 @@ async function bootstrap() {
     camCtrl.setMode('cockpit');
     vehicle.setCockpitVisible(true);
   }
-  const initialAnchor = urlAnchor ?? manifest.anchors.find(a => a.id === (streetPreview ? 'city_hall' : 'heping_street')) ?? currentAnchor;
+  const initialAnchor = urlAnchor ?? streetStart?.anchor ?? manifest.anchors.find(a => a.id === (streetPreview ? 'city_hall' : 'heping_street')) ?? currentAnchor;
   teleportToAnchor(initialAnchor);
   playerSystem.applyInitialUrlParams(urlParams, initialAnchor);
   // Ensure vehicle follow camera snaps cleanly behind the car AFTER applyInitialUrlParams sets controlMode='vehicle'
@@ -292,12 +298,17 @@ async function bootstrap() {
       forwardDir: new THREE.Vector3(-Math.sin(sp.yaw), 0, -Math.cos(sp.yaw)),
     });
   }
-  if (initialAnchor.id === 'heping_street' && playerSystem.isOnFootActive()) {
+  if (streetStart && !urlAnchor && playerSystem.isOnFootActive()) {
+    const {x,z,yaw}=streetStart.foot;
+    window.__ZHUCHENG_PLAYER__?.teleportFoot(x,terrainField.getHeight(x,z)+.18,z,yaw);
+    window.__ZHUCHENG_PLAYER__?.setLookAngles(yaw,streetStart.foot.id==='bridge' ? -.05 :
+      ['huayang','liqun','plaza'].includes(streetStart.foot.id) ? .22 : .035);
+  } else if (initialAnchor.id === 'heping_street' && playerSystem.isOnFootActive()) {
     // North-east pavement, just beyond the glass canopy. Look west across the junction.
     window.__ZHUCHENG_PLAYER__?.teleportFoot(-348, terrainField.getHeight(-348, 514) + .18, 514, 1.65);
     window.__ZHUCHENG_PLAYER__?.setLookAngles(1.65, -.065);
   }
-  if (streetPreview && initialAnchor.id === 'city_hall' && playerSystem.isOnFootActive()) {
+  if (streetPreview && (!streetStart || urlAnchor) && initialAnchor.id === 'city_hall' && playerSystem.isOnFootActive()) {
     window.__ZHUCHENG_PLAYER__?.teleportFoot(-66, terrainField.getHeight(-66, 517.25) + .18, 517.25, Math.PI / 2);
   }
   if (urlView === 'tour') {
@@ -418,9 +429,11 @@ async function bootstrap() {
 
   function animate(now: number) {
     requestAnimationFrame(animate);
-    const frameSeconds = (now - lastTime) / 1000;
+    // A queued frame can predate performance.now() during a heavy first
+    // render. Negative dt extrapolates the follow spring away from the car.
+    const frameSeconds = Math.max(0, now - lastTime) / 1000;
     const dt = Math.min(frameSeconds, 0.05);
-    lastTime = now;
+    lastTime = Math.max(lastTime, now);
 
     fpsFrames++;
     fpsTime += frameSeconds;

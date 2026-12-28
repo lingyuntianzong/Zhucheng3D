@@ -277,11 +277,15 @@ export class TerrainElevationField {
 
       const box = computeBBox(wp, 0);
       const maxSpan = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
-      const isSlopingRiver = maxSpan >= 900;
+      const isNanhuReservoir = box.minZ >= 2450 && box.maxZ >= 6000;
+      const isSlopingRiver = maxSpan >= 900 && !isNanhuReservoir;
 
-      // For compact lakes/ponds, compute a clean level surface strictly below post-flatPad shore height!
+      // For compact lakes/ponds & Nanhu (Sanlizhuang) Reservoir, compute a crisp horizontal water plane!
       let flatWaterY = -0.55;
-      if (!isSlopingRiver) {
+      if (isNanhuReservoir) {
+        // Real reservoir water plane below dam crest (p5=1.89, p20=2.52 -> 2.0m rel = 66.5m ASL)
+        flatWaterY = 2.0;
+      } else if (!isSlopingRiver) {
         const shoreHeights: number[] = [];
         for (let i = 0; i < wp.length; i++) {
           shoreHeights.push(this.getLandHeight(wp[i][0], wp[i][1]));
@@ -431,9 +435,26 @@ export class TerrainElevationField {
     this.addSpanBridge(-1857.0, -1417.0, -2026.0, -1750.0, 12.0, 1.3, 1.8); // 西侧干道跨潍河
     this.addSpanBridge(-1520.0, -1614.0, -1742.0, -1934.0, 8.5, 1.3, 1.8); // 西侧支路跨潍河
     this.addSpanBridge(-1009.0, 1263.0, -802.0, 1223.0, 16.0, 1.0, 1.6); // 兴华西路跨扶淇河
-    this.addSpanBridge(-1006.0, -335.0, -836.0, -335.0, 16.0, 1.0, 1.5); // 繁荣路跨扶淇河
+    this.addSpanBridge(-1006.0, -335.0, -836.0, -335.0, 18.5, 1.0, 1.5); // 繁荣路跨扶淇河 (放宽涵盖双幅外缘)
     this.addSpanBridge(-918.0, -917.0, -785.0, -917.0, 18.0, 1.0, 1.5); // 密州西路跨扶淇河
     this.addSpanBridge(-802.0, -2003.0, -652.0, -2036.0, 9.5, 0.9, 1.5); // 博物馆西跨河支路
+
+    // 5. Additional 12 city-wide OSM cross-water bridges (covers all 16 remaining submerged spans!)
+    //    P0 corridors: Nanhu East 101m Bridge, Renmin East Rd dual span, Dinosaur Park Lake, Longhua St (S220)
+    this.addSpanBridge(998.0, 5292.9, 1122.9, 5283.1, 8.0, 1.1, 1.6);    // 南湖东跨水库大桥 (waterPoly#15, L=101.4m + 引坡)
+    this.addSpanBridge(2676.0, 582.7, 2752.0, 573.0, 16.5, 1.0, 1.5);    // 人民东路东段双幅跨河桥 (river#13, 双幅合并)
+    this.addSpanBridge(-1677.0, -1075.8, -1614.7, -1110.9, 6.5, 0.9, 1.4); // 恐龙公园内跨湖桥 (waterPoly#17, L=51.6m)
+    this.addSpanBridge(2184.7, 4072.0, 2184.7, 4108.0, 13.5, 0.8, 1.4);  // 龙华街 S220 双幅跨河桥 (river#4, 含东幅短桥延展)
+
+    //    P1/P2 secondary corridors: Xinghua East Rd, NE EDZ dual arterial, Nanhu tributaries
+    this.addSpanBridge(2882.0, 1181.2, 2924.0, 1179.0, 15.0, 0.8, 1.4);  // 兴华东路双幅跨河桥 (river#2, 双幅合并)
+    this.addSpanBridge(2816.0, -5201.0, 2887.0, -5227.0, 21.5, 1.1, 1.6); // 城东北开发区双幅干道桥 (river#11/15/16)
+    this.addSpanBridge(1251.0, 5275.5, 1321.0, 5271.3, 8.0, 0.9, 1.4);   // 南湖东入湖河支路桥 (river#3)
+    this.addSpanBridge(1604.4, 5648.0, 1603.5, 5578.0, 8.0, 0.9, 1.4);   // 繁华高中西侧跨河桥 (river#3)
+    this.addSpanBridge(-752.4, 6215.0, -692.9, 6248.6, 6.5, 0.9, 1.4);   // 南湖西南角环湖桥 (waterPoly#15/river#0)
+    this.addSpanBridge(1708.0, 3972.5, 1737.5, 3915.8, 8.0, 0.8, 1.4);   // 城东南跨河支路桥 (river#4)
+    this.addSpanBridge(2568.0, -678.7, 2611.0, -682.1, 8.0, 0.8, 1.4);   // 城东排洪河北延桥 (river#13)
+    this.addSpanBridge(1602.3, 3870.6, 1581.5, 3890.8, 6.5, 0.7, 1.3);   // 城东南小桥涵洞 (river#4, 延展至29m避开len<10)
   }
 
   isLoaded(): boolean {
@@ -766,6 +787,13 @@ export class TerrainElevationField {
    */
   getWalkableHeight(x: number, z: number, footY?: number): number {
     if (footY !== undefined && this.onBankRoad(x,z,footY)) return this.getBankHeight(x,z);
+    // The riverside walks run outside the lower road cut. Keep a walker
+    // already on dry land below the arch there, including the deck blend.
+    if (footY !== undefined && x > -1066 && x < -949 &&
+        z >= fuqiNorthWallZ(x)-1.2 && z <= fuqiSouthWallZ(x)+1.2 &&
+        footY < fuqiDeckElevation(x,this.fuqiEastY,this.fuqiWestY)-1.3 && !this.isInWaterBasin(x,z)) {
+      return this.getLandHeight(x,z);
+    }
     if (x >= -322 && x <= -248 && z >= 778 && z <= 864) {
       const dxPav = x - -276.6;
       const dzPav = z - 827.9;

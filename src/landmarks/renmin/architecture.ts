@@ -1,3 +1,4 @@
+import * as T from 'three';
 import { Kit, curb, glass, iron, ivory } from './kit';
 import { terrainField } from '../../world/terrain';
 
@@ -5,10 +6,23 @@ const stone = 0xdacfc1, edge = 0xeee5d6, reveal = 0x9c9087, seam = 0xaca194;
 
 /** East and west gate piers, west two-storey guard bay and barrier. DJI 00:01–00:13. */
 export function gate(k: Kit) {
+  // Tight pale granite joints on the gate, distinct from the rough west wall.
+  const slab=document.createElement('canvas');slab.width=256;slab.height=192;
+  const ctx=slab.getContext('2d')!, pixels=ctx.createImageData(256,192);
+  let seed=16;
+  for(let i=0;i<pixels.data.length;i+=4) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const v=219+(seed>>>27)-(seed%17===0?47:0);
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  ctx.strokeStyle='#918e89';ctx.lineWidth=3;ctx.strokeRect(0,0,256,192);
+  const map=new T.CanvasTexture(slab);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  k.define('gate_stone',new T.BoxGeometry(),new T.MeshStandardMaterial({map,roughness:.84}));
   for (const x of [-86,-70]) {
     for (const z of [509.7,514.1]) {
       k.box(seam,x,4.58,z,1.26,9.16,1.23,'box');
-      for (let j=0;j<10;j++) k.box(j%3?stone:0xddd3c8,x,.46+j*.915,z,1.31,.898,1.28);
+      for (let j=0;j<10;j++) k.box(j%3?0xe2dcd4:0xe6dfd8,x,.46+j*.915,z,1.31,.898,1.28,'gate_stone');
       k.box(reveal,x,.21,z,1.42,.42,1.37);
     }
   }
@@ -23,7 +37,7 @@ export function gate(k: Kit) {
     for (let i=0;i<10;i++) k.box(stone,x,.46+i*.91,514.55,.91,.895,.36);
   }
   for (const y of [2.12,7.02]) {
-    k.box(0x284750,-89.46,y,514.5,3.7,2.94,.14,'glass');
+    k.box(y>4?0x608388:0x445d64,-89.46,y,514.5,3.7,2.94,.14,'glass');
     for (let i=-2;i<=2;i++) k.box(iron,-89.46+i*.9,y,514.61,.07,2.93,.12);
     k.box(iron,-89.46,y+.44,514.62,3.65,.075,.12);
     k.box(edge,-89.46,y-1.47,514.62,3.8,.12,.21);
@@ -40,38 +54,61 @@ export function gate(k: Kit) {
   k.box(ivory,-78,1.22,513.8,14,.12,.115,'box');
   for(let i=0;i<14;i++) k.box(0xde4135,-84.7+i,1.22,513.8,.4,.123,.118);
   k.box(iron,-70.96,.64,513.8,.16,1.28,.16,'box');
-  k.box(ivory,-70.9,.53,515.3,.9,1.03,.08,'box');
-  k.sign([-70.9,.53,515.35],.83,.93,0,(g,w,h)=>{
+  // 00:01: freestanding folding board on two feet beside the post.
+  k.box(ivory,-70.9,.58,515.3,.82,.81,.067,'box');
+  for(const x of [-71.28,-70.52]) {
+    for(const z of [514.86,515.34])k.rod(iron,[x,.04,z],[x,.99,515.265],.025);
+    k.rod(iron,[x,.31,514.97],[x,.31,515.31],.018);
+  }
+  k.shade(-70.9,515.09,.057,1.38,.92);
+  k.sign([-70.9,.58,515.34],.75,.75,0,(g,w,h)=>{
     g.fillStyle='#aa2821';g.fillRect(0,0,w,h);g.fillStyle='#fff1a6';g.textAlign='center';g.font='bold 110px sans-serif';
     g.fillText('外来车辆',w/2,228);g.fillText('登记入内',w/2,393);
   });
   for(const [cx,width] of [[-96,7.7],[-43,52]]) {
     k.box(seam,cx,1.61,514.15,width,3.15,.48,'box');
     const n=Math.ceil(width/1.5);
-    for(let i=0;i<n;i++) for(let j=0;j<4;j++) k.box(stone,cx-width/2+(i+.5)*width/n,.54+j*.75,514.41,width/n-.024,.731,.082);
+    for(let i=0;i<n;i++) for(let j=0;j<4;j++) k.box(0xe1dad4,cx-width/2+(i+.5)*width/n,.54+j*.75,514.41,width/n-.024,.731,.082,'gate_stone');
     k.box(edge,cx,3.22,514.17,width+.04,.14,.65);
   }
 }
 
 /** Western wall: split-faced ashlar, capstones, chamfered piers, gold rails and silver uprights. */
 export function fence(k:Kit) {
-  const hues=[0xb4a397,0xada093,0xcabbad,0xb7a89b,0xc3b6a7];
+  // 0004 00:34 and 00:52: dressed grey split stone with granular relief.
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
+  const g=canvas.getContext('2d')!, pixels=g.createImageData(256,128);
+  let seed=342;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
+  for(let y=0;y<128;y++)for(let x=0;x<256;x++){
+    const i=4*(256*y+x);
+    const coarse=Math.sin(x*.13+Math.sin(y*.19)*2)*Math.cos(.28*y+x*.07);
+    const v=211+coarse*21+48*(random()-.5)-(random()<.05?42:0);
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255;
+  }
+  g.putImageData(pixels,0,0);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  const split=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.009,roughness:.97});
+  k.define('ashlar',new T.BoxGeometry(),split);
+  k.define('ashlar_pier',new T.BoxGeometry(),split,true,true);
+  const hues=[0xd2cbc7,0xc9c2bd,0xe4ded9,0xd5c9c2,0xdbd5d1];
   for (let i=0;i<10;i++) {
     const x=-99.8-i*6.2, z=curb(x)-5.4;
     k.box(0x877d76,x-3.1,.68,z-.04,6.21,1.16,.48,'box');
     for(let row=0;row<3;row++) for(let j=0;j<8;j++) {
       const bx=x-.3-j*.8-(row%2)*.27, by=.355+row*.358;
-      k.box(k.pick(hues),bx,by,z,.787,.348,.51+k.rand()*.045,'flat');
-      for(let n=0;n<3;n++) k.put('stone',k.pick(hues),[bx+(k.rand()-.5)*.47,by+(k.rand()-.5)*.135,z+.24],[.135+.15*k.rand(),.08+k.rand()*.061,.057],k.rand()*.27);
+      k.box(k.pick(hues),bx,by,z,.784,.339,.51+k.rand()*.045,'ashlar');
+      // Keep small clefts at the mortar edge instead of central pebbles.
+      for(let n=0;n<3;n++) k.put('stone',k.pick(hues),[bx+(k.rand()-.5)*.65,by+(k.rand()-.5)*.27,z+.248],[.05+.06*k.rand(),.02+k.rand()*.03,.022],k.rand()*.27);
     }
     k.box(0xe2d5c3,x-3.1,1.29,z,6.2,.125,.68);
     for(let j=0;j<5;j++) {
-      k.box(k.pick(hues),x,1.54+j*.39,z+.03,.72,.38,.59,j===2?'box':'trim');
-      k.put('stone',k.pick(hues),[x,1.54+j*.39,z+.29],[.36,.202,.112]);
+      k.box(k.pick(hues),x,1.54+j*.39,z+.03,.72,.38,.59,j===2?'ashlar_pier':'ashlar');
+      k.box(k.pick(hues),x,1.54+j*.39,z+.325,.65,.308,.062,'ashlar');
     }
     k.box(0xcebda9,x,3.34,z,.75,.17,.67);
     k.box(0xd6caba,x,3.47,z,.53,.1,.46);
-    const gold=i<6?0xaa8c55:0xb4974a;
+    const gold=i<6?0x887e6b:0x937f62;
     for (const y of [1.44,1.98,2.82,3.14]) k.box(y===1.98?0x928976:gold,x-3.09,y,z,6.22,.056,.09);
     for(let j=0;j<26;j++) k.box(i<6?0xb4a480:gold,x-.44-j*.212,2.3,z+.048,.045,1.7,.055);
     for(let j=0;j<6;j++) k.box(gold,x-.83-j*.87,3,z+.07,.065,.36,.042,'trim',.32);

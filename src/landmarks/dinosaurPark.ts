@@ -603,6 +603,94 @@ export const dinosaurParkLandmark: LandmarkModule = {
       root.add(trunkInst, crownBase, crownTop);
     }
 
+    // ---------------- 181.6m Zhucheng Dragon Tower (诸城龙塔, OSM way/781503699 @ -1768.2, -1055.2) ----------------
+    // GBA only recorded the 14.94m octagonal podium; full steel-lattice broadcast & sightseeing tower rises to 181.6m!
+    const towerX = -1768.2 - anchor.x;
+    const towerZ = -1055.2 - anchor.z;
+    const towerBaseY = landY(towerX, towerZ);
+    const tower = new THREE.Group();
+    tower.name = 'zhucheng_dragon_tower';
+    tower.position.set(towerX, towerBaseY, towerZ);
+
+    const towerConcreteMat = new THREE.MeshStandardMaterial({ color: 0xe3e0d8, roughness: 0.78 });
+    const towerSteelMat = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, roughness: 0.42, metalness: 0.58 });
+    const towerRedMat = new THREE.MeshStandardMaterial({ color: 0xc84336, roughness: 0.52, metalness: 0.28 });
+    const towerGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x3a6f9c,
+      roughness: 0.16,
+      metalness: 0.52,
+      emissive: new THREE.Color(0x9bd6ff),
+      emissiveIntensity: 0.0,
+    });
+    facades.push(towerGlassMat);
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2c28 });
+
+    // Octagonal masonry podium enveloping the 32.7m OSM base (buried -3.2m for hillside clearance)
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(16.2, 17.6, 19.0, 8), towerConcreteMat);
+    podium.position.y = 6.3;
+    podium.rotation.y = Math.PI / 8;
+    podium.castShadow = true;
+    podium.receiveShadow = true;
+    const podiumCap = new THREE.Mesh(new THREE.CylinderGeometry(16.8, 16.5, 1.2, 8), towerSteelMat);
+    podiumCap.position.y = 15.8;
+    podiumCap.rotation.y = Math.PI / 8;
+    tower.add(podium, podiumCap);
+
+    // Central elevator core rising from podium to upper saucer deck
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.8, 118.0, 8), towerConcreteMat);
+    core.position.y = 74.0;
+    core.castShadow = true;
+    tower.add(core);
+
+    // 8 splayed tapered steel lattice legs + 6 horizontal bracing ring collars (y = 15.8 -> 106m)
+    const legSegs = 8;
+    for (let i = 0; i < legSegs; i++) {
+      const ang = (i / legSegs) * Math.PI * 2 + Math.PI / 8;
+      const pBot = new THREE.Vector3(Math.cos(ang) * 12.6, 15.8, Math.sin(ang) * 12.6);
+      const pTop = new THREE.Vector3(Math.cos(ang) * 4.5, 106.0, Math.sin(ang) * 4.5);
+      addSegment(tower, pBot, pTop, 0.72, 0.42, towerSteelMat, 6);
+    }
+    for (let k = 0; k < 6; k++) {
+      const f = (k + 1) / 7;
+      const ry = 15.8 + f * 90.2;
+      const rr = 12.6 * (1 - f) + 4.5 * f;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.34, 6, 8), k % 2 === 0 ? towerSteelMat : towerRedMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.rotation.z = Math.PI / 8;
+      ring.position.y = ry;
+      tower.add(ring);
+    }
+
+    // Twin saucer panoramic sightseeing decks (y = 108m main lounge, y = 124m upper pod)
+    const deckLower = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 7.2, 5.2, 16), towerSteelMat);
+    deckLower.position.y = 109.2;
+    const deckGlass = new THREE.Mesh(new THREE.CylinderGeometry(12.35, 12.0, 3.6, 16), towerGlassMat);
+    deckGlass.position.y = 113.2;
+    const deckCap = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 12.4, 3.8, 16), towerConcreteMat);
+    deckCap.position.y = 116.8;
+    const upperPod = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.6, 4.6, 12), towerSteelMat);
+    upperPod.position.y = 124.2;
+    const upperRing = new THREE.Mesh(new THREE.CylinderGeometry(8.9, 8.9, 1.1, 12), towerRedMat);
+    upperRing.position.y = 125.0;
+    tower.add(deckLower, deckGlass, deckCap, upperPod, upperRing);
+
+    // Tapered broadcast mast reaching exact 181.6m + 3 aviation warning red beacons
+    const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 2.35, 28.0, 8), towerSteelMat);
+    mastBase.position.y = 140.5;
+    const mastTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.92, 27.6, 6), towerRedMat);
+    mastTop.position.y = 167.8;
+    tower.add(mastBase, mastTop);
+    for (const [by, br] of [
+      [117.6, 0.55],
+      [152.0, 0.45],
+      [181.6, 0.65],
+    ] as [number, number][]) {
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(br, 8, 6), beaconMat);
+      beacon.position.y = by;
+      tower.add(beacon);
+    }
+    root.add(tower);
+
     root.userData.facades = facades;
     root.userData.signMats = signMats;
     return root;

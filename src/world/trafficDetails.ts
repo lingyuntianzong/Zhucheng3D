@@ -49,7 +49,8 @@ function trimGeometry(kind:TrafficShape) {
       part(new T.CylinderGeometry(r*.56,r*.56,.043,10).rotateZ(Math.PI/2),steel,(half+.046)*side,r,z);
       part(new T.CylinderGeometry(r*.25,r*.25,.045,8).rotateZ(Math.PI/2),0x646c72,(half+.074)*side,r,z);
     }
-    box(0x245797,0,heavy?.7:.503,side*(end+.022),.46,.143,.04);
+    const plateColor = kind === 'truck' ? 0xe2b530 : kind === 'bus' ? 0x9cd264 : kind === 'taxi' ? 0x8ed29b : 0x245797;
+    box(plateColor,0,heavy?.7:.503,side*(end+.022),kind==='bus'||kind==='truck'?.52:.46,.143,.04);
     box(black,0,heavy?.46:.317,side*(end+.019),half*1.62,.083,.05);
     if(!heavy) {
       const belt=suv?1.04:.82;
@@ -74,6 +75,12 @@ function trimGeometry(kind:TrafficShape) {
       box(window,side*1.2,2.033,-3.48,.079,.81,1.83);
       for(let i=-3;i<=3;i++)box(steel,side*1.231,1.65,1.25+i*1.05,.04,2.53,.049);
     }
+  }
+  if(kind==='bus') {
+    // Roof battery/HVAC pack & front amber LED route display matching Zhucheng electric city buses
+    box(0xe6e8e4,0,2.78,-.35,1.88,.34,4.2);
+    box(0x2d343d,0,2.80,1.82,1.62,.24,.28);
+    box(0xffb84d,0,2.42,-4.72,1.52,.22,.05);
   }
   if(kind==='truck')box(window,0,2.033,-4.646,2.22,.82,.068);
   if(kind==='taxi') {

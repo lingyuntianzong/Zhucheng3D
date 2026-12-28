@@ -1,3 +1,4 @@
+import { RenminTraffic } from './renminTraffic';
 import * as THREE from 'three';
 import { LightingPreset, TrafficDensity, WorldManifest } from '../types/world';
 import { TrafficDetails, passengerShell, pairedLights } from './trafficDetails';
@@ -52,6 +53,7 @@ const LANE_OFFSET = 2.4;
  */
 export class TrafficSystem {
   readonly group = new THREE.Group();
+  private readonly streetLife = new RenminTraffic(this.group);
   private readonly sedans: TrafficVehicle[] = [];
   private readonly suvs: TrafficVehicle[] = [];
   private readonly buses: TrafficVehicle[] = [];
@@ -353,6 +355,7 @@ export class TrafficSystem {
   }
 
   update(dt: number, camera?: THREE.Vector3): void {
+    this.streetLife.update(dt,camera,this.activeRatio);
     if (!this.headInst || !this.tailInst) return;
     const clampedDt = Math.min(dt, 0.05);
     const d = this.dummy;

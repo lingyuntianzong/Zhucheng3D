@@ -67,10 +67,14 @@ export function hepingEast(k:Kit,l:Letters) {
     for(const y of [4.56,17.43])p.box(0xbe9a5e,0,y,.45,span+.92,.24,.96);
     for(const s of [-1,1])p.box(0xc9a667,s*(span/2-.2),11,.38,.38,12.87,.72);
   }
+  gold.signs.add(gold.at(6,14.35,.74),19.5,2.15,pi,'亚洲品牌500强',null,0xf2f0ea);
   gold.signs.add(gold.at(6,10.6,.74),22,3.69,pi,'鑫 源 金 店',null,0x7c231e);
   gold.signs.add(gold.at(6,8.44,.74),21,.82,pi,'X I N  Y U A N    J I N  D I A N',null,0x342e2d);
+  // Central square gold emblem box between 商业 and 大厦 (ref 东北角拍的.jpg)
+  gold.box(0xb89144,0,19.4,.18,2.6,2.6,.28);
+  gold.box(0x7c231e,0,19.4,.33,1.9,1.9,.06);
   for(let j=0;j<4;j++) {
-    const u=(j-1.5)*6;
+    const u=(j<2?j-1.9:j-1.1)*5.4;
     gold.signs.add(gold.at(u,19.67,.21),3.26,3.63,pi,'商业大厦'[j],null,0x6e2a24);
     for(const s of [-1,1]) {
       const x=u+s*.91;
@@ -102,30 +106,140 @@ export function hepingEast(k:Kit,l:Letters) {
 function underpassCanopy(k:Kit,l:Letters,cx:number,cz:number,yaw=0) {
   const g=new Face(k,l,cx,cz,yaw);
   const len=8.6, halfW=1.45;
-  // Sloped arched translucent canopy rising smoothly from the low tail (+u) to the open portal head (-u)
-  for(let i=0;i<=8;i++) {
-    const t=i/8, u=len*(.5-t), topY=.86+t*1.58;
-    for(const s of [-1,1]) {
-      g.box(0xcbc6ba,u,.50,s*halfW,.18,1.00,.22,'box');
-      if(i<8) g.box(0xd8d3c7,u-len/16,.44,s*halfW,len/8-.12,.72,.16,'box');
-    }
-    for(let j=0;j<6;j++) {
-      const a=(j-2.5)*.26;
-      const p=g.at(u,topY+.30*Math.cos(a),halfW*1.04*Math.sin(a));
-      const tilt=new T.Quaternion().setFromEuler(new T.Euler(Math.atan(.25*Math.tan(a)),yaw,0,'YXZ'));
-      k.put('trim',0xc2c6c8,p,[.08,.07,.44],tilt);
-      if(i<8) k.put('pane',0xc8dce2,g.at(u-len/16,topY+.08+.30*Math.cos(a),halfW*1.04*Math.sin(a)),[len/8+.03,.05,.44],tilt);
+  // 0005-048 and the NE street photo show a longitudinal curve, a
+  // closed advertising cheek and four carved panels across the low end.
+  const stone=0xd1cfc3, silver=0xc1cbd1;
+  function balustrade(f:Face,length:number,n:number) {
+    const pitch=length/n;
+    for(let i=0;i<=n;i++) {
+      const u=i*pitch-length/2;
+      f.box(stone,u,.66,0,.15,1.12,.21,'box');
+      f.box(0xe3e1d5,u,1.24,0,.18,.086,.23);
+      if(!i)continue;
+      const mid=u-pitch/2;
+      f.box(stone,mid,.49,0,pitch-.12,.65,.15,'box');
+      f.box(stone,mid,1.03,0,pitch,.115,.19,'box');
+      f.box(0x96968c,mid,.528,.083,pitch-.23,.389,.034,'flat');
+      f.box(0xbab9b0,mid,.528,.11,pitch-.28,.323,.034,'flat');
+      for(const sign of [-1,1]) {
+        k.rod(stone,f.at(mid,.88,.02),f.at(mid+sign*.14,1.03,.02),.047);
+        k.rod(stone,f.at(mid,.43,.14),f.at(mid+sign*(pitch-.31)*.42,.61,.14),.024);
+      }
     }
   }
-  // Yellow-green hoarding tucked cleanly beneath the sloped canopy curve ("零食折扣仓", 0005-048..054)
-  g.box(0xc2d668,-1.35,1.22,halfW+.05,4.9,1.02,.10);
-  g.signs.add(g.at(-1.35,1.24,halfW+.12),4.6,.86,yaw,'零食折扣仓',null,0x2a3926);
+  for(const side of [-1,1])
+    balustrade(new Face(k,l,cx+Math.sin(yaw)*side*halfW,cz+Math.cos(yaw)*side*halfW,yaw+(side<0?pi:0),g.base),len,8);
+  balustrade(new Face(k,l,cx+Math.cos(yaw)*len/2,cz-Math.sin(yaw)*len/2,yaw+pi/2,g.base),2*halfW,4);
+  const roof=(t:number)=>2.64-1.53*t*t;
+  const bays=16, pitch=len/bays;
+  for(let i=0;i<bays;i++) {
+    const y0=roof(i/bays), y1=roof((i+1)/bays), y=(y0+y1)*.5;
+    const u=(i+.5)*pitch-len/2, span=Math.hypot(pitch,y1-y0);
+    const q=new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(y1-y0,pitch),'YXZ'));
+    k.put('trim',silver,g.at(u,y,0),[span+.012,.092,2*halfW+.12],q);
+    for(let j=-2;j<=2;j++)
+      k.put('flat',0x839098,g.at(u,y+.061,j*halfW/2),[span+.012,.046,.045],q);
+    for(const side of [-1,1])
+      g.box(0x90b8ce,u,(y+.78)/2,side*(halfW-.09),pitch+.002,y-.78,.095,'trim');
+  }
+  // Single physical enclosure under the curved cover, no underground route.
+  g.box(0x43494c,0,.53,0,len-.2,.85,halfW*2-.25,'box');
+  g.box(0x536270,0,1.22,0,len-.2,.19,halfW*2-.25);
+  g.box(0x8ab8d0,-1.4,1.48,halfW-.018,5.54,.81,.05);
+  g.signs.add(g.at(-1.52,1.62,halfW+.032),4.83,.82,yaw,'零食折扣仓',null,0xe9bc35);
+  for(const u of [-3.86,-.94]) {
+    g.box(iron,u,2.79,halfW,.07,.51,.07);
+    g.box(iron,u,3.02,halfW+.13,.23,.12,.38);
+  }
   // Open portal frame & bright red curved header ("海派网红零食")
   g.box(0xc42e38,-len*.5+1.15,2.38,halfW+.07,3.3,.64,.15);
   g.signs.add(g.at(-len*.5+1.15,2.38,halfW+.16),3.1,.50,yaw,'海派网红零食',null,0xfff3e0);
   const head=new Face(k,l,cx-Math.cos(yaw)*len*.5,cz+Math.sin(yaw)*len*.5,yaw-pi/2,g.base);
   for(const s of [-1,1]) head.box(0x3a4046,s*halfW,1.35,0,.18,2.7,.22,'box');
   head.text(0,2.45,.11,halfW*2+.16,.58,'海派网红零食',0xc42e38);
+}
+
+// Southwest of Heping St. Cached Z18 (hepingSouth) places the roof fins
+// west of the parking court. Footprint adjusted for roof parallax. The 51.17 m
+// GBA value covers a whole retail polygon, not an independent tower survey.
+function huifeng(k:Kit,l:Letters) {
+  // Visible band count and the gap to the open crown in 0005-023.
+  // Count includes an inferred lower bay behind foliage. Not a measured height.
+  const cx=-462, cz=567, w=40, d=20, base=15.4, pitch=3.05, floors=14;
+  const cap=base+pitch*floors, radius=7.1, x=cx+w/2, z=cz-d/2;
+  const f=new Face(k,l,cx,cz);
+  const stone=0xc7c3b8, dark=0x4c5963, blue=0x345777;
+  // L-shaped backing stops at both tangencies. A full box would hide the arc.
+  f.box(dark,-radius/2,(cap+base)/2,0,w-radius,cap-base,d,'box');
+  f.box(dark,(w-radius)/2,(cap+base)/2,radius/2,radius,cap-base,d-radius,'box');
+  const arcX=x-radius, arcZ=z+radius;
+  const east=new Face(k,l,x,arcZ,pi/2,f.base);
+  const north=new Face(k,l,arcX,z,pi,f.base);
+  for(const [face,span,dir] of [[north,w-radius,1],[east,d-radius,-1]] as const) {
+    const u=dir*span/2;
+    face.box(blue,u,cap-1.5,.12,span,3.1,.35,'glass');
+    if(face===east) {
+      face.box(0x323e48,-3.29,cap-.16,.54,5.81,5.43,.26,'flat');
+      face.box(stone,-3.29,cap+.24,.94,5.81,.47,1.16);
+      face.box(stone,-10.2,(cap+base)/2,.56,6.31,cap-base-3.05,1.14);
+      for(let i=0;i<floors-1;i++)face.box(0x364655,-9.53,base+(i+.5)*pitch,1.15,1.26,2.16,.09,'flat');
+    }
+    for(let j=0;j<floors-1;j++) {
+      const y=base+pitch*j;
+      face.box(0x293d4d,u,y+1.43,.04,span,2.89,.18,'flat');
+      face.box(stone,u,y+.12,.54,span+.05,.59,1.22);
+      face.box(0x6d7373,u,y+.48,.62,span,.12,.81);
+      for(let m=1;m<span/2.6;m++)
+        face.box(0x66727b,dir*m*2.6,y+1.69,.18,.085,2.61,.12,'flat');
+    }
+    face.box(stone,u,cap-pitch,.52,span,.44,1.1);
+    if(face===north)face.box(stone,u,cap+.14,.2,span,.33,.53);
+    face.box(stone,0,(cap+base)/2,.62,.66,cap-base,1.36);
+  }
+  // 0005 00:23/30: recessed east stair, open crown, horizontal bands turning
+  // the corner under a blue-glass cap, and deep fins on the north return.
+  for(const u of [-.28,-6.52])east.box(stone,u,(cap+base+4)/2,.89,.76,cap-base+4,2.34);
+  east.box(stone,-3.4,cap+2.61,1.1,6.2,.64,1.25);
+  for(let j=0;j<9;j++) {
+    const u=11.4+2.62*j, h=cap-base+1.74-j*.19;
+    north.box(stone,u,base+h/2,.86,.41,h,1.57);
+    north.box(stone,u,cap+.23,-d/2,.47,.91,d+3.3);
+  }
+  for(let j=0;j<16;j++) {
+    const angle=pi/2+(j+.5)*pi/32;
+    const g=new Face(k,l,arcX+Math.sin(angle)*radius,arcZ+Math.cos(angle)*radius,angle,f.base);
+    const width=2*radius*Math.tan(pi/64);
+    g.box(blue,0,(cap+base)/2,-radius/2+.08,width+.02,cap-base,radius+.12,'glass');
+    g.box(0x526977,width/2,(cap+base)/2,.17,.048,cap-base,.09);
+    for(let r=0;r<floors;r++)g.box(stone,0,base+r*pitch+.12,.53,width*1.18,.56,1.22);
+    g.box(stone,0,cap+.14,.04,width+.065,.33,.52);
+  }
+  for(let j=0;j<4;j++) {
+    const a=pi/2+(j+.5)*pi/8;
+    const g=new Face(k,l,arcX+Math.sin(a)*radius,arcZ+Math.cos(a)*radius,a,f.base);
+    for(const u of [-.67,.67]) {
+      g.box(iron,u,cap+1.13,-.28,.065,2.23,.065);
+      k.rod(iron,g.at(u,cap,-2.14),g.at(u,cap+1.9,-.28),.046);
+    }
+    l.add(g.at(0,cap+1.44,-.18),2.38,2.28,a,'惠丰大厦'[j],null,0x932b28);
+  }
+  // Unfilmed rear and west: simple window rows within the same envelope.
+  for(const g of [new Face(k,l,cx,cz+d/2,0,f.base),new Face(k,l,cx-w/2,cz,-pi/2,f.base)]) {
+    const span=g.yaw===0?w:d;
+    for(let r=0;r<floors;r++) {
+      const y=base+(r+.5)*pitch;
+      g.box(stone,0,y,.07,span,pitch,.28);
+      for(let u=1.8;u<span-1;u+=3.31)g.box(dark,u-span/2,y,.24,2.1,1.83,.13,'flat');
+    }
+  }
+  const podium=new Face(k,l,-439,570,pi/2);
+  for(let j=-5;j<=5;j++) {
+    const u=j*3.37;
+    podium.box(0x475963,u,2.17,.11,3.28,3.86,.21,'glass');
+    podium.box(0xbdb9ac,u+1.61,2.13,.24,.18,4.16,.41);
+    for(let r=0;r<3;r++)podium.window(u,6.19+r*3.39,.1,2.86,2.15);
+  }
+  podium.box(stone,0,4.28,.38,37,1.04,.95);
 }
 
 export function hepingWest(k:Kit,l:Letters) {
@@ -138,20 +252,16 @@ export function hepingWest(k:Kit,l:Letters) {
   haoxianglaiPavilion(k,l);
   // NW underpass stair cover ("海派网红零食 / 零食折扣仓") & sculpted corner hedge island (0005-048..054)
   underpassCanopy(k,l,-387.8,510.8,0);
-  const island=new Face(k,l,-387.5,514.2,0,f.base);
-  island.box(0x6e6a63,0,.18,0,8.2,.36,2.15,'box');
-  island.box(0x3b592c,0,.62,0,7.8,.62,1.88,'box');
-  island.box(0x4a6e34,1.6,.94,.05,3.2,.44,1.42,'trim');
-  island.box(0x476832,-2.2,.88,-.05,2.4,.36,1.35,'trim');
+  // The street photo shows the entire last stretch of stone railing.
+  // Short clipped border beside the blue cheek only. Dimensions estimated.
+  const island=new Face(k,l,-389,513.48);
+  island.box(0x797672,0,.145,0,5.45,.29,2.12,'box');
+  island.box(0x403e31,0,.3,0,5.29,.055,1.96);
+  island.box(0x304625,0,.49,0,5.18,.39,1.85,'box');
   // West hedge planter strip separating Renmin East road from the wide Haoxianglai promenade (0005-048..066)
   const planter=new Face(k,l,-404.5,513.8,0,f.base);
   planter.box(0x6e6a63,0,.18,0,16.5,.36,1.95,'box');
   planter.box(0x3b592c,0,.58,0,16.0,.56,1.65,'box');
-  for(let j=-7;j<=7;j++) {
-    returnWall.box(0x476474,j*3.12,2.35,.06,2.98,3.31,.18,'glass');
-    returnWall.box(iron,j*3.12+1.5,2.35,.16,.125,3.64,.24);
-    returnWall.box(sill,j*3.12,.66,.21,3.12,.23,.43);
-  }
   tower(k,l,-418,468,46,32,20,37.19,5,false);
   for(let j=0;j<13;j++) {
     const t=(j-6)*.225;
@@ -167,23 +277,19 @@ export function hepingWest(k:Kit,l:Letters) {
   }
   f.signs.add(f.at(-4,39,-12.5),19,2.63,0,'亚 朵 客 房',null,0x302e30);
   for(let j=-4;j<=4;j++)f.box(iron,-4+j*2,38.26,-12.64,.099,2.51,.11);
-  tower(k,l,-408,570,34,25,14.8,51.17,11,true);
-  // Southwest tower (惠丰大厦): integrated curved blue-glass NE crown flush within walls (0005-024..036).
-  const south=new Face(k,l,-408,570);
-  roundedGlass(new Face(k,l,-397.2,563.7,pi/2,south.base),6.1,15.0,51.6,10);
-  south.signs.add(south.at(13.5,52.8,-9.2),10.5,2.2,3*pi/4,'惠 丰 大 厦',null,0xa82a28);
-  for(let j=0;j<6;j++) south.box(0xb4ac9f,17.28,33.2,-2+j*2.64,.82,37.8,.58);
-  tower(k,l,-502,574,64,25,15.6,35,6,false);
-  // Hui Feng's return faces Heping Street; the side bays away from the
-  // filmed corner are extrapolated from the horizontal street facade.
-  const hui=new Face(k,l,-385,571.5,pi/2);
-  for(let i=0;i<11;i++) {
-    const u=(i-5)*3.28;
-    hui.box(0x47616a,u,2.03,.09,3.11,3.14,.18,'glass');
-    hui.box(0xc5bcac,u+1.56,2.17,.23,.19,4.08,.41);
-    for(let j=0;j<3;j++)hui.window(u,6.17+j*3.36,.11,2.91,2.04);
+  huifeng(k,l);
+  // NE-corner street photo: red folding fan against the SW tree belt.
+  // Text is too small to read, so leave its individual leaves unlettered.
+  const fan=new Face(k,l,-385.6,548.1,pi*.73);
+  fan.box(0x786a62,0,.32,0,4.96,.48,.86,'box');
+  fan.box(0x90362d,0,.77,0,1.13,.68,.38);
+  for(let i=-8;i<=8;i++) {
+    const a=i*.124, dx=Math.sin(a), dy=Math.cos(a);
+    const q=new T.Quaternion().setFromEuler(new T.Euler(0,fan.yaw,-a,'YXZ'));
+    k.put('trim',i%2?0xab2926:0xca4235,fan.at(2.13*dx,.63+2.13*dy,0),[.343,1.25,.12],q);
+    k.rod(0xd19148,fan.at(.26*dx,.63+.26*dy,.086),fan.at(2.71*dx,.63+2.71*dy,.086),.021);
   }
-  hui.box(0xbdb6a8,0,4.11,.47,37,1.18,1.04);
+  tower(k,l,-524,575,62,24,15.6,32,5,false);
   // 0005-090..102: opposite Shunbang, NOT on the return facing Heping.
   const plaza=new Face(k,l,-520,551,pi);
   plaza.box(0x533e37,0,10.1,.38,45,10.96,.63);
@@ -200,6 +306,7 @@ export function hepingWest(k:Kit,l:Letters) {
 }
 
 export function xiguan(k:Kit,l:Letters) {
+  marketCorner(k,l);
   const mi=new Face(k,l,-609.875,503);
   mi.box(0xf4f1eb,0,5.42,.36,11.7,4.67,.23);
   mi.text(0,5.47,.57,3.47,3.47,'mi',0xf45e1c);
@@ -251,6 +358,54 @@ export function xiguan(k:Kit,l:Letters) {
   for(let j=-3;j<=3;j++)for(let i=0;i<4;i++)sidePost.window(j*3.98,5.94+3.54*i,.03,3.07,2);
 }
 
+// 0005 05:00–05:18, approaching Market St on the north pavement.
+// Leave the unreadable distance, phone number and scrolling prices off the boards.
+function marketCorner(k:Kit,l:Letters) {
+  const pole=new Face(k,l,-740.6,513.14,pi/2);
+  pole.box(0x555754,0,1.8,0,.14,3.45,.14,'box');
+  pole.box(0x393c41,0,3.71,0,2.36,1.25,.18);
+  pole.text(0,3.99,.11,2.3,.64,'公共厕所  →\nPUBLIC TOILET',0x1b4b87);
+  pole.text(0,3.39,.11,2.3,.53,'顾家 | 星选装饰',0x8e3635);
+  for(let j=0;j<3;j++) {
+    const x=-710-(j+.5)*32/3;
+    const f=new Face(k,l,x,503);
+    f.box(0xe5e0d4,0,4.92,1.06,10.66,.21,2.24);
+    for(let i=-2;i<=2;i++) {
+      k.put('bulb',0xfff5dd,f.at(i*2.14,4.807,1.65),[.086,.022,.086]);
+    }
+    for(let i=0;i<4;i++) {
+      f.box(0xa6a49b,0,.606-i*.14,.312+i*.34,10.64,.013,.025,'flat');
+      if(j===2)f.box(0x932c25,-3.91,.61-i*.14,.17+i*.34,2.51,.015,.337,'flat');
+    }
+    if(j===0) {
+      for(let i=0;i<6;i++) for(let n=0;n<2;n++)
+        f.box([0xa34733,0x437771,0xd09d43,0xe0d6bd][(i+n*2)%4],(i-2.5)*.42,.751,-.22-.42*n,.42,.017,.42,'flat');
+      for(const u of [-3.45,3.45]) {
+        f.box(0x473833,u,1.21,.61,.64,.12,.52);
+        f.box(0x736054,u,1.56,.38,.66,.71,.09);
+        for(const s of [-1,1])f.box(0x383332,u+s*.25,.89,.61,.055,.56,.47);
+      }
+    }
+    // 308.7 and 311.1 s: the shop name is vertical on the left jamb.
+    if(j===1) {
+      f.text(0,4.05,.26,10.39,1.27,'配 制　近视 / 远视 / 散光 / 弱视 / 混合散光',0xb3d74c,0x891c29);
+      f.text(-1.55,2.03,.19,.53,2.44,'亨\n得\n利\n眼\n镜',0xf0eee6,0xa4242f);
+      f.text(1.55,2.03,.19,.53,2.44,'专\n业\n验\n光\n配\n镜',0xf0eee6,0xa4242f);
+    }
+    if(j===2) {
+      f.box(0x231f23,0,3.87,.22,10.62,.67,.21);
+      k.sign(f.at(0,3.87,.331),10.54,.58,0,(g,w,h)=>{
+        g.fillStyle='#171419';g.fillRect(0,0,w,h);
+        g.font='bold 23px Microsoft YaHei';g.textAlign='center';
+        g.fillStyle='#ff3244';g.fillText('缴 纳 五 险',w*.5,h*.82);
+        g.fillStyle='#171419';
+        for(let i=0;i<w;i+=3) g.fillRect(i,0,1,h);
+        for(let i=0;i<h;i+=3) g.fillRect(0,i,w,1);
+      });
+    }
+  }
+}
+
 export function longcheng(k:Kit,l:Letters) {
   // Looking west in 0005-336..354: the purple frame is behind the crossing,
   // east of the jewellery screen, seated on lower ground below the rising ramp.
@@ -288,7 +443,7 @@ export function longcheng(k:Kit,l:Letters) {
   }
   tower.text(-2.35,14,.52,1.92,1.95,'龍',0x594440,0xf1c065);
   // 0005-396: two-storey returns and advertising frames flank the open lane,
-  // plus a background market hall closing the north vista (no empty horizon void).
+  // with the courtyard block on the far side of the service lane.
   for(const sign of [-1,1]) {
     const lane=new Face(k,l,sign>0?-822:-808,480,sign*pi/2,tower.base);
     for(let i=-4;i<=4;i++) {
@@ -301,13 +456,7 @@ export function longcheng(k:Kit,l:Letters) {
     lane.box(0x936538,0,8.42,.36,31.2,.39,.86);
     if(sign>0) lane.text(0,7.55,.42,24,1.28,'市 场 安 全 重 于 泰 山',0xd6be86,0xa82224);
   }
-  const backHall=new Face(k,l,-815,460,0,tower.base);
-  backHall.box(0xd6c39c,0,4.6,-6,26,9.2,12,'box');
-  for(let i=-3;i<=3;i++) {
-    backHall.window(i*3.4,6.4,.08,2.6,2.2);
-    backHall.box(0x3f5660,i*3.4,1.9,.08,2.9,3.1,.14,'glass');
-  }
-  backHall.text(0,4.1,.22,16,1.15,'龍 城 市 場 综 合 厅',0x9a2c2b,0xffe49c);
+  // Satellite shows a courtyard behind this aisle. See marketBacks.ts.
   for(let j=0;j<13;j++)tower.box(0x4b3d38,-2.95+j*.49,8.67,.012,.018,17.49,.043,'flat');
   for(let j=0;j<4;j++)tower.box(0x51423c,-2.55,14.92-j*.64,.16,3.36,.34,.38);
   const t=new Face(k,l,-824.8,498);

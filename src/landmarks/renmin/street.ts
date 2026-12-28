@@ -1,6 +1,48 @@
+import * as T from 'three';
 import { Kit, curb, green, iron, ivory, type XYZ } from './kit';
+import { avenue } from './trees';
 
 const red=0xbf372c, silver=0xcbcfc9, pi=Math.PI;
+
+// Fuqian St from the government junction to the north side of Guangchang
+// Rd. Centreline and 9.5 m width from chunk_-1_0. Z18 shows a continuous
+// canopy on the east, gaps into the square on the west. Kerbs, tree spacing
+// and drive cuts are estimates, not mapped entrances.
+export function fuqianStreet(k:Kit) {
+  const rate=5.89/174.16, yaw=-Math.atan(rate);
+  for(const side of [-1,1]) {
+    for(let z=546;z<=704;z+=2) {
+      const center=-76.93-rate*(z-538.25);
+      const x=center+side*4.79;
+      const drive=side<0 ? Math.abs(z-600)<7 || Math.abs(z-632)<5
+                         : Math.abs(z-602)<5 || Math.abs(z-660)<5;
+      const level=drive?.049:.15;
+      k.box(drive?0x888686:0xb7b2ab,x+side*2.8,level-.139,z,5.61,.278,2.023,'box',yaw);
+      k.box(0xd1cfc8,x+side*.09,level-.075,z,.19,.18,2.012,'trim',yaw);
+      if(!drive) {
+        k.box(0x918d88,x+side*2.8,level+.003,z,5.59,.009,.023,'flat',yaw);
+        for(let j=0;j<4;j++)k.box(0xcbbb94,x+side*(3.47+j*.085),level+.012,z,.045,.015,1.98,'flat',yaw);
+      }
+      const width=side<0 ? 6.2 : 8.3;
+      const garden=!drive && z>550;
+      k.box(garden?0x738259:0xa7a49e,x+side*(5.6+width/2),-.06,z,width+.03,.239,2.055,'trim',yaw);
+      if(!garden)continue;
+      if(z%10===4 && z<701) {
+        const tx=x+side*1.16;
+        k.box(0x504f41,tx,.162,z,1.39,.037,1.46,'flat',yaw);
+        avenue(k,tx,z,.93+.09*Math.cos(z),true);
+      }
+      if(z%8===0 && (side>0 || z<580 || z>615))
+        avenue(k,x+side*(7.95+Math.sin(z)),z,1.09+.18*Math.sin(z*.7),true);
+      if(side>0 || z<580 || z>615) {
+        k.put('stone',z%6?0x506d36:0x476438,[x+side*6.72,.45,z],[.87,.59+.18*Math.sin(z),1.2]);
+        k.put('leaf',0x6a8b47,[x+side*6.44,.75,z],[2.25,1.17,1],yaw+pi/2);
+      }
+    }
+    // Join the existing Renmin paving at the two corners.
+    k.box(0xbdb7af,-77.18+side*9.3,.01,546.6,8.94,.263,4.26,'box',yaw);
+  }
+}
 function lettering(g:CanvasRenderingContext2D,w:number,h:number,lines:string[],size:number,bg='#204987',fg='#fffefa') {
   g.fillStyle=bg;g.fillRect(0,0,w,h);g.textAlign='center';g.textBaseline='middle';g.fillStyle=fg;
   g.font=`bold ${size}px "Microsoft YaHei",sans-serif`;
@@ -24,7 +66,27 @@ export function pave(k:Kit) {
     }
   }
   // Drive apron, curb returns and the east verge. The asphalt itself belongs to the GIS layer.
-  k.box(0x777474,-78,.012,516.87,18.48,.053,6.22,'flat');
+  // 0004 00:01–10. Weathered bitumen continues under the barrier.
+  // A local pattern avoids putting wear marks on unrelated GIS roads.
+  const apron=document.createElement('canvas');apron.width=1024;apron.height=640;
+  const g=apron.getContext('2d')!, bitmap=g.createImageData(1024,640);
+  let seed=410;
+  const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<bitmap.data.length;i+=4) {
+    const x=i/4%1024,y=Math.floor(i/4096);
+    const v=125+53*(rnd()-.5)+8*Math.sin(.025*x+.01*y)*Math.sin(.04*y)+5*Math.cos(.067*x);
+    bitmap.data[i]=v;bitmap.data[i+1]=v-3;bitmap.data[i+2]=v-4;bitmap.data[i+3]=255;
+  }
+  g.putImageData(bitmap,0,0);
+  for(let i=0;i<55;i++) {
+    let x=rnd()*1024,y=rnd()*640;const a=rnd()*2*pi;
+    g.beginPath();g.moveTo(x,y);
+    for(let j=0;j<17;j++)g.lineTo(x+=6*Math.cos(a)+rnd()*7-3.5,y+=6*Math.sin(a)+rnd()*7-3.5);
+    g.strokeStyle='rgba(40,38,36,.42)';g.lineWidth=.5+rnd()*.8;g.stroke();
+  }
+  const map=new T.CanvasTexture(apron);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  k.define('gate_drive',new T.BoxGeometry(),new T.MeshStandardMaterial({map,roughness:.94}),false);
+  k.box(0xffffff,-78,.012,514.21,18.48,.053,11.54,'gate_drive');
   for(let i=0;i<3;i++) {
     const x=-86.25+i*.5;
     k.box(0xcac1b5,x,.059-i*.017,517.11,.5,.17-i*.034,5.06,'box');
@@ -61,6 +123,7 @@ function median(k:Kit) {
     k.box(0x4486ab,x,1.19,z,.156,.11,.17);
     if(i===7||i===20) continue;
     const dx=i<8?-1:1;
+      k.divider(x+dx*1.426,z,2.87);
     for(const y of [.29,1.05]) k.box(ivory,x+dx*1.426,y,z,2.87,.066,.064);
     for(let j=1;j<15;j++) k.box(ivory,x+dx*j*.19,.66,z,.031,.74,.036);
     for(let j=0;j<3;j++) k.box(0xbfc7bf,x+dx*(.47+j*.93),.68,z,.37,.34,.077,'trim',pi/4);

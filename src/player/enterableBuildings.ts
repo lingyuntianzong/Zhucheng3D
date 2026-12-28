@@ -1929,13 +1929,21 @@ export class EnterableBuildingsManager {
         a.add(bell);
       }
     });
-    // 4. Ancient Jade Cong & Bi Disc (古玉琮璧)
-    addDisplayCase(4.2, 1.4, '良渚齐鲁玉璧', (a) => {
-      const bi = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 10, 24), jadeMat);
-      bi.position.set(0, 0.52, 0);
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.24), plinthMat);
-      stand.position.set(0, 0.08, 0);
-      a.add(bi, stand);
+    // 4. Northern Qi Carved Stone Bodhisattva Statue (北齐石刻菩萨立像 — Zhucheng's signature national treasure)
+    addDisplayCase(4.2, 1.4, '北齐石刻菩萨立像', (a) => {
+      const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xddd2be, roughness: 0.72, metalness: 0.04 });
+      const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.14, 12), plinthMat);
+      lotusBase.position.y = 0.07;
+      const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.15, 0.56, 10), limestoneMat);
+      robe.position.y = 0.42;
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.28, 10), limestoneMat);
+      torso.position.y = 0.78;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), limestoneMat);
+      head.position.y = 1.00;
+      const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.04, 16), limestoneMat);
+      halo.rotation.x = Math.PI * 0.5;
+      halo.position.set(0, 0.96, -0.10);
+      a.add(lotusBase, robe, torso, head, halo);
     });
 
     // SWEEPING SYMMETRIC GRAND MARBLE STAIRCASES (East x = +9.45 & West x = -9.45, climbing NORTH z = +1.8 -> -6.8, y = 0 -> 3.80m)
@@ -2071,9 +2079,9 @@ export class EnterableBuildingsManager {
     exhibit.position.set(0, 0, -2.0);
     exhibit.rotation.y = 0.22; // Slight dramatic museum 3/4 exhibition angle!
 
-    // Oval Dark-Granite Exhibition Plinth (length ~13m along X, width ~4.8m along Z)
+    // Oval Dark-Granite Exhibition Plinth (scaled for 16.6m Shantungosaurus inside the 24m hall)
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 0.66, 28), plinthMat);
-    plinth.scale.set(6.4, 1, 2.55);
+    plinth.scale.set(7.6, 1, 2.75);
     plinth.position.y = 0.33;
     plinth.castShadow = true;
     plinth.receiveShadow = true;
@@ -2081,7 +2089,7 @@ export class EnterableBuildingsManager {
 
     const glowRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 8, 48), amberGlowMat);
     glowRing.rotation.x = Math.PI * 0.5;
-    glowRing.scale.set(6.45, 2.58, 1);
+    glowRing.scale.set(7.65, 2.78, 1);
     glowRing.position.y = 0.67;
     markNonCollidable(glowRing);
     exhibit.add(glowRing);
@@ -2266,8 +2274,27 @@ export class EnterableBuildingsManager {
       sg.add(leg, board);
       group.add(sg);
     };
-    addInfoStand(-4.8, 3.0, 0.3, '巨型山东龙', '身长逾16米 · 站高超7米');
+    addInfoStand(-4.8, 3.0, 0.3, '巨大诸城龙 / 山东龙', '全长16.6米 · 站高9.1米');
     addInfoStand(4.8, 3.0, -0.3, '诸城暴龙与角龙', '亚洲顶级大型兽脚类化石群');
+
+    // Display stand for the famous 1.63m giant femur ("华夏第一奇骨")
+    const femurStand = new THREE.Group();
+    // Keep the central entry aisle clear between the exhibit and its label.
+    const femurX = 2.45;
+    femurStand.position.set(femurX, 0, 3.35);
+    const fPed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.58, 0.72), plinthMat);
+    fPed.position.y = 0.29;
+    const fShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.63, 10), boneMat);
+    fShaft.rotation.z = Math.PI * 0.5;
+    fShaft.position.y = 0.80;
+    for (const fx of [-0.81, 0.81]) {
+      const fKnob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), boneDarkMat);
+      fKnob.position.set(fx, 0.80, 0);
+      femurStand.add(fKnob);
+    }
+    femurStand.add(fPed, fShaft);
+    group.add(femurStand);
+    addInfoStand(femurX, 4.15, 0, '华夏第一奇骨 · 股骨', '实测长1.63米 · 巨型鸭嘴龙化石');
 
     // WALKABLE STAIRCASES & 2ND-FLOOR FOSSIL VIEWING SKYWALK (y = 4.00m — eye-to-eye with dinosaur skull!)
     for (const side of [-1, 1]) {

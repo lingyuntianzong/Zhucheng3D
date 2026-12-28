@@ -182,6 +182,32 @@ const VIEW_PRESETS = {
     { name: 'p8_cangwan_sinoer_highrise_night', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=night`, cam: { x: -288.0, y: 4.5, z: 820.0, lx: -390.0, ly: 17.5, lz: 812.0, fov: 58 } },
     { name: 'p8_cangwan_aerial_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=cangwan_park&view=fly&lighting=dusk`, cam: { x: -340.0, y: 46.0, z: 734.0, lx: -284.0, ly: 3.5, lz: 820.0, fov: 56 } },
   ],
+  // Batch 1 verified P0/P1 precision fixes QA
+  precision_batch1: [
+    { name: 'b1_commercial_building', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -332.0, y: 7.5, z: 518.0, lx: -310.0, ly: 12.0, lz: 553.0, fov: 56, terrainRelative: true } },
+    { name: 'b1_xiguan_lightbox', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=heping_street&view=fly&lighting=sunny`, cam: { x: -604.25, y: 1.9, z: 517.5, lx: -604.25, ly: 1.5, lz: 510.5, fov: 46, terrainRelative: true } },
+    { name: 'b1_fuqi_towers_pontoons', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=daguanyuan&view=fly&lighting=sunny`, cam: { x: -987.0, y: 5.0, z: 516.0, lx: -1105.0, ly: 20.0, lz: 438.0, fov: 58, terrainRelative: true } },
+    { name: 'b1_fanhua_middle_5f', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fanhua_middle_school&view=fly&lighting=sunny`, cam: { x: 904.0, y: 4.8, z: 566.0, lx: 894.0, ly: 8.5, lz: 512.0, fov: 56 } },
+    { name: 'b1_dragon_tower_park', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=dinosaur_park&view=fly&lighting=sunny`, cam: { x: -1390.0, y: 24.0, z: -1140.0, lx: -1768.2, ly: 76.0, lz: -1055.2, fov: 56, terrainRelative: true } },
+    { name: 'b1_city_hall_dusk', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=city_hall&view=fly&lighting=dusk`, cam: { x: -158.0, y: 6.5, z: 528.0, lx: -78.0, ly: 11.5, lz: 446.0, fov: 56, terrainRelative: true } },
+    { name: 'b1_nanhu_reservoir', url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=fengxiang_lakeside&view=fly&lighting=sunny`, cam: { x: 1180.0, y: 85.0, z: 5140.0, lx: 1050.0, ly: 2.0, lz: 5300.0, fov: 56, terrainRelative: true } },
+  ],
+  // Phase 9 P00: 6 verified style-bench cameras x sunny/dusk (12 shots + metrics.json)
+  style_bench: [
+    { key: 'bench_aerial_cross',   anchor: 'heping_street',        cam: { x: -285.0, y: 58.0, z: 608.0,  lx: -368.0, ly: 4.0,  lz: 520.0,  fov: 50, terrainRelative: true } },
+    { key: 'bench_street_eye',     anchor: 'heping_street',        cam: { x: -468.0, y: 2.4,  z: 523.5,  lx: -355.0, ly: 4.5,  lz: 514.0,  fov: 54, terrainRelative: true } },
+    { key: 'bench_sidewalk_front', anchor: 'heping_street',        cam: { x: -648.0, y: 1.85, z: 530.5,  lx: -678.0, ly: 3.6,  lz: 504.5,  fov: 52, terrainRelative: true } },
+    { key: 'bench_residential',    anchor: 'shiyan_middle_school', cam: { x: -222.0, y: 18.0, z: 1278.0, lx: -95.0,  ly: 10.5, lz: 1155.0, fov: 52, terrainRelative: true } },
+    { key: 'bench_oldtown_roof',   anchor: 'chaoran_tai',          cam: { x: -145.0, y: 38.0, z: 395.0,  lx: -55.0,  ly: 4.0,  lz: 285.0,  fov: 52, terrainRelative: true } },
+    { key: 'bench_skyline',        anchor: 'cangwan_park',         cam: { x: -220.0, y: 72.0, z: 740.0,  lx: 120.0,  ly: 18.0, lz: 2650.0, fov: 50, terrainRelative: true } },
+  ].flatMap(({ key, anchor, cam }) =>
+    ['sunny', 'dusk'].map((lighting) => ({
+      name: `${key}_${lighting}`,
+      url: `http://127.0.0.1:${PREVIEW_PORT}/?anchor=${anchor}&view=fly&lighting=${lighting}`,
+      cam,
+      styleBench: true,
+    })),
+  ),
   // Phase 5 Full 8 Anchors x 3 Lighting Presets QA Matrix (24 shots in one sequential Chrome run)
   qa_matrix: [
     'weifang_tech_college',
@@ -240,7 +266,10 @@ class CDPClient {
 }
 
 async function main() {
-  const requested = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
+  const tagArg = rawArgs.find((a) => a.startsWith('--tag='));
+  const benchTag = tagArg ? tagArg.slice('--tag='.length) : 'latest';
+  const requested = rawArgs.filter((a) => !a.startsWith('--'));
   const targets =
     requested.length === 0 || requested.includes('all')
       ? Object.keys(VIEW_PRESETS)
@@ -250,6 +279,23 @@ async function main() {
     console.error('Unknown target(s). Available:', Object.keys(VIEW_PRESETS).join(', '));
     process.exit(1);
   }
+
+  const benchDir = path.join(ROOT, 'artifacts', 'style_bench', benchTag);
+  const refCopyDir = path.join(ROOT, 'artifacts', 'style_bench', '_reference');
+  if (targets.includes('style_bench')) {
+    fs.mkdirSync(benchDir, { recursive: true });
+    fs.mkdirSync(refCopyDir, { recursive: true });
+    const refSrcDir = path.join(ROOT, '建模参考');
+    if (fs.existsSync(refSrcDir)) {
+      for (const f of fs.readdirSync(refSrcDir)) {
+        if (f.endsWith('.png')) {
+          const dst = path.join(refCopyDir, f);
+          if (!fs.existsSync(dst)) fs.copyFileSync(path.join(refSrcDir, f), dst);
+        }
+      }
+    }
+  }
+  const benchMetrics = { tag: benchTag, capturedAt: new Date().toISOString(), shots: {} };
 
   // Start Vite preview server on built dist/
   const previewProc = spawn(
@@ -341,11 +387,44 @@ async function main() {
           await sleep(700);
         }
 
+        let shotStats = null;
+        if (shot.styleBench) {
+          const statRes = await cdp.send('Runtime.evaluate', {
+            expression: `new Promise((resolve) => {
+              let frames = 0;
+              const t0 = performance.now();
+              function tick() {
+                frames++;
+                if (performance.now() - t0 >= 1500) {
+                  const elapsed = (performance.now() - t0) / 1000;
+                  const info = window.__ZHUCHENG_WORLD__?.getRenderInfo?.() ?? null;
+                  resolve({ fps: Number((frames / elapsed).toFixed(1)), frames, elapsedSec: Number(elapsed.toFixed(2)), info });
+                } else {
+                  requestAnimationFrame(tick);
+                }
+              }
+              requestAnimationFrame(tick);
+            })`,
+            awaitPromise: true,
+            returnByValue: true,
+          });
+          shotStats = statRes?.result?.value ?? null;
+          if (shotStats) benchMetrics.shots[shot.name] = shotStats;
+        }
+
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        const outPath = path.join(OUT_DIR, `${shot.name}.png`);
+        const outPath = shot.styleBench
+          ? path.join(benchDir, `${shot.name}.png`)
+          : path.join(OUT_DIR, `${shot.name}.png`);
         fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
-        console.log(`  -> ${outPath}`);
+        console.log(`  -> ${outPath}${shotStats ? ` (fps=${shotStats.fps}, calls=${shotStats.info?.calls}, tris=${shotStats.info?.triangles})` : ''}`);
       }
+    }
+
+    if (targets.includes('style_bench')) {
+      const mPath = path.join(benchDir, 'metrics.json');
+      fs.writeFileSync(mPath, JSON.stringify(benchMetrics, null, 2));
+      console.log(`  -> ${mPath}`);
     }
 
     cdp.close();

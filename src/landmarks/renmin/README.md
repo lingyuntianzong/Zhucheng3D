@@ -6,6 +6,14 @@
 
 沿街店铺直接从门洞进出，不按键。超然台、诸城博物馆、恐龙博物馆、繁华高中、技师学院和人民东路沿街门厅有带名称的原位室内；普通铺子没有独立房间标签。门口不切世界，交通、光照、区块仍在更新。地图跳转、复位和自动测试起点与步行进门是两回事。
 
+### 主城分段进入
+
+和平街北行用 `/?street=renmin&stop=north&view=follow`。沿线站点有 beiguan（北关街）、fanrong（繁荣路）、huayang（华洋大酒店）、liqun（利群东侧）、plaza（北广场）、mizhou（密州路口）。步行用 `view=walk_fp`，驾车用 `view=follow` 从相应纬度的和平街北行线启动。密州路以北用 grove（绿地）、hutong（巷口）、tiles（北端回望）。R26–27 新楼只做外观，利群北门可步行到雨棚下。
+
+`/?street=renmin&stop=haoxianglai&view=walk_fp` 从好想来东侧看回折角门头。将 stop 换成 heping、shunbang、xiguan、shops、market、bridge、landing 可切换至沿线其他位置，view 改为 follow 从对应西行车道启动。请勿同时传 anchor，它会优先选择地标原生起点。省略 street 不影响常规世界中的模型。
+
+桥面西端 x=-1106 至坡脚 x=-1170 按本地两条人民西路非桥段折线继续，铺砖和盲道跟随外缘。过桥后南侧红瓦楼排依据缓存 World Imagery z18 估位，层数、檐高、树木和背街细节未实测。和平街西南角按屋面与停车前场重新分布，详见 `docs/manual-landmark-evidence.md`。下文带提交号的结果只对相应版本有效。
+
 ## 对照依据和未测部分
 
 - 0004 是市政府门前短段，0005 从和平街口开始；中间约 180 米缺拍，不能把两个镜头直接拼成连续测轨。这段依卫星屋面推演，`heping_cafe` 只是兼容测试 ID；门厅使用原位实体玻璃。`?buildings=legacy` 才启用示意书咖。

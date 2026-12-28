@@ -8,7 +8,8 @@ import { OrdinaryFacades } from './ordinaryFacades';
 import { buildChunkRoadDetails } from './roadDetails';
 import { terrainField } from './terrain';
 import { addUrbanTrees } from './urbanTrees';
-import { medianBed, onRenmin, underFuqi } from './renminRoad';
+import { FUQI_CORRIDOR_WEST } from './fuqiPassage';
+import { medianBed, medianZ, onRenmin, underFuqi } from './renminRoad';
 
 import { ROAD_Y_OFFSET } from './roadSurface';
 
@@ -887,6 +888,7 @@ function buildExtrudedBuildingsGeometry(
   walls: THREE.BufferGeometry | null;
   roofs: THREE.BufferGeometry | null;
   pitchedRoofs: THREE.BufferGeometry | null;
+  solarSpots: [number, number, number, number][];
 } {
   const wPos: number[] = [];
   const wNorm: number[] = [];
@@ -906,6 +908,7 @@ function buildExtrudedBuildingsGeometry(
   const pCol: number[] = [];
   const pIdx: number[] = [];
   let pVert = 0;
+  const solarSpots: [number, number, number, number][] = [];
 
   const tmpColor = new THREE.Color();
   const roofColor = new THREE.Color();
@@ -1106,6 +1109,19 @@ function buildExtrudedBuildingsGeometry(
           }
         }
         builtPitched = true;
+        // Authentic Zhucheng rooftop solar water heater clusters on OSM residential pitched roofs
+        if (!isIndustrial && h >= 10.0 && h <= 24.0 && b.cz > -3650 && solarSpots.length < 96 && spanL >= 12.0 && spanW >= 7.0) {
+          const nUnits = Math.max(1, Math.min(4, Math.floor(spanL / 10.0)));
+          const yaw = Math.atan2(-uz, ux);
+          const uCenter = (uMin + uMax) * 0.5;
+          const vSouth = vMid + (vz >= 0 ? 1 : -1) * Math.min(spanW * 0.24, 2.2);
+          for (let u = 0; u < nUnits && solarSpots.length < 96; u++) {
+            const along = uCenter + (u - (nUnits - 1) * 0.5) * 6.5;
+            const sx = along * ux + vSouth * vx;
+            const sz = along * uz + vSouth * vz;
+            solarSpots.push([sx, topY + roofH * 0.52, sz, yaw]);
+          }
+        }
       }
     }
 
@@ -1172,7 +1188,7 @@ function buildExtrudedBuildingsGeometry(
     pitchedRoofs.setIndex(pIdx);
   }
 
-  return { walls, roofs, pitchedRoofs };
+  return { walls, roofs, pitchedRoofs, solarSpots };
 }
 
 // Shared unit geometries for InstancedMesh (created once, never disposed per chunk)
@@ -1235,8 +1251,10 @@ export function buildOrdinaryBlock(
     legacy, recordDoor,
   );
   const facades = legacy ? undefined : new OrdinaryFacades();
+  const osmSolarSpots: [number, number, number, number][] = [];
   if (filteredPolys.length > 0) {
-    const { walls, roofs, pitchedRoofs } = buildExtrudedBuildingsGeometry(filteredPolys, colliderBoxes, floors, facades);
+    const { walls, roofs, pitchedRoofs, solarSpots } = buildExtrudedBuildingsGeometry(filteredPolys, colliderBoxes, floors, facades);
+    osmSolarSpots.push(...solarSpots);
     if (walls) {
       ownedGeoms.push(walls);
       const wallMesh = new THREE.Mesh(walls, materials.buildingPolySide);
@@ -1259,6 +1277,32 @@ export function buildOrdinaryBlock(
       pitchedMesh.receiveShadow = true;
       group.add(pitchedMesh);
     }
+  }
+
+  // Emit rooftop solar water heaters for OSM pitched roofs even when legacy infill is disabled!
+  if (osmSolarSpots.length > 0) {
+    const dummy = new THREE.Object3D();
+    const tankInst = new THREE.InstancedMesh(UNIT_SOLAR_TANK, SOLAR_TANK_MAT, osmSolarSpots.length);
+    const panelInst = new THREE.InstancedMesh(UNIT_SOLAR_PANEL, SOLAR_PANEL_MAT, osmSolarSpots.length);
+    tankInst.name = 'osm_rooftop_solar_tanks';
+    panelInst.name = 'osm_rooftop_solar_panels';
+    tankInst.userData.nonCollidable = true;
+    panelInst.userData.nonCollidable = true;
+    osmSolarSpots.forEach(([sx, sy, sz, yaw], idx) => {
+      dummy.position.set(sx, sy + 0.62, sz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      tankInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(sx + Math.sin(yaw) * 0.48, sy + 0.16, sz + Math.cos(yaw) * 0.48);
+      dummy.rotation.set(0.55, yaw, 0);
+      dummy.updateMatrix();
+      panelInst.setMatrixAt(idx, dummy.matrix);
+    });
+    tankInst.instanceMatrix.needsUpdate = true;
+    panelInst.instanceMatrix.needsUpdate = true;
+    group.add(tankInst, panelInst);
   }
 
   // Legacy-only bounding boxes and roadside infill via InstancedMesh
@@ -1711,11 +1755,17 @@ export function buildChunkMesh(
       while (nextAt <= acc + len && lampCoords.length < 64) {
         const t = (nextAt - acc) / len;
         const side = Math.round(nextAt / LAMP_SPACING) % 2 === 0 ? 1 : -1;
-        const lx = x1 + dx * t + nx * side * hw;
-        const lz = z1 + dz * t + nz * side * hw;
+        // Same curb-side lamp line as the bridge. Automatic half-width + 1.65 m
+        // otherwise places the plinth in the middle of the west approach walk.
+        const ramp = onRenmin(r) && x1+dx*t >= FUQI_CORRIDOR_WEST && x1+dx*t < -1106;
+        // On these two directional ribbons only the outer edge is a sidewalk.
+        if(ramp && nz*side*(z1+dz*t-medianZ(x1+dx*t))<0) { nextAt+=LAMP_SPACING; continue; }
+        const offset = ramp ? r.width*.5+.53 : hw;
+        const lx = x1 + dx * t + nx * side * offset;
+        const lz = z1 + dz * t + nz * side * offset;
         const inLandmarkCore = exclusions.some((ex) => (lx - ex.x) ** 2 + (lz - ex.z) ** 2 < (ex.radius * 0.98) ** 2);
         const nearIntersection = intersectionCenters.some(([ix, iz]) => (lx - ix) ** 2 + (lz - iz) ** 2 < 20 * 20);
-        if (!isInsideAnyRoad(lx, lz, 1.2) && !isInsideAnyWater(lx, lz) && !inLandmarkCore && !nearIntersection) {
+        if (!isInsideAnyRoad(lx, lz, ramp ? .32 : 1.2) && !isInsideAnyWater(lx, lz) && !inLandmarkCore && !nearIntersection) {
           lampCoords.push([lx, lz, yaw]);
         }
         nextAt += LAMP_SPACING;

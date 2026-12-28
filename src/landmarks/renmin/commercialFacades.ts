@@ -95,13 +95,53 @@ export function clothingCorner(f:Face,side:Face) {
   for(let i=-22;i<=22;i++)side.box(0x669bc6,3.5+i*.57,5.9,1.19,.06,2.08,.14,'flat');
   side.signs.add(side.at(3.5,5.92,1.29),21,2.0,side.yaw,'衣世界服装超市',null);
   for(const s of [-1,1]) side.box(0x82add4,3.5,5.9+s*1.08,1.19,26.1,.115,.18);
-  side.text(-16.5,3.72,.42,11.5,1.58,'oppo',0xece9df,0x4c5956);
-  side.text(-4.5,3.72,.42,11.0,1.58,'HONOR',0xece9df,0x353b42);
+  // 0005 00:36–48: light fascia, vertical glazing and low red displays.
+  // The northern continuation and showcase spacing are inferred. These are
+  // shallow display windows on the existing solid wall, not additional doors.
+  for(let j=-7;j<=7;j++) {
+    const u=j*3.12;
+    side.box(0x343d43,u,1.78,.13,3.12,2.86,.26);
+    side.box(sill,u,.31,.21,3.12,.31,.48);
+    for(const n of [-1,1]) {
+      const v=u+n*.76;
+      side.box(j%3?0x496170:0x5d727b,v,1.75,.27,1.46,2.61,.06,'glass');
+      side.box(0x8a999c,v,2.51,.32,1.51,.063,.07);
+      side.box(0xbcc5c5,v,1.13,.33,1.51,.055,.06);
+      if((j+7)%4!==1) {
+        side.box(0xd6d2c5,v,.71,.34,1.32,.55,.14);
+        side.box(j<0?0xa63f3c:0x425263,v,.76,.42,1.26,.31,.025,'flat');
+        for(let i=-1;i<=1;i++)
+          side.box(i===0?0xc0bfb9:0x313f4d,v+.35*i,1.14,.38,.18,.29,.04,'flat');
+      }
+    }
+    side.box(0xc4c4b9,u+1.49,1.76,.31,.14,2.72,.21);
+    side.box(0x717675,u,4.64,.39,3.12,.19,.92);
+    side.box(0xe8e3d7,u,3.77,.25,3.12,1.57,.38);
+    side.box(0x414951,u,2.97,.43,3.12,.082,.43);
+  }
+  side.text(-16.5,3.77,.53,11.5,1.55,'oppo',0xece9df,0x4c5956);
+  side.text(-4.5,3.77,.53,11.0,1.55,'HONOR',0xece9df,0x353b42);
+  for(let j=1;j<=7;j++) {
+    for(let r=0;r<6;r++)side.box(0xaaa9a1,j*3.12,3.14+r*.24,.46,2.96,.037,.045,'flat');
+  }
 
   // Prominent 45-degree chamfered SE corner housing the signature Clothing World billboard,
   // bridging cleanly outside the (-385, 495.5) corner above LianDe & OPPO (0005-024..048).
   const corner=new Face(f.k,f.signs,-384.6,495.9,Math.PI/4,f.base);
   corner.box(0xcabba7,0,12.8,-2.1,10.2,15.8,4.2,'box');
+  // Carry the yellow fascia under the LED, seen obliquely at 00:36.
+  // Return to the orthogonal shop walls above the walkable approaches.
+  corner.box(0x53585b,0,4.76,-2.32,10.2,.28,5.08);
+  f.box(0xe2b64a,24,3.84,.18,9,1.58,.46);
+  f.box(0x53585b,24,4.76,.19,9,.28,.63);
+  f.box(0x423f3a,24,3.05,.18,9,.095,.61);
+  corner.box(0xe2b64a,0,3.84,-2.25,10.15,1.58,4.93);
+  corner.text(.52,3.84,.25,8.62,1.53,'联 德 手 机 连 锁',0xe4b848,0x293b77);
+  corner.box(0x913459,-4.42,3.84,.27,.69,.97,.14);
+  corner.box(0xf1e4c7,-4.53,3.87,.35,.085,.73,.036);
+  corner.box(0xf1e4c7,-4.36,3.53,.35,.41,.067,.036);
+  corner.box(0x423f3a,0,3.05,-2.24,10.2,.095,5);
+  for(let i=-4;i<=4;i++)corner.box(0xe5dfc9,i,2.99,-.31,.61,.045,.17,'lit');
   corner.box(blue,0,12.85,.12,9.8,15.8,.46);
   corner.box(blue,0,20.55,.35,10.1,.72,.92);
   frameRails(corner,0,11.0,.52,8.8,11.6);
@@ -117,19 +157,67 @@ export function clothingCorner(f:Face,side:Face) {
 // 0005-050..087: Projecting 1F Haoxianglai (x=-441..-421) + Yidunzhou (x=-454..-441)
 // wing jutting 8 m south in front of Clothing World's recessed courtyard (z=495.5 -> 503.5).
 export function haoxianglaiPavilion(k:Kit,signs:Letters) {
-  const red=0xc7262c, darkRed=0x8c1c22, cream=0xf7efe4;
+  const red=0xaf2932, darkRed=0x89212c;
+  // 0005 01:06: three large glyphs, two smaller lines and a row of floodlights.
+  // Reuse the existing atlas for text and model the shallow relief separately.
+  function brand(f:Face,u:number,w:number) {
+    f.signs.add(f.at(u-w*.13,4.56,.36),w*.73,2.01,f.yaw,'好想来',null,0xfff6ea);
+    f.signs.add(f.at(u+w*.37,4.56,.36),w*.26,1.87,f.yaw,'品牌\n零食',null,0xfff6ea);
+  }
+  function plaque(f:Face,u:number) {
+    const ivory=0xfff6e9, ink=0x312936;
+    const spot=(x:number,y:number,w:number,h:number,c:number,v:number)=>
+      k.put('stone',c,f.at(u+x,y,v),[w,h,.027],f.yaw);
+    for(const side of [-1,1]) {
+      const x=side*.26;
+      k.rod(ivory,f.at(u+x*1.39,4.52,.36),f.at(u+x*.71,5.31,.36),.132);
+      k.rod(ink,f.at(u+x*1.28,4.69,.485),f.at(u+x*.71,5.3,.485),.036);
+    }
+    spot(0,4.27,.73,.61,ivory,.494);
+    for(const side of [-1,1]) {
+      spot(side*.255,4.36,.156,.195,ink,.53);
+      spot(side*.255-.039,4.406,.059,.073,ivory,.565);
+      spot(side*.47,4.14,.073,.041,red,.53);
+    }
+    spot(0,4.042,.117,.118,ink,.53);
+    spot(0,4.008,.081,.066,red,.562);
+  }
+  function lights(f:Face,n:number,pitch:number) {
+    for(let i=0;i<n;i++) {
+      const u=(i-(n-1)/2)*pitch;
+      f.box(frame,u,5.69,.39,.06,.18,.32);
+      f.box(iron,u,5.78,.59,.27,.16,.12);
+      f.box(0xeee1ca,u,5.76,.522,.21,.09,.023,'lit');
+    }
+  }
   // South continuous fascia for Haoxianglai (20 m) + rabbit-ear brand plaques on both ends
   const sFace=new Face(k,signs,-431,503.5,0);
   sFace.box(red,0,4.55,.16,20.2,2.15,.32);
   sFace.box(darkRed,0,3.34,.22,20.2,.36,.36);
-  sFace.signs.add(sFace.at(0,4.62,.35),12.6,1.88,0,'好 想 来  品牌零食',null,0xfff6ea);
-  sFace.signs.add(sFace.at(0,3.34,.42),19.2,.30,0,'来来来 好想来 又便宜 又好吃   来来来 好想来 又便宜 又好吃',null,0xfbe5c8);
-  for(const rx of [-7.8,7.8]) {
-    for(const [u,y,w,h] of [[rx,4.42,1.65,1.25],[rx-.45,5.15,.44,.82],[rx+.45,5.15,.44,.82]])
-      sFace.box(cream,u,y,.34,w,h,.06,'flat');
-    for(const du of [-.36,.36]) sFace.box(0x2c2224,rx+du,4.54,.38,.18,.22,.06,'flat');
-    sFace.box(red,rx,4.15,.38,.36,.20,.06,'flat');
+  brand(sFace,0,9.8);
+  lights(sFace,18,1.11);
+  for(const rx of [-8.55,8.55])plaque(sFace,rx);
+  for(const u of [-7.5,-2.5,2.5,7.5])
+    signs.add(sFace.at(u,3.34,.43),4.36,.32,0,'来来来 好想来  又便宜 又好吃',null,0xfbe5c8);
+  // Frosted returns, red waist decals and safety markings stop short of both doors.
+  for(const side of [-1,1]) {
+    for(const u of [1.87,8.13]) {
+      sFace.box(0x942331,side*u,1.42,.124,3.31,.17,.024,'flat');
+      signs.add(sFace.at(side*u,1.42,.14),2.91,.154,0,'好想来   品牌零食',null);
+    }
+    for(let i=0;i<3;i++) {
+      const u=side*(6.91+1.17*i);
+      sFace.box(i===1?0x95b4b6:0xb4cecc,u,2.08,.081,1.14,2.19,.033,'flat');
+      sFace.box(frame,u+side*.57,2.08,.11,.058,2.21,.061);
+    }
+    for(let i=0;i<4;i++) {
+      const v=.34+i*.34;
+      sFace.box(0x8f2527,side*8.25,.525-i*.14,v,3.28,.094,.017,'flat');
+      sFace.box(0xe7ded2,side*8.25,.588-i*.14,v,3.28,.018,.021,'flat');
+    }
   }
+  sFace.box(red,10.08,4.55,.237,.48,2.15,.18);
+  sFace.box(darkRed,10.08,3.34,.26,.48,.36,.29);
   // Visual 5th low granite curb step along the full 33 m podium (keeps walk_thresholds clearance)
   sFace.box(0x5d5752,-6.5,.07,1.62,33.2,.14,.32,'flat');
 
@@ -137,16 +225,23 @@ export function haoxianglaiPavilion(k:Kit,signs:Letters) {
   // Directly visible from Heping crosswalk & courtyard in 0005-048, 050, 054, 060, 063, 066!
   const eFace=new Face(k,signs,-421,499.5,Math.PI/2,sFace.base);
   eFace.box(0x524c47,0,.44,.04,8.0,.88,.22,'box');
+  eFace.box(frame,-3.91,2.02,.14,.22,2.41,.31);
   eFace.box(0x3a5865,0,2.14,-.04,7.8,2.6,.12,'glass');
   for(let i=-2;i<=2;i++) eFace.box(frame,i*1.92,2.14,.05,.12,2.7,.18);
   eFace.box(red,0,4.55,.16,8.2,2.15,.32);
   eFace.box(darkRed,0,3.34,.22,8.2,.36,.36);
-  eFace.signs.add(eFace.at(1.05,4.62,.35),5.7,1.55,Math.PI/2,'好想来 品牌零食',null,0xfff6ea);
-  eFace.signs.add(eFace.at(0,3.34,.42),7.7,.28,Math.PI/2,'来来来 好想来 又便宜 又好吃',null,0xfbe5c8);
-  for(const [u,y,w,h] of [[-2.65,4.42,1.25,1.02],[-2.98,5.02,.34,.66],[-2.32,5.02,.34,.66]])
-    eFace.box(cream,u,y,.34,w,h,.06,'flat');
-  for(const du of [-.27,.27]) eFace.box(0x2c2224,-2.65+du,4.52,.38,.14,.18,.06,'flat');
-  eFace.box(red,-2.65,4.2,.38,.28,.16,.06,'flat');
+  brand(eFace,.89,5.91);
+  plaque(eFace,-2.93);
+  lights(eFace,8,1.02);
+  for(const u of [-1.95,1.95])
+    signs.add(eFace.at(u,3.34,.42),3.68,.3,Math.PI/2,'来来来 好想来  又便宜 又好吃',null,0xfbe5c8);
+  for(let j=0;j<4;j++){
+    const u=(j-1.5)*1.92;
+    eFace.box(j===0?0x91b3b3:0x435455,u,2.01,.134,1.79,2.21,.054,'flat');
+    eFace.box(darkRed,u,1.49,.176,1.8,.18,.021,'flat');
+    eFace.box(frame,u,2.03,.18,.037,2.25,.047);
+    for(let i=0;i<3;i++)eFace.box(0x9caba8,u,1.14+i*.7,.18,1.75,.04,.035,'flat');
+  }
   // Narrow 3-step east apron steps at the protruding glass wall
   for(let i=0;i<3;i++) eFace.box(i%2?0x4c4844:0x59534e,0,.58-i*.18,.22+i*.32,8.0,.22,.34,'box');
 

@@ -29,7 +29,7 @@ const ZHUCHENG_DESTINATIONS: Record<string, { ahead: string; sub: string; route?
   东坡北街: { ahead: '超然台 · 潍河公园', sub: 'DONGPO N ST' },
   东武北街: { ahead: '老城中心 · 北环路', sub: 'DONGWU N ST' },
   凤凰路: { ahead: '潍河公园 · 滨河景观带', sub: 'FENGHUANG RD' },
-  历山路: { ahead: '城南新区 · 南环路', sub: 'LISHAN RD' },
+  历山路: { ahead: '诸冯历山 · 经济开发区北', sub: 'LISHAN RD' },
 };
 
 /** Cache canvas textures by road name so repeated gantry signs across chunks share one GPU texture */

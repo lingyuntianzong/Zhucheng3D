@@ -1,3 +1,4 @@
+import { marketBacks, marketMasks } from './renmin/marketBacks';
 import * as T from 'three';
 import type { BuildingTuple } from '../types/world';
 import { medianZ } from '../world/renminRoad';
@@ -15,6 +16,7 @@ const sections=[
   ['market',-926,-762,market,longcheng],
 ] as const;
 const exclusions=[
+  ...marketMasks,
   {x:-418.9,z:468.2,radius:33}, {x:-520.5,z:470.2,radius:32},
   {x:-310,z:574.5,radius:25}, {x:-506.2,z:571.1,radius:27},
   {x:-727,z:486,radius:17}, {x:-915.3,z:473.4,radius:15},
@@ -38,6 +40,7 @@ export const hepingStreetShopsLandmark: LandmarkModule = {
       k.define('lit',new T.BoxGeometry(),k.lamps,false);
       for(const b of blocks)row(k,letters,b,vehicleBoxes);
       details(k,letters);
+      if(name==='market')marketBacks(k,letters,vehicleBoxes);
       westStreet(k,letters,blocks,west,eastLimit,vehicleBoxes);
       lights.push({lamps:k.lamps,windows:k.windows,signs:letters.finish()});
       root.add(k.finish());

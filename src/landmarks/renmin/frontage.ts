@@ -6,11 +6,12 @@ import { Kit, iron, ivory, type XYZ } from './kit';
 
 export const stone=0xe2d5bf, sill=0xc0b4a4, frame=0x313b46, brass=0xc69852;
 export const windowColors=[0x486978,0x597887,0x344f5f,0x446270,0x66828c];
-export type Shop=[title:string, color:number, goods?:'food'|'phone'|'clothes'|'gold'|'post'|'books'|'cafe'];
+export type Shop=[title:string, color:number, goods?:'food'|'phone'|'clothes'|'gold'|'post'|'books'|'cafe'|'optician'];
 export interface Block {
   west:number; east:number; front:number; south?:boolean; shops:Shop[];
   height:number; depth:number; wall:number; style:'stone'|'band'|'grille'|'market'|'gold'|'arcade'|'pavilion';
   steps?:number;
+  cornerFascia?:boolean; // The easternmost shop has a custom wrap-around sign.
   roof?:'lantern'|'slate'|'blue';
   roofAC?:boolean; // Keep equipment behind the roof edge on advertising facades.
 }
@@ -29,7 +30,9 @@ export class Letters {
   add(pos:XYZ,w:number,h:number,yaw:number,text:string,bg:number|null,fg=0xfff8e8) {
     const lines=text.split('\n');
     const density=Math.min(36,560/w,248/h);
-    const cw=Math.max(76,Math.round(w*density)), ch=Math.max(52,Math.round(h*density));
+    // Preserve the aspect of shallow fascia lettering. The 52px minimum
+    // previously squeezed a 0.5m sign's glyphs to one third of their height.
+    const cw=Math.max(76,Math.round(w*density)), ch=Math.max(16,Math.round(h*density));
     if(this.x+cw+6>2048){this.x=0;this.y+=this.line+6;this.line=0;}
     if(this.y+ch+6>2048) throw new Error(`招牌图集溢出: ${text}`);
     const g=this.pen,u=this.x+3,v=this.y+3;
@@ -98,7 +101,7 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number,skipFasc
   const counter=kind==='gold'?brass:kind==='post'?0x23654b:0x957052;
   const fascia=kind==='cafe'?5.9:4.12;
   if(skipFascia) {
-    // Bespoke wrap-around 1F pavilion fascia is drawn in commercialFacades.ts.
+    // Bespoke wrap-around fascia is drawn in commercialFacades.ts.
     f.box(bg,0,floor+fascia-.74,.05,width,.14,.18);
   } else if(title) f.text(0,floor+fascia-.74,.13,width-.13,1.4,title,bg,lightBg?0x253543:0xfff4de);
   else {
@@ -152,6 +155,30 @@ function fitout(f:Face,shop:Shop,width:number,depth:number,floor:number,skipFasc
   f.box(iron,0,floor+2.61,0,width,.12,.23);
   f.box(0x60838e,0,floor+2.75,-.02,width-.18,.18,.135,'glass');
   f.box(neutral ? 0xdcd8ce : tint,0,floor+1.98,-depth+.12,width,3.98,.26,'box');
+  if(kind==='optician') {
+    // Fixtures are illustrative. Leave the centre aisle open to the rear.
+    for(const s of [-1,1]) {
+      const u=s*(half-1.93);
+      f.box(0xd2c5ae,u,floor+.37,-3.08,1.06,.74,4.48,'box');
+      f.box(0x7e9c9d,u,floor+.91,-3.08,1.02,.35,4.42,'pane');
+      f.box(ivory,u,floor+1.1,-3.08,1.12,.045,4.52);
+      f.box(0xf8edd1,u,floor+3.83,-4.4,.32,.054,7.76,'lit');
+      f.box(0x917d62,s*(half-.46),floor+1.53,-4.6,.48,3.06,7.6);
+      for(let j=0;j<5;j++) {
+        const y=floor+.92+j*.39;
+        f.box(ivory,s*(half-.59),y,-4.6,.61,.056,7.51);
+        for(let i=0;i<19;i++) {
+          const v=-1.18-.38*i, x=s*(half-.8);
+          f.box((i+j)%3?0x373539:0x975744,x,y+.089,v,.084,.11,.229,'flat');
+          for(const t of [-1,1])f.box(0xb3c2c6,x-s*.045,y+.087,v+t*.056,.015,.069,.084,'flat');
+        }
+      }
+      f.box(0x544b42,s*2.45,floor+.48,-7.4,1.28,.96,1.26,'box');
+      f.box(0xd6c2a1,s*2.45,floor+.99,-7.4,1.39,.07,1.37);
+    }
+    f.text(0,floor+2.12,-depth+.27,1.16,1.74,'E\nƎ E\nE Ǝ E\nƎ E E Ǝ',0xfdf6df,0x2b3435);
+    return;
+  }
   if(neutral) {
     // Preserve the architectural bay without inventing merchandise or tenant fixtures.
     for(const side of [-1,1]) {
@@ -222,7 +249,7 @@ export function row(k:Kit,signs:Letters,b:Block,proxies:BuildingTuple[]) {
     for(const side of [-1,1]) f.box(wall,side*(width/2-.083),(floor+h0)/2,-roomDepth/2,.165,h0-floor,roomDepth,'box');
     const stepDark=steps>=4;
     for(let i=0;i<steps;i++) f.box(stepDark?(i%2?0x4c4844:0x58534e):(i%2?0xafa49b:0xac9a8c),0,floor-.27-i*.14,.17+.34*i,width,.26,.343,'box');
-    fitout(f,s,width,roomDepth,floor,style==='pavilion');
+    fitout(f,s,width,roomDepth,floor,style==='pavilion'||(j===0&&!!b.cornerFascia));
     // Recessed concrete cornice, drip rail and separate roof membrane.
     f.box(style==='pavilion'?0x464a4f:0xb9ab99,0,height+.11,-depth*.5,width,.24,depth+.43);
     f.box(style==='grille'?0x205799:style==='pavilion'?0x3b3f44:ivory,0,height-.19,.065,width,.48,.43);

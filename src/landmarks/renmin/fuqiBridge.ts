@@ -2,10 +2,11 @@ import * as T from 'three';
 import type { AnchorSpec, BuildingTuple } from '../../types/world';
 import { terrainField } from '../../world/terrain';
 import { edgeZ, medianZ as median } from '../../world/renminRoad';
-import { Kit } from './kit';
+import { Kit, paving } from './kit';
 import { bankWalls } from '../../world/fuqiWalls';
 import { FUQI_CORRIDOR_WEST, fuqiNorthWallZ, fuqiSouthWallZ } from '../../world/fuqiPassage';
 import { addFuqiRail } from './fuqiRail';
+import { westLanding, westHousing } from './westLanding';
 import { addFuqiBanks, bankTowers } from './fuqiBanks';
 
 const west = -1106, east = -926, walkY = .164;
@@ -13,10 +14,13 @@ const sides = [-1,1];
 type Axis = (x: number) => number;
 // Two nonparallel OSM ribbons, sampled in the same frame as the road and its median bed.
 const edge = (side: number, offset: number): Axis => x => edgeZ(x,side<0) + side*(.05+offset);
+const westRailEnd = -1144;
+// Inferred continuation on the approach, leaving the transverse access open.
+const westMedianEnd = -1157;
 const lamps = [-1094,-1064,-1034,-1004,-974,-944];
 
 // Short world-space OBBs for the car. Walking uses the actual deck, posts and rails instead.
-export const fuqiBoxes: BuildingTuple[] = [...bankTowers];
+export const fuqiBoxes: BuildingTuple[] = [...bankTowers,...westHousing];
 for (const side of [0, ...sides]) {
   const axis = side === 0 ? median : edge(side,3.05);
   for (let x=west; x<east; x+=12) {
@@ -24,13 +28,21 @@ for (const side of [0, ...sides]) {
     fuqiBoxes.push([x+6,(axis(x)+axis(x+12))/2,Math.hypot(12,dz)+.05,side ? .25 : .17,
       side ? 1.24 : 1.05,-Math.atan2(dz,12),1]);
   }
+  for (let x=side?westRailEnd:westMedianEnd; x<west; x+=10) {
+    const end=Math.min(west,x+10), dz=axis(end)-axis(x);
+    fuqiBoxes.push([(x+end)/2,(axis(x)+axis(end))/2,Math.hypot(end-x,dz)+.05,side?.25:.17,side?1.24:1.05,-Math.atan2(dz,end-x),1]);
+  }
   if (side) for (const x of lamps) fuqiBoxes.push([x,edge(side,.405)(x),.414,.414,6,0,1]);
 }
 
 // Remove ordinary street furniture generated on the two bank roads as they pass below the deck.
 export const fuqiMasks = [
   {x:-1066,z:522,radius:27}, {x:-945,z:526,radius:26},
-  ...bankTowers.map(([x,z]) => ({x,z,radius:18})),
+  ...bankTowers.map(([x,z,w]) => ({x,z,radius:w/2+4})),
+  // Remove synthetic infill at the old river-facing row and inside the courtyard.
+  ...[365,411,441,475].map(z=>({x:-1085,z,radius:14})),
+  {x:-1182,z:360,radius:13},
+  ...westHousing.map(([x,z,w]) => ({x,z,radius:w/2+6})),
 ];
 
 // The lower roads are inferred from OSM. Follow the bend at each station and
@@ -40,11 +52,28 @@ function retainingWalls(k: Kit) {
     const base=terrainField.getHeight(x,z);
     k.box(0x888681,x,(top+bottom)/2-base,z,width,top-bottom,len,'box',yaw);
     k.box(0xc3bfb4,x,land-base+.16,z,.74,.16,len,'trim',yaw);
-    // Cover the coarsely triangulated bank just outside the wall.
-    const outer=x+side*5.25;
-    const end=terrainField.getLandHeight(x+side*10.5,z);
-    const q = new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(side*(end-land),10.5),'YXZ'));
-    k.put('trim',0x788760,[outer,(land+end)/2-terrainField.getHeight(outer,z)-.17,z],[10.65,.38,len+.09],q);
+    // The road cutting can be less than 10.5 m from the river. Clip
+    // its grass apron to the dry side of the GIS shore at both corners
+    // and the centre, along the actual normal of this wall segment.
+    const c=Math.cos(yaw), s=Math.sin(yaw);
+    let span=10.5;
+    for(const offset of [-len/2-.05,0,len/2+.05]) {
+      const wet=(d:number)=>terrainField.isInWaterBasin(x+offset*s+side*d*c,z+offset*c-side*d*s);
+      if(!wet(span))continue;
+      let lo=0,hi=span;
+      for(let i=0;i<9;i++) {
+        const mid=(lo+hi)/2;
+        if(wet(mid))hi=mid;else lo=mid;
+      }
+      span=lo;
+    }
+    if(span>.1) {
+      const ox=side*c*span, oz=-side*s*span;
+      const end=terrainField.getLandHeight(x+ox,z+oz);
+      const q=new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(side*(end-land),span),'YXZ'));
+      k.put('trim',0x667a50,[x+ox/2,(land+end)/2-terrainField.getHeight(x+ox/2,z+oz/2)-.18,z+oz/2],
+        [Math.hypot(span,end-land),.38,len+.09],q);
+    }
     if (z%8===1 && land-floor>1.1) {
       k.box(0x505355,x-side*.327,floor-base+.73,z,.075,.32,.42,'trim',yaw);
       k.box(0xffbb54,x-side*.372,floor-base+.73,z,.03,.14,.37,'lit_marker',yaw);
@@ -54,21 +83,21 @@ function retainingWalls(k: Kit) {
 
 // A closed, indexed girder with independently sampled sides. Top normals point up;
 // no overlap between consecutive sections and no straight 180 m chords through the arch.
-function slab(k: Kit, anchor: AnchorSpec, name: string, a: Axis, b: Axis, top: number, depth: number, mat: T.Material) {
+function slab(k: Kit, anchor: AnchorSpec, name: string, a: Axis, b: Axis, top: number, depth: number, mat: T.Material, start=west) {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const base = terrainField.getHeight(anchor.x,anchor.z);
   const vertex = (x:number, z:number, y:number, u:number, v:number) => {
     pos.push(x-anchor.x, terrainField.getHeight(x,z)-base+y, z-anchor.z);
     uv.push(u,v);
   };
-  for (let x=west; x<=east; x+=2) {
+  for (let x=start; x<=east; x+=2) {
     const i = pos.length/3, l = a(x), r = b(x), u = x-west;
     vertex(x,l,top,u,0); vertex(x,r,top,u,r-l);
     vertex(x,r,top,u,0); vertex(x,r,top-depth,u,depth);
     vertex(x,r,top-depth,u,0); vertex(x,l,top-depth,u,r-l);
     vertex(x,l,top-depth,u,0); vertex(x,l,top,u,depth);
     for (let j=i; x<east && j<i+8; j+=2) idx.push(j,j+1,j+8,j+1,j+9,j+8);
-    if (x===west) idx.push(i,i+5,i+1,i+1,i+5,i+4);
+    if (x===start) idx.push(i,i+5,i+1,i+1,i+5,i+4);
     if (x===east) idx.push(i,i+1,i+5,i+1,i+4,i+5);
   }
   const g = new T.BufferGeometry();
@@ -80,38 +109,17 @@ function slab(k: Kit, anchor: AnchorSpec, name: string, a: Axis, b: Axis, top: n
   k.root.add(mesh);
 }
 
-// Small mottled grey slabs with darker aggregate, diced joints and an inset strip of guide tiles.
-function paving(k: Kit) {
-  const c = document.createElement('canvas'); c.width = c.height = 768;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#706d68'; g.fillRect(0,0,768,768);
-  for (let i=0; i<8; i++) for (let j=0; j<8; j++) {
-    const v = 168 + Math.floor(k.rand()*11);
-    g.fillStyle = `rgb(${v+2},${v+1},${v})`;
-    g.fillRect(96*i+1,96*j+1,94.7,94.7);
-  }
-  const pixels = g.getImageData(0,0,768,768);
-  for (let i=0;i<pixels.data.length;i+=4) {
-    const grain = (k.rand()-.5)*34 - (k.rand()<.018 ? 41 : 0);
-    for(let j=0;j<3;j++) pixels.data[i+j] += grain;
-  }
-  g.putImageData(pixels,0,0);
-  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
-  map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(.25,.25); map.anisotropy = 8;
-  return new T.MeshStandardMaterial({map,roughness:.93});
-}
-
 function foundations(k: Kit, anchor: AnchorSpec) {
   const girder = new T.MeshStandardMaterial({color:0x828384,roughness:.91});
   const curb = new T.MeshStandardMaterial({color:0xbebbb5,roughness:.87});
-  const pavement = paving(k);
+  const pavement = paving(()=>k.rand());
   // Entire underside, including the varying gap between roads. The surface, median
   // asphalt and lane markings above are owned by the world road layer, not the bridge.
   slab(k,anchor,'fuqi_soffit',edge(-1,3.28),edge(1,3.28),-.10,.68,girder);
   for (const s of sides) {
     const inside = edge(s,0), outside = edge(s,3.25), lip = edge(s,-.075);
-    slab(k,anchor,'fuqi_walk',s<0 ? outside : inside,s<0 ? inside : outside,walkY,.44,pavement);
-    slab(k,anchor,'fuqi_curb',s<0 ? inside : lip,s<0 ? lip : inside,walkY-.005,.38,curb);
+    slab(k,anchor,'fuqi_walk',s<0 ? outside : inside,s<0 ? inside : outside,walkY,.44,pavement,FUQI_CORRIDOR_WEST);
+    slab(k,anchor,'fuqi_curb',s<0 ? inside : lip,s<0 ? lip : inside,walkY-.005,.38,curb,FUQI_CORRIDOR_WEST);
     const beamA = edge(s,2.62), beamB = edge(s,3.33);
     slab(k,anchor,'fuqi_fascia',s<0 ? beamB : beamA,s<0 ? beamA : beamB,-.061,.55,curb);
   }
@@ -150,7 +158,7 @@ function foundations(k: Kit, anchor: AnchorSpec) {
   // Continue white stone balustrade down the steep upper half of the west approach ramp.
   for (const s of sides) {
     const axis = edge(s, 3.05);
-    addFuqiRail(k, [[-1144, axis(-1144)], [west, axis(west)]], walkY);
+    addFuqiRail(k, [[westRailEnd, axis(westRailEnd)], [west, axis(west)]], walkY);
   }
 }
 
@@ -169,7 +177,7 @@ function footpath(k: Kit, side: number) {
   const guideAxis = edge(side,side<0 ? 2 : 2.25);
   // Ease onto the east approach's tactile strip 1.62 m behind the curb.
   const guide: Axis = x => guideAxis(x) + (side<0 ? .43*T.MathUtils.smoothstep(x,east-6,east) : 0);
-  for (let x=west+.25; x<east; x+=.5) {
+  for (let x=FUQI_CORRIDOR_WEST+.25; x<east; x+=.5) {
     const q = slope(guide,x,.25);
     for (let i=-2;i<=2;i++) k.put('flat',0xaca79e,[x,walkY+.004,guide(x)+i*.083],[.438,.012,.036],q);
   }
@@ -191,7 +199,7 @@ function footpath(k: Kit, side: number) {
 function centreFence(k: Kit) {
   const white = 0xe6e5dc;
   // The approach owns the shared end post at x=-926.
-  for (let x=west; x<east; x+=3) {
+  for (let x=westMedianEnd; x<east; x+=3) {
     const z=median(x);
     k.box(0x3c4245,x,.091,z,.382,.16,.39,'trim',-.037);
     k.box(0x525758,x,.184,z,.256,.065,.256);
@@ -199,9 +207,10 @@ function centreFence(k: Kit) {
     k.box(0x4d90ae,x,1.134,z,.113,.057,.116);
     k.box(white,x,1.184,z,.135,.055,.135);
     const q = slope(median,x+1.5,1.5);
+    k.divider(x+1.5,median(x+1.5),3.02,q);
     for (const y of [.289,1.023,.645]) {
       const h=y===.645 ? .024 : .053;
-      k.put(y===.645?'box':'trim',white,[x+1.5,y,median(x+1.5)],[2.97,h,.051],q);
+      k.put('trim',white,[x+1.5,y,median(x+1.5)],[2.97,h,.051],q);
     }
     for (let j=1; j<18; j++) {
       const px = x+j/6;
@@ -263,5 +272,6 @@ export function buildFuqiBridge(anchor: AnchorSpec, glow: T.MeshBasicMaterial, f
   for (const side of sides) footpath(k,side);
   centreFence(k); fixtures(k,glow);
   addFuqiBanks(k,facades);
+  westLanding(k);
   return {group:k.finish(),lamps:k.lamps};
 }

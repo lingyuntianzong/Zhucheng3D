@@ -1,19 +1,30 @@
 import * as THREE from 'three';
 import { LightingPreset, RoadTier } from '../types/world';
+import { P, jitter, pick } from '../style/index';
 import { PresetConfig } from './lighting';
 import { updateGantrySignLighting } from './roadDetails';
 
-/** Refined stylized architectural color palette for Zhucheng buildings (6 natural groups) */
+const hexCss = (c: THREE.Color) => `#${c.getHexString()}`;
+
+/** Phase 9 stylized architectural color palette for Zhucheng buildings (warm low-saturation tokens) */
 export const BUILDING_PALETTE = [
-  new THREE.Color(0xf4f0e8), // 0: Warm travertine / ivory residential
-  new THREE.Color(0xebe0d0), // 1: Soft sandstone urban mid-rise
-  new THREE.Color(0xd5e1ec), // 2: Cool architectural glass-slate commercial
-  new THREE.Color(0xe8eef3), // 3: Clean academic / civic pale concrete
-  new THREE.Color(0xcfd9da), // 4: Muted industrial steel-grey
-  new THREE.Color(0xebd8c8), // 5: Warm terracotta-cream lakeside residential
+  P.wall.ivory,    // 0: Warm travertine / ivory residential
+  P.wall.cream,    // 1: Soft sandstone urban mid-rise
+  P.glass.sky,     // 2: Soft architectural slate-commercial
+  P.wall.tile,     // 3: Clean academic / civic tile concrete
+  P.wall.concrete, // 4: Muted industrial concrete-grey
+  P.wall.blush,    // 5: Warm terracotta-cream lakeside residential
 ];
 
-/** Corridor-aware Zhucheng architectural wall tinting (grounded in Batch 2 refs/skyline_overview/) */
+const DELISI_TOWERS = [P.wall.apricot, P.wall.sand] as const;
+const DOWNTOWN_TOWERS = [P.wall.tile, P.wall.concrete, P.glass.sky] as const;
+const OLDTOWN_RESIDENTIAL = [P.wall.apricot, P.wall.ivory, P.wall.sand, P.wall.cream, P.wall.blush] as const;
+const NANHU_RESIDENTIAL = [P.wall.cream, P.wall.sand, P.wall.ivory] as const;
+const INDUSTRIAL_WALLS = [P.wall.concrete, P.wall.tile] as const;
+const TERRACOTTA_ROOFS = [P.roof.terracotta, P.roof.terracottaDark] as const;
+const SLATE_ROOFS = [P.roof.slate, P.roof.slateLight] as const;
+
+/** Corridor-aware Zhucheng architectural wall tinting (grounded in Batch 2 refs/skyline_overview/ + P01 tokens) */
 export function computeCorridorBuildingTint(
   cx: number,
   cz: number,
@@ -22,59 +33,49 @@ export function computeCorridorBuildingTint(
   out: THREE.Color,
 ): THREE.Color {
   const hash = Math.abs(Math.floor(cx * 7 + cz * 13));
-  const shade = 0.93 + (hash % 13) * 0.01;
 
-  // 1. Delisi Century City corridor east of Chaoran Tai: iconic warm terracotta-orange high-rises!
+  // 1. Delisi Century City corridor east of Chaoran Tai: iconic warm terracotta-apricot high-rises!
   if (h >= 24 && cx >= 55 && cx <= 540 && cz >= -260 && cz <= 360) {
-    out.setHex(hash % 2 === 0 ? 0xebaa82 : 0xf0b892).multiplyScalar(shade);
-    return out;
+    return jitter(pick(DELISI_TOWERS, hash), hash, 0.04, out);
   }
 
-  // 2. Mizhou Rd / Xinghua Rd / Renmin Rd commercial downtown towers: sleek blue-silver modern facades
+  // 2. Mizhou Rd / Xinghua Rd / Renmin Rd commercial downtown towers: sleek light slate-blue modern facades
   if (h >= 24 && cx >= -960 && cx <= 1250 && cz >= 220 && cz <= 1350) {
-    out.setHex(hash % 3 === 0 ? 0xc2d5e7 : hash % 3 === 1 ? 0xd2e0ec : 0xe4eaef).multiplyScalar(shade);
-    return out;
+    return jitter(pick(DOWNTOWN_TOWERS, hash), hash, 0.035, out);
   }
 
   // 2B. Old-town / Fudong Mingdi / Beiguan / Mizhou mid-low-rise residential blocks (calibrated to refs/府东名邸/!)
   if (h >= 8.5 && h < 24 && cx >= -960 && cx <= 1250 && cz >= 160 && cz <= 1500) {
-    const residentialPalette = [0xe8a984, 0xf2ece0, 0xdf9776, 0xebe3d5, 0xe8b594];
-    out.setHex(residentialPalette[hash % residentialPalette.length]).multiplyScalar(shade);
-    return out;
+    return jitter(pick(OLDTOWN_RESIDENTIAL, hash), hash, 0.04, out);
   }
 
   // 3. Nanhu / Fengxiang Lake southern residential zone: warm travertine & sandstone
   if (cz >= 1850) {
-    out.setHex(hash % 3 === 0 ? 0xf2e4d3 : hash % 3 === 1 ? 0xecd9c5 : 0xf6eee3).multiplyScalar(shade);
-    return out;
+    return jitter(pick(NANHU_RESIDENTIAL, hash), hash, 0.035, out);
   }
 
   // 4. Northern Economic Development Zone industrial / logistics belt
   if (cz <= -3650 && h <= 14) {
-    out.setHex(hash % 2 === 0 ? 0xdde4ea : 0xe6e9ec).multiplyScalar(shade);
-    return out;
+    return jitter(pick(INDUSTRIAL_WALLS, hash), hash, 0.03, out);
   }
 
   // Default: rich natural urban variation
-  out.copy(BUILDING_PALETTE[styleIdx % BUILDING_PALETTE.length]).multiplyScalar(shade);
-  return out;
+  return jitter(BUILDING_PALETTE[styleIdx % BUILDING_PALETTE.length], hash, 0.04, out);
 }
 
 /** Pick authentic Zhucheng roof tile color (terracotta red / slate grey / industrial blue) */
 export function computeRoofTileColor(cx: number, cz: number, h: number, out: THREE.Color): THREE.Color {
   const hash = Math.abs(Math.floor(cx * 11 + cz * 17));
-  // Northern / eastern industrial factory zones: signature bright steel-blue & industrial red roofs
+  // Northern / eastern industrial factory zones: signature steel-blue & industrial red roofs
   if ((cz <= -3650 || cx >= 2100) && h <= 13.5) {
-    return out.setHex(hash % 3 === 0 ? 0xb84e3d : 0x3571b5);
+    return jitter(hash % 3 === 0 ? P.wall.brickRed : P.roof.steelBlue, hash, 0.035, out);
   }
   // Nanhu / Fengxiang lakeside villas & old-town blocks: higher proportion of warm terracotta tiles
   const redThreshold = cz >= 1750 ? 7 : 6; // 60~70% terracotta, 30~40% slate grey
   if (hash % 10 < redThreshold) {
-    const reds = [0xbe5a3f, 0xc9684b, 0xae4d38, 0xc36143];
-    return out.setHex(reds[hash % reds.length]);
+    return jitter(pick(TERRACOTTA_ROOFS, hash), hash, 0.04, out);
   }
-  const slates = [0x4c5866, 0x586575, 0x45505d];
-  return out.setHex(slates[hash % slates.length]);
+  return jitter(pick(SLATE_ROOFS, hash), hash, 0.035, out);
 }
 
 function createIntersectionAsphaltTexture(tier: RoadTier): THREE.CanvasTexture {
@@ -84,10 +85,10 @@ function createIntersectionAsphaltTexture(tier: RoadTier): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const baseColors: Record<RoadTier, string> = {
-    arterial: '#353e49',
-    secondary: '#3f4955',
-    collector: '#4d5764',
-    local: '#5c6673',
+    arterial: hexCss(P.ground.asphaltPatchDark),
+    secondary: hexCss(P.ground.asphalt),
+    collector: hexCss(P.ground.asphaltPatchLight),
+    local: hexCss(P.ground.curb),
   };
 
   ctx.fillStyle = baseColors[tier];
@@ -122,10 +123,10 @@ function createRoadTexture(tier: RoadTier, oneWay = false): THREE.CanvasTexture 
   const ctx = canvas.getContext('2d')!;
 
   const baseColors: Record<RoadTier, string> = {
-    arterial: '#353e49',
-    secondary: '#3f4955',
-    collector: '#4d5764',
-    local: '#5c6673',
+    arterial: hexCss(P.ground.asphaltPatchDark),
+    secondary: hexCss(P.ground.asphalt),
+    collector: hexCss(P.ground.asphaltPatchLight),
+    local: hexCss(P.ground.curb),
   };
 
   ctx.fillStyle = baseColors[tier];
@@ -142,21 +143,21 @@ function createRoadTexture(tier: RoadTier, oneWay = false): THREE.CanvasTexture 
   ctx.fillRect(42, 0, 22, 256);
   ctx.fillRect(192, 0, 22, 256);
 
-  // Crisp pale granite sidewalks / curbs along both edges
+  // Crisp warm cream sidewalks / curbs along both edges (Phase 9 ground.paver / ground.paverJoint)
   const curbW = oneWay ? 0 : tier === 'local' ? 14 : 18;
-  ctx.fillStyle = '#e3e8ec';
+  ctx.fillStyle = hexCss(P.ground.paver);
   ctx.fillRect(0, 0, curbW, 256);
   ctx.fillRect(256 - curbW, 0, curbW, 256);
 
   // Sidewalk paver joints
-  ctx.fillStyle = 'rgba(130, 145, 160, 0.28)';
+  ctx.fillStyle = 'rgba(138, 118, 88, 0.34)';
   for (let y = 0; y < 256; y += 32) {
     ctx.fillRect(0, y, curbW, 2);
     ctx.fillRect(256 - curbW, y, curbW, 2);
   }
 
   // Inner curb shadow line
-  ctx.fillStyle = '#a4aeb8';
+  ctx.fillStyle = hexCss(P.ground.paverJoint);
   ctx.fillRect(curbW - 3, 0, 3, 256);
   if (!oneWay) ctx.fillRect(256 - curbW, 0, 3, 256);
 
@@ -174,18 +175,18 @@ function createRoadTexture(tier: RoadTier, oneWay = false): THREE.CanvasTexture 
     ctx.fillRect(181, 0, 3, 256);
     ctx.fillRect(88, 18, 3, 106);
   } else if (tier === 'arterial' || tier === 'secondary') {
-    ctx.fillStyle = '#f3be3e';
+    ctx.fillStyle = hexCss(P.ground.markingYellow);
     ctx.fillRect(123, 0, 3.5, 256);
     ctx.fillRect(129.5, 0, 3.5, 256);
 
-    ctx.fillStyle = 'rgba(248, 250, 253, 0.85)';
+    ctx.fillStyle = 'rgba(244, 242, 234, 0.88)';
     for (const dx of [72, 184]) {
       for (let y = 14; y < 256; y += 64) {
         ctx.fillRect(dx - 2, y, 4, 34);
       }
     }
   } else if (tier === 'collector') {
-    ctx.fillStyle = '#f2c44e';
+    ctx.fillStyle = hexCss(P.ground.markingYellow);
     for (let y = 16; y < 256; y += 64) {
       ctx.fillRect(126, y, 4, 34);
     }
@@ -223,13 +224,13 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
 
   // Clean plastered architectural wall background (modulated by vertex/instance color)
   const bg = ctx.createLinearGradient(0, 0, 0, size);
-  bg.addColorStop(0, '#fcfcfc');
-  bg.addColorStop(0.5, '#f4f5f7');
-  bg.addColorStop(1, '#eaedf1');
+  bg.addColorStop(0, hexCss(P.wall.trim));
+  bg.addColorStop(0.5, hexCss(P.wall.ivory));
+  bg.addColorStop(1, hexCss(P.wall.tileGrout));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  ectx.fillStyle = '#000000';
+  ectx.fillStyle = 'black';
   ectx.fillRect(0, 0, size, size);
 
   const rows = 4; // 4 stories per tile (~13.6m tall)
@@ -257,14 +258,14 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
       const wh = rowH - 42;
 
       // Recessed window frame
-      ctx.fillStyle = '#536475';
+      ctx.fillStyle = hexCss(P.metal.iron);
       ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
 
       // Architectural glass gradient (sky reflection at top, deeper slate below)
       const gGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      gGrad.addColorStop(0, '#9cb9d1');
-      gGrad.addColorStop(0.45, '#6e8da8');
-      gGrad.addColorStop(1, '#546f87');
+      gGrad.addColorStop(0, hexCss(P.glass.sky));
+      gGrad.addColorStop(0.45, hexCss(P.glass.day));
+      gGrad.addColorStop(1, hexCss(P.roof.slate));
       ctx.fillStyle = gGrad;
       ctx.fillRect(wx, wy, ww, wh);
 
@@ -284,22 +285,22 @@ function createBuildingTextures(): { map: THREE.CanvasTexture; emissiveMap: THRE
       ctx.fillRect(wx, wy + wh * 0.34, ww, 2);
 
       // Light window sill
-      ctx.fillStyle = '#dfe4ea';
+      ctx.fillStyle = hexCss(P.wall.trim);
       ctx.fillRect(wx - 3, wy + wh + 1, ww + 6, 4);
 
       // Warm varied interior night lighting
       const hash = ((r * 37 + c * 19) ^ (r * c * 11 + 5)) & 15;
       if (hash < 6) {
         const emGrad = ectx.createLinearGradient(wx, wy, wx, wy + wh);
-        emGrad.addColorStop(0, hash < 3 ? '#ffd88d' : '#ffebc0');
-        emGrad.addColorStop(1, hash < 3 ? '#e8a852' : '#d6b77e');
+        emGrad.addColorStop(0, hash < 3 ? hexCss(P.glass.interiorWarm) : hexCss(P.wall.cream));
+        emGrad.addColorStop(1, hash < 3 ? hexCss(P.wood.warm) : hexCss(P.wall.sand));
         ectx.fillStyle = emGrad;
         ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
         // Keep mullion silhouette crisp even at night
-        ectx.fillStyle = '#25201a';
+        ectx.fillStyle = hexCss(P.metal.iron);
         ectx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
       } else if (hash === 7) {
-        ectx.fillStyle = '#b9dcff';
+        ectx.fillStyle = hexCss(P.glass.sky);
         ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
       }
     }
@@ -443,14 +444,37 @@ function createAnimatedWaterMaterial(): {
 
         // 0010: the narrow Fuqi channel reads dark green under the trees,
         // with short cross-ripples rather than the open lake's cyan swells.
-        float fuqi = 1.0 - smoothstep(200.0, 390.0, length(p - vec2(-986., 418.)));
+        float fuqi = 1.0 - smoothstep(286.0, 492.0, length((p - vec2(-986., 370.))*vec2(2.2,1.)));
         if (fuqi > 0.0) {
-          float capillary = sin(p.y*18.0 + p.x*3.8 + 2.8*uTime + 1.2*sin(p.x*7.1+p.y*2.6));
-          capillary *= cos(p.x*10.0 - p.y*5.3 - 1.4*uTime);
-          float ripple = capillary * (1.0-smoothstep(34.,135.,length(cameraPosition-vWorldPos)));
-          vec3 shade = mix(uDeepColor*vec3(.47,.72,.46), uSkyColor*vec3(.44,.51,.52),
-                           clamp(fresnel*.63 + ripple*.17 + h0*.045,0.,1.));
-          waterCol = mix(waterCol, shade + uSunColor*(specBroad+specSharp)*.65, fuqi*.94);
+          // Approximate a reflected ray against two sloping bank lines.
+          // Short ripples break up the canopy silhouette. No second scene render.
+          float nearMix = 1.0-smoothstep(26.,148.,length(cameraPosition-vWorldPos));
+          float gust = sin(p.x*.67+p.y*1.41+uTime)*.75 + h0;
+          // Break up the regular interference grid at walking height.
+          // Short wave trains fade with distance before the surface aliases.
+          float phase = sin(p.x*3.81 + p.y*1.28 - uTime*.84) + cos(p.y*4.91 - p.x*2.81 + uTime);
+          float r1 = sin(p.y*21.6 + p.x*2.3 + 2.8*uTime + 2.1*gust + 1.3*phase);
+          float r2 = cos(p.x*8.45 - p.y*12.6 - 1.8*uTime + gust - 1.7*phase);
+          float ripple = (.56*r1+.44*r2)*nearMix;
+          vec3 R = reflect(-V,normalize(N+vec3(.023*r2*nearMix,0.,.045*ripple)));
+          float along = clamp(485.-p.y,0.,340.);
+          float left = -1048. + .27*min(along,83.) + .097*max(along-83.,0.);
+          float right = -959. + .34*min(along,51.) - .138*clamp(along-51.,0.,64.)
+                      + .105*max(along-115.,0.);
+          float transverse = R.x+.097*R.z;
+          float bankDist = (transverse<0. ? p.x-left : right-p.x);
+          float travel = max(bankDist+5.,2.) / max(abs(transverse),.013);
+          float hit = p.y+R.z*min(travel,340.);
+          float crown = 9.4+1.6*sin(hit*.37)+1.1*sin(hit*.92)+gust;
+          float tree = (1.-smoothstep(crown-3.8,crown+4.2,R.y*travel))
+                       * (1.-smoothstep(85.,215.,travel)) * (1.-smoothstep(500.,516.,hit));
+          vec3 sky = uSkyColor*vec3(.54,.59,.61);
+          vec3 green = uDeepColor*vec3(.32,.44,.24);
+          vec3 reflection = mix(sky,green*vec3(.43,.72,.54),tree);
+          float glancing = pow(1.-clamp(R.y,0.,1.),1.8);
+          vec3 shade = mix(green,reflection,clamp(glancing*.83+.11,0.,1.));
+          shade *= 1.+.34*ripple+.053*h0;
+          waterCol = mix(waterCol,shade+uSunColor*(specBroad+specSharp)*.65,fuqi*.96);
         }
 
         // Distance atmospheric fog matching scene.fog
@@ -570,7 +594,7 @@ export interface WorldMaterials {
 
 export function createWorldMaterials(): WorldMaterials {
   const ground = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: P.wall.trim,
     vertexColors: true,
     map: createGroundTexture(),
     roughness: 0.96,
@@ -580,7 +604,7 @@ export function createWorldMaterials(): WorldMaterials {
   const waterObj = createAnimatedWaterMaterial();
 
   const park = new THREE.MeshStandardMaterial({
-    color: 0x76c276,
+    color: P.ground.grass,
     roughness: 0.92,
     metalness: 0.0,
     polygonOffset: true,
@@ -632,9 +656,9 @@ export function createWorldMaterials(): WorldMaterials {
 
   const bTex = createBuildingTextures();
   const buildingSide = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: P.wall.ivory,
     map: bTex.map,
-    emissive: new THREE.Color(0xffe1a6),
+    emissive: P.glass.interiorWarm,
     emissiveMap: bTex.emissiveMap,
     emissiveIntensity: 0.0,
     roughness: 0.74,
@@ -643,10 +667,10 @@ export function createWorldMaterials(): WorldMaterials {
 
   // Real OSM extruded polygon walls use vertex colors so every building keeps its distinct architectural tint in 1 draw call
   const buildingPolySide = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: P.wall.ivory,
     vertexColors: true,
     map: bTex.map,
-    emissive: new THREE.Color(0xffe1a6),
+    emissive: P.glass.interiorWarm,
     emissiveMap: bTex.emissiveMap,
     emissiveIntensity: 0.0,
     roughness: 0.74,
@@ -654,34 +678,34 @@ export function createWorldMaterials(): WorldMaterials {
   });
 
   const buildingRoof = new THREE.MeshStandardMaterial({
-    color: 0xe3e7ec,
+    color: P.roof.flat,
     roughness: 0.86,
     metalness: 0.04,
   });
 
   const roofTileTex = createRoofTileTexture();
   const buildingPitchedRoof = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: P.wall.trim,
     vertexColors: true,
     map: roofTileTex,
     roughness: 0.72,
     metalness: 0.05,
   });
   const buildingPitchedRoofInst = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: P.wall.trim,
     map: roofTileTex,
     roughness: 0.72,
     metalness: 0.05,
   });
 
   const buildingParapet = new THREE.MeshStandardMaterial({
-    color: 0xd0d6de,
+    color: P.wall.base,
     roughness: 0.82,
     metalness: 0.05,
   });
 
   const roadMarking = new THREE.MeshStandardMaterial({
-    color: 0xf4f6f9,
+    color: P.ground.marking,
     roughness: 0.78,
     metalness: 0.02,
     polygonOffset: true,
@@ -690,46 +714,46 @@ export function createWorldMaterials(): WorldMaterials {
   });
 
   const trafficPole = new THREE.MeshStandardMaterial({
-    color: 0xecf0f5,
+    color: P.wall.ivory,
     roughness: 0.42,
     metalness: 0.36,
   });
 
   const trafficHousing = new THREE.MeshStandardMaterial({
-    color: 0x20252b,
+    color: P.metal.iron,
     roughness: 0.58,
     metalness: 0.2,
   });
 
   const trafficRed = new THREE.MeshStandardMaterial({
-    color: 0xff3b30,
-    emissive: new THREE.Color(0xff281c),
+    color: P.accent.red,
+    emissive: P.accent.red,
     emissiveIntensity: 0.95,
     roughness: 0.25,
   });
 
   const trafficGreen = new THREE.MeshStandardMaterial({
-    color: 0x2fd668,
-    emissive: new THREE.Color(0x22cc55),
+    color: P.accent.green,
+    emissive: P.accent.green,
     emissiveIntensity: 0.9,
     roughness: 0.25,
   });
 
   const treeTrunk = new THREE.MeshStandardMaterial({
-    color: 0x7b5c43,
+    color: P.trunk.bark,
     roughness: 0.94,
   });
 
-  // Smooth stylized foliage (non-faceted shading for soft anime tree canopy look!)
+  // Smooth stylized foliage (calibrated warm olive greens per Phase 9 P01 / docs/research/21)
   const treeFoliage = new THREE.MeshStandardMaterial({
-    color: 0x52a65b,
+    color: P.leaf.mid,
     roughness: 0.84,
     metalness: 0.0,
     flatShading: false,
   });
 
   const treeFoliageHi = new THREE.MeshStandardMaterial({
-    color: 0x76c770,
+    color: P.leaf.top,
     roughness: 0.82,
     metalness: 0.0,
     flatShading: false,
@@ -737,14 +761,14 @@ export function createWorldMaterials(): WorldMaterials {
 
   // Authentic Zhucheng white modern arterial Y-lamp steel mast (ref IMG_20260905_102422.jpg!)
   const lampPole = new THREE.MeshStandardMaterial({
-    color: 0xf1f4f8,
+    color: P.wall.ivory,
     roughness: 0.38,
     metalness: 0.32,
   });
 
   const lampHead = new THREE.MeshStandardMaterial({
-    color: 0xf5f8fc,
-    emissive: new THREE.Color(0xffdf9a),
+    color: P.wall.trim,
+    emissive: P.glass.interiorWarm,
     emissiveIntensity: 0.0,
     roughness: 0.3,
   });

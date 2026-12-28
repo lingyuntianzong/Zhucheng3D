@@ -15,12 +15,32 @@ export function boundaryKey(values: number[]) {
   return (key >>> 0).toString(36);
 }
 
+const splitSources = new WeakMap<BuildingPolyFeature,Source>();
 export function footprintSource(b: BuildingPolyFeature): Source | undefined {
-  return (records.polygons as Record<string, Source>)[boundaryKey(b.pts.flat())];
+  return splitSources.get(b) ?? (records.polygons as Record<string, Source>)[boundaryKey(b.pts.flat())];
 }
 
 export function legacyBuildings(search = globalThis.location?.search) {
   return new URLSearchParams(search).get('buildings') === 'legacy';
+}
+
+// Northeast of Renmin / Heping, w1526298738 is a 12-storey apartment
+// footprint fully inside w834854607. Three consecutive edges coincide in
+// the SAME direction: these are exterior faces, not three party walls.
+// Split only this verified pair, retaining both heights and the real seam.
+function hepingWings(polys:BuildingPolyFeature[], excluded:(x:number,z:number)=>boolean) {
+  const parent=polys.find(b=>b.cx===-271.3 && b.cz===364.9);
+  if(!parent || excluded(parent.cx,parent.cz))return polys;
+  const wing=polys.find(b=>b.cx===-272.5 && b.cz===403.5);
+  if(!wing || excluded(wing.cx,wing.cz))return polys;
+  const a=footprintSource(parent), b=footprintSource(wing);
+  if(a?.osm!=='w834854607'||b?.osm!=='w1526298738'||parent.pts.length!==8||wing.pts.length!==4||
+    !wing.pts.every(([x,z],i)=>x===parent.pts[i+1][0]&&z===parent.pts[i+1][1]))return polys;
+  const north={...parent,pts:[...parent.pts.slice(0,2),...parent.pts.slice(4)]};
+  const south={...wing};
+  splitSources.set(north,{...a,shared:[1]});
+  splitSources.set(south,{...b,shared:[3]});
+  return polys.map(poly=>poly===parent?north:poly===wing?south:poly);
 }
 
 /** Single admission gate for render batches, shadow casters, both kinds of
@@ -28,7 +48,8 @@ export function legacyBuildings(search = globalThis.location?.search) {
 export function ordinaryBuildings(data: ChunkData, isExcluded: (x: number, z: number) => boolean, legacy: boolean) {
   const filteredPolys: BuildingPolyFeature[] = [], colliderBoxes: BuildingTuple[] = [];
   const boundaries = new Set<string>();
-  for (const bp of data.buildingPolys ?? []) {
+  const packed=data.buildingPolys ?? [];
+  for (const bp of legacy ? packed : hepingWings(packed,isExcluded)) {
     if (isExcluded(bp.cx, bp.cz)) continue;
     if (!legacy) {
       const source = footprintSource(bp);

@@ -2,6 +2,14 @@
 
 当前分支 `feature/renmin-continuous-city`，基准 `ddde491`，工作树还含多处未提交的既有工程。以下记录优先于旧接入建议。市政府模型已经默认挂载，和平街与大观园分别持有沿街街区和扶淇河桥。不要重复注册。所有 Chrome WebGL 验证串行执行。
 
+## R31 · 沿和平北街到北环路，潍河左路支线到圆形广场
+
+- 现有分支 feature/renmin-continuous-city，R27 快照 ac5fc8a，R28–30 为 4d0ede1。不要回退工作区或上传本地视频和个人配置。沿街场景在 city_hall 下只挂一次，桥梁主结构在 zhuchengMuseum.ts，西岸和桥面增补在 renmin/river.ts。普通入口也可到达。设计依据看 docs/manual-landmark-evidence.md。
+- R28–31 共增 120 个楼体、32 排瓦房，R31 加入其中 34 个楼体。过桥后主线经四平路、红星路到北环路；另一条线在 (-678.81,-2603.5) 右转沿潍河左路。入口 /?street=renmin&stop=north&view=follow，步行 /?street=renmin&stop=round&view=walk_fp。其余入口见 src/landmarks/renmin/README.md。北行 stop 选 follow 时取同纬度和平街/和平北街，沿岸步行入口不会直接把车放到公园内。
+- 5173 开发服运行后唯一 Chrome 串行执行 node scripts/verify_river.mjs 5173。artifacts/river/route31.txt 实测人民路经博物馆广场折返、跨桥、西岸到圆形广场北侧 z=-3526 共 4796.10 m；沿左路直行 3700.96 m；北门支线 225.99 m；桥北到北环路 1032.40 m。双向驾驶 z=501 到 -3604 净位移 4105.13 / 4105.05 m，最大横偏 0.79 m 内。新增 --park 单项右转测试初次因脚本中文路名编码失败，修复后 turn31.txt 实测经潍河左路到 z=-3332，北向位移 3833.13 m，最大横偏 3.49 m 内。定步长、限速和模拟方向键，只在每条路线起点传送，不能证明实时帧率、逐物件碰撞或交通安全。
+- node scripts/audit_heping.mjs 检查 1117 个短分段车碰撞盒，node scripts/audit_buildings.mjs 检查 6002 行、246 区块双模式。生产包 artifacts/river/build-r31，Vite 有大分块提示。preview.ps1、night.ps1 在 artifacts/river/ 下，12 个日间步行入口及夜间 4 个、飞行取景未捕获异常，gallery.py 生成 和平街到潍河.html，16 组 32 张图。夜景局部明暗交界、树木和灯具仍可优化，未全面重跑人民路东西向测试。
+- 下一段沿北环路向东接潍河大桥或沿和平北街往技师学院核对。河心半岛和风帆塔仍为原有示意位置，切勿用虚构便桥连岸。先核查新路段路网和卫星图。所有 WebGL 验收串行，避免不同会话同时运行。
+
 ## R28–R30 · 博物馆、和平北街拱桥、潍河公园西岸
 
 - 既有 R1–27 已推送至 feature/renmin-continuous-city。开发服务器 5173，入口见 src/landmarks/renmin/README.md。river.ts 与 north.ts 共享 Kit 和车碰撞，桥栏在 zhuchengMuseum.ts。保留现有主馆、广场西侧名人馆与南厅首层及远处人工半岛。资料和推演边界见 docs/manual-landmark-evidence.md。

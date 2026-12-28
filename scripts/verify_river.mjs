@@ -40,17 +40,13 @@ try {
     if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     return r.result.value;
   }
-  async function shot(name){
-    const r=await send('Page.captureScreenshot',{format:'png'});
-    writeFileSync(`${out}/${name}.png`,Buffer.from(r.data,'base64'));
-  }
   await send('Runtime.enable');await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1152,height:648,deviceScaleFactor:1,mobile:false});
 
   const test=readFileSync('src/main.ts','utf8').replaceAll("'./","'/src/").replace('    requestAnimationFrame(animate);','    if(!window.manual) requestAnimationFrame(animate);').replace('    renderer.render(scene, camCtrl.camera);','    if(window.manual) return; renderer.render(scene, camCtrl.camera);').replace('  function animate(now:', '  window.tick=()=>animate(lastTime+window.increment); function animate(now:');
   writeFileSync(out+'/test.ts',test);
   writeFileSync(out+'/test.html',readFileSync('index.html','utf8').replace('/src/main.ts','/artifacts/river/test.ts'));
-  for(const mode of ['walk_fp','follow']){
+  for(const mode of (process.argv.includes('--park')?['follow']:['walk_fp','follow'])){
     await send('Page.navigate',{url:origin+'/artifacts/river/test.html?street=renmin&stop=liqun&clean&view='+mode});
     await delay(700);
     await until(()=>evaluate('!!window.tick'),'app');
@@ -58,7 +54,7 @@ try {
     const report=await evaluate(`(async()=>{
       window.manual=true;window.increment=${mode==='follow'?20:40};await new Promise(r=>requestAnimationFrame(r));
       const next=()=>window.tick(), results=[];
-      for(const task of (window.increment===40?['river','axis','steps']:['north','south'])){
+      for(const task of (${process.argv.includes('--park')}?['parkDrive']:window.increment===40?['bend','ring','river','axis','steps']:['north','south','parkDrive'])){
         try {results.push([task,await (await import('/scripts/check_north.mjs')).checkNorth(next,task)])}
         catch(e){results.push([task,String(e)])}
       }

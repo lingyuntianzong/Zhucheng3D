@@ -51,7 +51,27 @@ for(let i=0;i<4;i++){
   if(i<3)add('tower',-564-i*9,-3118+70*i,34,19,17,0,0);
 }
 
+// West of Heping North St, the slab rows turn into shorter paired towers
+// at Hongxing. Keep the mapped L-plan on the NW corner intact.
+for(const [x,z,w,d,n] of [
+  [-946,-3140,50,18,19],[-843,-3135,39,17,20],[-799,-3150,27,16,17],
+  [-958,-3090,46,17,18],[-911,-3076,31,16,17],[-834,-3084,44,17,19],
+  [-959,-3039,46,17,19],[-903,-3031,33,17,18],[-839,-3032,44,18,18],
+  [-960,-2974,49,18,18],[-849,-2970,48,19,18],
+  [-963,-2917,47,17,18],[-856,-2915,50,17,19],
+  [-965,-2859,43,18,17],[-902,-2858,42,16,17],[-852,-2857,40,16,18],
+  [-949,-3303,49,17,18],[-866,-3302,50,17,18],[-809,-3303,42,17,20],
+  [-948,-3246,44,16,19],[-860,-3239,44,17,20],[-805,-3243,32,17,18],
+  [-943,-3188,44,17,18],[-885,-3192,31,17,19],[-812,-3187,33,17,19],
+  [-604,-3180,55,19,18],[-539,-3182,30,18,18],[-576,-3244,62,18,19],
+  [-560,-3309,66,18,18],[-568,-3372,23,17,17],[-519,-3372,59,18,20]
+])add('tower',x,z,w,d,n,0,0);
+add('base',-529,-3483,61,14,4,1,0);
+add('base',-541,-3448,17,47,4,2,0);
+add('base',-516,-3417,63,15,3,1,0);
+
 export const riverMasks=[
+  ...Array.from({length:38},(_,i)=>{const z=-2620-i*25;return {x:hepingX(z)-10,z,radius:25}}),
   ...wings.map(({plan:[,x,z,w,d]})=>({x,z,radius:Math.min(w,d)*.65})),
   ...Array.from({length:32},(_,i)=>{const z=-1390-i*25;return {x:hepingX(z)-11,z,radius:29}}),
   {x:-486,z:-1885,radius:63}
@@ -117,7 +137,7 @@ export function riverDistrict(k:Kit){
   k.define('promenade',new T.BoxGeometry(),new T.MeshStandardMaterial({
     roughness:.93,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2
   }),false,true);
-  square(k);bridgeWalks(k);promenade(k);gardens(k);
+  square(k);bridgeWalks(k);promenade(k);gardens(k);ringRoad(k);roundPlaza(k);
   for(let z=-1415;z>-2170;z-=9){
     if(Math.abs(z+1743)<15||Math.abs(z+1902)<12||Math.abs(z+1576)<9)continue;
     const x=(hepingX(z)+hepingX(z,false))/2;
@@ -259,6 +279,94 @@ function gardens(k:Kit){
       avenue(k,x,z,.86+k.rand()*.67,true);
       for(let j=0;j<3;j++)k.put('stone',k.pick([0x51763e,0x729352,0x68843d]),
         [x+2*j-2,.42,z+2],[1.42,.82,1.24],t);
+    }
+  }
+}
+
+function ringRoad(k:Kit){
+  for(let z=-2615;z>-3555;z-=2){
+    if(Math.abs(z+2801)<21||Math.abs(z+3335)<18)continue;
+    const mid=(hepingX(z)+hepingX(z,false))/2;
+    const yaw=Math.atan((hepingX(z+1)-hepingX(z-1))/2);
+    const w=(hepingX(z)-hepingX(z,false))*Math.cos(yaw)-9.4;
+    k.box(0x748e49,mid,.006,z,w,.24,2.04/Math.cos(yaw),'trim',yaw);
+    if((z+2615)%14===0)avenue(k,mid,z,.84,true);
+    for(const s of [-1,1]){
+      const x=hepingX(z,s>0),a=Math.atan((hepingX(z+1,s>0)-hepingX(z-1,s>0))/2);
+      const u=x+s*7.75/Math.cos(a);
+      k.box(0xbab5aa,u,-.026,z,6.65,.29,2.04/Math.cos(a),'box',a);
+      k.box(0xe0d9cc,x+s*4.55/Math.cos(a),.091,z,.29,.14,2.04/Math.cos(a),'trim',a);
+      if((z+2615)%12===0){
+        const tree=x+s*5.8/Math.cos(a);
+        k.box(0x645746,tree,.13,z,1.5,.06,1.5,'trim',a);
+        avenue(k,tree,z,.83+k.rand()*.17,true);
+      }
+      if((z+2621)%36===0){
+        const pole=x+s*5.45/Math.cos(a);
+        k.rod(iron,[pole,0,z],[pole,9,z],.105,'pole');
+        k.rod(iron,[pole,8.7,z],[pole-s*3.6,9.65,z],.075);
+        k.box(ivory,pole-s*3.8,9.65,z,1.25,.14,.42);
+      }
+    }
+  }
+  for(const [z,label] of [[-2801,'四平路'],[-3335,'红星路'],[-3578,'北环路']] as const){
+    for(const side of [-1,1]){
+      const p=z+side*24,x=hepingX(p,side>0),u=x+side*10.7;
+      for(let j=-5;j<=5;j++)k.box(ivory,x+j*.77,.053,p,.4,.02,3.6,'flat');
+      k.rod(iron,[u,0,p],[u,7.5,p],.12,'pole');
+      k.rod(iron,[u,7.25,p],[x,7.25,p],.11);
+      k.box(iron,x,6.8,p,2.25,.81,.46);
+      for(let j=-1;j<=1;j++)k.rod(j===1?0x46c698:0x292d2d,[x+j*.71,6.8,p-.25],[x+j*.71,6.8,p+.25],.26);
+      k.box(0x225994,u,4,p,4.7,1.1,.18);
+      lettering(k,label,[u,4,p+side*.11],4.65,1.09,side>0?0:Math.PI,0x225994);
+    }
+  }
+  for(let i=0;i<6;i++){
+    const z=-2887-i*57;
+    path(k,[[-972,z],[-796,z]],5,0xa7a59b);
+    for(let x=-960;x<-790;x+=19)avenue(k,x,z+4,.85,true);
+  }
+  for(let i=0;i<18;i++){
+    const x=-736+3*i,z=-2855-i*25;
+    avenue(k,x+20,z,1.09,true);
+    avenue(k,x+28,z-5,.79,true);
+  }
+}
+
+// Large west-bank circular paving visible inside the bend of Weihe Left
+// Road. Do not assign a scenic-area name or duplicate the island monument.
+function roundPlaza(k:Kit){
+  path(k,[[-365,-3082],[-341,-3118],[-319,-3154],[-319,-3180]],8,0xd4bfa0);
+  path(k,[[-334,-3345],[-333,-3384],[-330,-3430],[-330,-3526]],8,0xd4bfa0);
+  path(k,[[-473,-3052],[-473,-3197],[-455,-3278],[-431,-3318],[-393,-3353],[-338,-3385]],5,0xb77962);
+  path(k,[[-472,-3197],[-416,-3197],[-374,-3230]],7,0xd4bfa0);
+  for(const side of [-1,1]){
+    path(k,[[-330+side*47,-3523],[-332-side*46,-3410]],5,0xcdbca4);
+    path(k,[[-330+side*49,-3523],[-332+side*49,-3410]],5,0xcdbca4);
+    for(let i=0;i<11;i++)avenue(k,-331+side*58,-3520+i*11,.93,true);
+  }
+  for(let u=-106;u<=106;u+=4)for(let v=-106;v<=106;v+=4){
+    const r=Math.hypot(u,v),x=-319+u,z=-3248+v;
+    if(r>108||r>91&&r<101)continue;
+    const ray=Math.atan2(u,v);
+    const bed=r>43&&r<83&&((ray>.18&&ray<.66)||(ray>1.03&&ray<1.42)||(ray<-.16&&ray>-.74));
+    const color=bed?0x568252:r>101?0x9a8270:Math.floor(r/8)%2?0xd3c3a6:0xdccdb6;
+    k.box(color,x,-.043,z,4.01,.31,4.01,'promenade');
+    if(bed&&u%12===2&&v%12===2)k.box(0x657843,x,.47,z,3.24,.81,3.24);
+  }
+  for(const r of [5,9,14,22,25,29])for(let j=0;j<100;j++){
+    const t=j*Math.PI/50;
+    const rad=r===29?r+2*Math.cos(t*12):r;
+    k.box(r===9||r===22?0xb5855c:0x64564c,-334+rad*Math.cos(t),.137,-3290+rad*Math.sin(t),.93,.05,rad*.066,'flat',-t);
+  }
+  for(let j=0;j<64;j++){
+    if(j%16<2||j%16>13)continue;
+    const a=j*Math.PI/32,x=-319+96*Math.sin(a),z=-3248+96*Math.cos(a);
+    avenue(k,x,z,.88+k.rand()*.41,true);
+    k.box(0x5d7b3c,x,.45,z,7,.9,2,'trim',a);
+    if(j%4===0){
+      k.rod(iron,[x,0,z],[x,5,z],.076,'pole');
+      k.put('bulb',ivory,[x,5.16,z],[.38,.38,.38]);
     }
   }
 }

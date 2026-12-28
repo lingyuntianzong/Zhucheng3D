@@ -13,6 +13,10 @@ const northStops=[
   {id:'leftbank',x:-625,z:-2625,yaw:-.88},
   {id:'shore',x:-411,z:-2922,yaw:-1.44},
   {id:'sail',x:-373,z:-3052,yaw:-1.98},
+  {id:'round',x:-301,z:-3180,yaw:.27},
+  {id:'siping',x:-732,z:-2775,yaw:.55},
+  {id:'hongxing',x:-671,z:-3303,yaw:.89},
+  {id:'ring',x:-624,z:-3530,yaw:.48},
   {id:'north',x:-345,z:501,yaw:-.096},
   {id:'beiguan',x:-311,z:216,yaw:-1.52},
   {id:'fanrong',x:-269,z:-308,yaw:.76},
@@ -59,7 +63,7 @@ export function installRenmin(manifest: WorldManifest, stopId?:string|null) {
   const parent=manifest.anchors.find(a=>a.id===stop.anchor);
   if(!parent)return;
   if(northStops.includes(stop)){
-    const z=Math.max(-2603,stop.z);
+    const z=stop.z;
     return {foot:stop,anchor:{...parent,spawn:{
       x:hepingX(z),z,yaw:Math.atan(hepingX(z)-hepingX(z-1)),roadName:z<-2206?'和平北街':'和平街',
     }}};

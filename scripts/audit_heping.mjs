@@ -21,7 +21,7 @@ const conflicts=[];
 for(const [i,box] of northBoxes.entries()){
   for(const other of northBoxes.slice(i+1))if(overlap(box,other))conflicts.push({box,other});
 }
-for(const n of [-4,-3,-2,-1,0]){
+for(const n of [-6,-5,-4,-3,-2,-1,0]){
   const chunk=require('../public/data/chunks/chunk_-1_'+n+'.json');
   for(const {cx,cz,pts} of chunk.buildingPolys){
     if(northMasks.some(({x,z,radius})=>Math.hypot(x-cx,z-cz)<radius))continue;

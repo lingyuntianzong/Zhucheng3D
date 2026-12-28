@@ -1561,7 +1561,7 @@ export function buildChunkMesh(
   };
   const divided: RoadFeature[] = [], towpaths: RoadFeature[] = [];
   for (const r of data.roads) {
-    const heping = (r.name === '和平街' && r.pts.every(([,z]) => z <= 1172)) || (r.name === '和平北街' && (r.bridge || r.pts.every(([,z]) => z >= -3588)));
+    const heping = (r.name === '和平街' && r.pts.every(([,z]) => z <= 1172)) || (r.name === '和平北街' && (r.bridge || r.pts.every(([,z]) => z >= -5073)));
     if ((onRenmin(r) || heping) && r.tier === 'secondary') divided.push(r);
     else if (!r.name && r.tier === 'collector' && r.pts.some(([x,z]) => underFuqi(x,z))) towpaths.push(r);
     else roadsByTier[r.tier].push({ pts: r.pts, width: r.width });

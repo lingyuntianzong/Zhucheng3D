@@ -346,19 +346,28 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
       new THREE.Vector3(13.8, 14.3, 0),
     ]);
 
-    // Sleek unified curved steel arch shell (3 tight parallel chords + cross ribs — zero disjoint double arch!)
-    for (const [ty, tz, rad] of [
-      [0.0, -0.58, 0.38],
-      [0.0, 0.58, 0.38],
-      [0.28, 0.0, 0.52],
-    ] as [number, number, number][]) {
-      const shiftedCurve = new THREE.CatmullRomCurve3(
-        archCurve.getPoints(28).map((p) => new THREE.Vector3(p.x, p.y + ty, tz)),
-      );
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(shiftedCurve, 36, rad, 12, false), whiteSteelMat);
-      tube.castShadow = true;
-      gateGroup.add(tube);
+    // IMG_20240628_165632/3: broad cantilevered canopy. Trace both
+    // edges along the arch normal to retain thickness at the rising end.
+    const profile = new THREE.Shape();
+    for (const side of [-1, 1]) {
+      for (let j = 0; j <= 36; j++) {
+        const t = side < 0 ? j / 36 : 1 - j / 36;
+        const point = archCurve.getPoint(t);
+        const tangent = archCurve.getTangent(t);
+        const offset = side * (0.46 - 0.22 * t);
+        const x = point.x - tangent.y * offset;
+        const y = point.y + tangent.x * offset;
+        if (side < 0 && j === 0) profile.moveTo(x, y);
+        else profile.lineTo(x, y);
+      }
     }
+    profile.closePath();
+    const canopyWing = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(profile, { depth: 4.4, bevelEnabled: false }).translate(0, 0, -2.2),
+      whiteSteelMat,
+    );
+    canopyWing.castShadow = true;
+    gateGroup.add(canopyWing);
 
     // 5 crisp white tubular V-struts fanning cleanly from the north pier foundation (\ \ | / / fan)
     const pierAnchor = new THREE.Vector3(-5.8, 0.25, 0);
@@ -492,9 +501,9 @@ export const weifangTechCollegeLandmark: LandmarkModule = {
     // ---------------- 3. Iconic 5-Story "H / 工"-Shaped Red-Tile Main Academic Hall ----------------
     const mainH = 17.5; // 5 floors
     const hallZ = entry.z - 9;
-    const spineFacadeW = addFacade('#eff2f5', '#7ea3be', 5, 18);
-    const wingFacadeL = addFacade('#eff2f5', '#7ea3be', 5, 11);
-    const wingFacadeEnd = addFacade('#eff2f5', '#7ea3be', 5, 4);
+    const spineFacadeW = addFacade('#c7b49b', '#7ea3be', 5, 18);
+    const wingFacadeL = addFacade('#c7b49b', '#7ea3be', 5, 11);
+    const wingFacadeEnd = addFacade('#c7b49b', '#7ea3be', 5, 4);
 
     // The atrium projects 2 m beyond the original facade. The opening in the
     // spine must clear the full room, not just the door in the glass out front.

@@ -70,7 +70,25 @@ add('base',-529,-3483,61,14,4,1,0);
 add('base',-541,-3448,17,47,4,2,0);
 add('base',-516,-3417,63,15,3,1,0);
 
+// North of the ring, long vehicle storage rows flank the warehouses.
+// Retain the large mapped parcel west of the Shundu junction.
+for(const [x,z,w,d,n] of [
+  [-502,-3634,48,18,15],[-444,-3631,47,17,14],[-381,-3626,49,17,15],[-314,-3622,60,17,14],
+  [-528,-3700,44,19,16],[-470,-3697,41,18,14],[-409,-3692,45,17,13],[-349,-3687,58,17,14],
+  [-423,-3752,44,18,16],[-356,-3748,58,17,15],[-306,-3805,42,17,15],
+  [-607,-4673,52,17,14],[-547,-4676,54,17,16],[-645,-4728,43,16,13],[-595,-4730,43,16,13],
+  [-587,-4784,51,18,16],[-535,-4786,43,17,16],[-496,-4712,46,17,14]
+])add('tower',x,z,w,d,n,0,-.05);
+for(const [x,z,w,d,n] of [
+  [-543,-3790,29,38,3],[-465,-3807,52,18,4],[-395,-3812,55,17,4],
+  [-471,-3883,109,18,1],[-345,-3876,106,19,1],[-697,-3847,90,22,2],
+  [-664,-4030,24,129,2],[-602,-4232,38,122,2],[-604,-4320,77,18,2],
+  [-321,-4147,66,26,2],[-342,-4262,118,111,2],[-260,-4163,22,40,2],
+  [-300,-4450,123,28,3],[-296,-4515,105,29,2],[-324,-4597,67,24,2],
+  [-559,-4650,71,6,2],[-513,-4854,44,15,6],[-458,-4857,46,15,6]
+])add('base',x,z,w,d,n,0,-.05);
 export const riverMasks=[
+  ...Array.from({length:49},(_,i)=>{const z=-3610-i*25;return {x:hepingX(z)-8,z,radius:26}}),
   ...Array.from({length:38},(_,i)=>{const z=-2620-i*25;return {x:hepingX(z)-10,z,radius:25}}),
   ...wings.map(({plan:[,x,z,w,d]})=>({x,z,radius:Math.min(w,d)*.65})),
   ...Array.from({length:32},(_,i)=>{const z=-1390-i*25;return {x:hepingX(z)-11,z,radius:29}}),
@@ -137,7 +155,7 @@ export function riverDistrict(k:Kit){
   k.define('promenade',new T.BoxGeometry(),new T.MeshStandardMaterial({
     roughness:.93,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2
   }),false,true);
-  square(k);bridgeWalks(k);promenade(k);gardens(k);ringRoad(k);roundPlaza(k);
+  square(k);bridgeWalks(k);promenade(k);gardens(k);ringRoad(k);roundPlaza(k);vehicleYards(k);
   for(let z=-1415;z>-2170;z-=9){
     if(Math.abs(z+1743)<15||Math.abs(z+1902)<12||Math.abs(z+1576)<9)continue;
     const x=(hepingX(z)+hepingX(z,false))/2;
@@ -284,8 +302,8 @@ function gardens(k:Kit){
 }
 
 function ringRoad(k:Kit){
-  for(let z=-2615;z>-3555;z-=2){
-    if(Math.abs(z+2801)<21||Math.abs(z+3335)<18)continue;
+  for(let z=-2615;z>-4835;z-=2){
+    if(Math.abs(z+3578)<23||Math.abs(z+4365)<21||Math.abs(z+4802)<20||Math.abs(z+2801)<21||Math.abs(z+3335)<18)continue;
     const mid=(hepingX(z)+hepingX(z,false))/2;
     const yaw=Math.atan((hepingX(z+1)-hepingX(z-1))/2);
     const w=(hepingX(z)-hepingX(z,false))*Math.cos(yaw)-9.4;
@@ -309,7 +327,7 @@ function ringRoad(k:Kit){
       }
     }
   }
-  for(const [z,label] of [[-2801,'四平路'],[-3335,'红星路'],[-3578,'北环路']] as const){
+  for(const [z,label] of [[-2801,'四平路'],[-3335,'红星路'],[-3578,'北环路'],[-4365,'舜都路']] as const){
     for(const side of [-1,1]){
       const p=z+side*24,x=hepingX(p,side>0),u=x+side*10.7;
       for(let j=-5;j<=5;j++)k.box(ivory,x+j*.77,.053,p,.4,.02,3.6,'flat');
@@ -368,5 +386,47 @@ function roundPlaza(k:Kit){
       k.rod(iron,[x,0,z],[x,5,z],.076,'pole');
       k.put('bulb',ivory,[x,5.16,z],[.38,.38,.38]);
     }
+  }
+}
+
+function vehicleYards(k:Kit){
+  // Light roofs in the satellite view are long aligned vehicle rows with
+  // access aisles. Keep a clear aisle between them and the main street.
+  for(const side of [-1,1]){
+    const start=side<0?-4286:-4095, end=-3910;
+    for(let z=start;z<end;z+=16){
+      const edge=hepingX(z,side>0)+side*22;
+      const extent=side<0?-578:-302;
+      const slots=Math.min(55,Math.floor(side*(extent-edge)/3.1));
+      for(let j=0;j<slots;j++){
+        const x=edge+side*j*3.1;
+        k.box(0xaaa8a1,x,-.08,z,3.11,.28,15.99,'trim');
+        k.box(ivory,x+1.49,.07,z,.09,.018,7,'flat');
+        if(j%11===5||k.rand()<.19)continue;
+        const paint=k.pick([0xd8d9d3,0xe1dfd9,0xf2efe7,0x989d9b,0x555d66]);
+        k.box(0x404344,x,.43,z,2.06,.76,5.8,'box');
+        k.box(paint,x,1.25,z+.6,2.22,1.94,4.71);
+        k.box(0x42505b,x,1.34,z-2.25,2.16,1.38,1.26);
+        k.box(paint,x,1.99,z-2.25,2.23,.16,1.33);
+        k.box(paint,x,.79,z-2.72,2.19,.64,.45);
+      }
+    }
+  }
+  for(let z=-4570;z<-4385;z+=10){
+    const x=hepingX(z)+18;
+    avenue(k,x,z,1.05,true);
+    k.box(0x57703b,x,.48,z,2,.89,10.2,'trim',-.21);
+  }
+  // Lawn inside the mapped oval outside the campus. The separate college
+  // landmark retains its historic local origin and its own entry collision.
+  for(let u=-14;u<=14;u+=2)for(let v=-14;v<=14;v+=2){
+    const d=Math.hypot(u,v);
+    if(d>14)continue;
+    k.box(d>12?0xbab6aa:d>9?0x567038:0x859451,-293+u,.035,-4804+v,2,.28,2,'box');
+  }
+  for(const s of [-1,1])for(let i=0;i<8;i++){
+    const x=-352+i*4,z=-4802+s*18;
+    k.box(0x53713c,x,.41,z,4,.84,1.66);
+    if(i%3===1)avenue(k,x,z,1.07,true);
   }
 }

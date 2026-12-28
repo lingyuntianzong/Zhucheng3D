@@ -95,3 +95,5 @@ console.log(drives.length, drives.filter(r => r.failed));
 - `8113b9b` 最终生产构建复测：6 个带名室内与 3 栋普通样楼均双向进出成功。书咖另从门内 3.51 m 走到门外 6.37 m，人物落地且房间标签已清空。TypeScript 与 Vite 构建通过，保留两个 JS 分块大于 500 kB 的体积警告。
 
 和平街北段经过博物馆和拱桥后进入潍河公园西岸。使用 `/?street=renmin&stop=museum&view=walk_fp`，stop 也可选 yards、estate、portico、arch、leftbank、shore、sail、round（圆形广场）、siping、hongxing、ring（北环路）。步行入口位于相应场所，驾驶入口位于同纬度和平街或和平北街。启动开发服务器后执行 `node scripts/verify_river.mjs 5173`，单浏览器实测含广场折返的步行路线、直行路线、北门支线与双向驾驶。检查固定步长下的通行和落地，不统计实时帧率。离线检查用 `node scripts/audit_heping.mjs`，验证分段车碰撞体之间、与普通建筑包围框之间的重叠，以及北延段与道路的相交。
+
+R32 继续通过北环路，沿途可用 fleet（车辆场院）、shundu（舜都路）、techwest（学院西侧接入路）和 techgate（既有校门模型）。techwest 到 techgate 之间有校区模型配准偏差。北行驾驶验证到学院西侧。仅测试桥北右转进入潍河左路可运行 `node scripts/verify_river.mjs 5173 --park`。

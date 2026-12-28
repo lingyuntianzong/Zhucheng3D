@@ -9,6 +9,7 @@ export async function checkNorth(next,task){
       .concat([[-446,-2215],[-653,-2569],[-666,-2597],[-626,-2624],[-611,-2639],[-592,-2673],[-581,-2703],[-579,-2776],[-567,-2831],[-542,-2892],[-514,-2946],[-490,-3014],[-478,-3052]]),
     quay:[[-666,-2597],[-622,-2632],[-606,-2607],[-586,-2594],[-505,-2637],[-450,-2698],[-416,-2759],[-402,-2806],[-397,-2862],[-403,-2933],[-404,-2979],[-396,-3016],[-381,-3049],[-365,-3082]],
     ring:[[-666,-2597],...[-2604,-2677,-2783,-2814,-2858,-2918,-3004,-3200,-3327,-3338,-3572,-3586,-3604].map(z=>[hepingX(z)+8,z])],
+    tech:[...[-3604,-3850,-4080,-4358,-4372,-4560,-4790,-4802].map(z=>[hepingX(z)+8,z]),[-320,-4801],[-315,-4798],[-304,-4783],[-291,-4783]],
     bend:[[-365,-3082],[-341,-3118],[-319,-3154],[-319,-3231],[-334,-3290],[-333,-3384],[-330,-3430],[-330,-3526]],
     museum:[[-337,-1902],[-369,-1902],[-416,-1894],[-498,-1883],[-490,-1947]],
     steps:[[-415,-1894],[-436,-2041],[-505,-2031],[-503,-2025]],
@@ -25,12 +26,16 @@ export async function checkNorth(next,task){
     axis.splice(turn+1,0,...routes.museum.slice(1),...routes.museum.slice().reverse().slice(1));
     return walkRenmin(next,axis.concat(routes.quay.slice(1),routes.bend.slice(1)));
   }
+  if(task==='campus'){
+    const turn=routes.axis.findIndex(([x])=>x===-666);
+    return walkRenmin(next,routes.axis.slice(0,turn).concat(routes.ring,routes.tech.slice(1)));
+  }
   if(routes[task])return walkRenmin(next,routes[task]);
   const park=task==='parkDrive';
   if(!park&&task!=='north'&&task!=='south')throw Error('Unknown route '+task);
   const north=task!=='south';
   const car=window.__ZHUCHENG_VEHICLE__, t=window.__ZHUCHENG_TERRAIN__;
-  const dir=north?-1:1, start=north?501:-3604, goal=park?-3332:north?-3604:501;
+  const dir=north?-1:1, start=north?501:-4814, goal=park?-3332:north?-4814:501;
   // Take the right turn off the bridge at the actual Weihe Left Road node.
   // Sample the same carriageway the renderer loads, not the pedestrian path.
   const bank=[];
@@ -74,7 +79,7 @@ export async function checkNorth(next,task){
       gap=Math.max(gap,Math.abs(s.y-t.getHeight(s.x,s.z)));
       rise=Math.max(rise,Math.abs(s.y-prev.y));
       progress+=dz*dir;
-      if(++frames>24000||s.inWater||rise>.4||gap>1.28||drift>4.6||Math.hypot(dx,dz)>1.2||dz*dir<-.03)
+      if(++frames>30000||s.inWater||rise>.4||gap>1.28||drift>4.6||Math.hypot(dx,dz)>1.2||dz*dir<-.03)
         throw Error(JSON.stringify({north,frames,drift,gap,rise,progress,aim,turn,s}));
     }
     return {park,north,frames,progress,drift,rise,gap,x:s.x,z:s.z};

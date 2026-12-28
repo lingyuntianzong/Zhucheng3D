@@ -54,7 +54,7 @@ try {
     const report=await evaluate(`(async()=>{
       window.manual=true;window.increment=${mode==='follow'?20:40};await new Promise(r=>requestAnimationFrame(r));
       const next=()=>window.tick(), results=[];
-      for(const task of (${process.argv.includes('--park')}?['parkDrive']:window.increment===40?['bend','ring','river','axis','steps']:['north','south','parkDrive'])){
+      for(const task of (${process.argv.includes('--park')}?['parkDrive']:window.increment===40?['tech','campus','river','steps']:['north','south','parkDrive'])){
         try {results.push([task,await (await import('/scripts/check_north.mjs')).checkNorth(next,task)])}
         catch(e){results.push([task,String(e)])}
       }

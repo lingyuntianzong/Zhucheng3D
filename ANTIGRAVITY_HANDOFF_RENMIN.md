@@ -1,6 +1,14 @@
-# 人民路主世界接续记录 · 北京时间 2026-12-28
+# 人民路主世界接续记录 · 北京时间 2026-12-29
 
 当前分支 `feature/renmin-continuous-city`，基准 `ddde491`，工作树还含多处未提交的既有工程。以下记录优先于旧接入建议。市政府模型已经默认挂载，和平街与大观园分别持有沿街街区和扶淇河桥。不要重复注册。所有 Chrome WebGL 验证串行执行。
+
+## R32 · 和平北街到技师学院西侧
+
+- R31 远端 4d8f8e6。R32 从北环路北面继续到舜都路和学院西侧入口，增加 36 个楼体、两侧车辆场院和环岛。R28–32 累计 156 个楼体 + 32 排住宅。学院原模型校门调整为宽翼板、教学楼改暖色。原锚点和室内保持不动。西门模型与实际接入道路横向相差约 200 米，techwest 是道路入口，techgate 是模型观察点，不应混同。详见 docs/manual-landmark-evidence.md 末尾。
+- 主线 /?street=renmin&stop=north&view=follow，步行 stop 用 museum、arch、shore、round、ring、fleet、shundu、techwest、techgate 加 view=walk_fp。固定步长单浏览器 node scripts/verify_river.mjs 5173 实测见 artifacts/river/route32.txt。人民路起步沿和平北街走至学院西侧环岛 5525.79 m，另一路经博物馆广场折返至潍河西岸圆形广场北侧 4796.10 m。驾驶 z=501 至 -4814 往返纵向位移 5315.03 / 5315.04 m，最大横偏 0.852 m 以内。另测桥北右转潍河左路，北向位移 3833.10 m，弯中最大横偏 3.44 m。每条路线独立起点，未做实时帧率基准，未验证车辆出入场院或学院室内。
+- node scripts/audit_heping.mjs 核验 1368 个建筑车碰撞分段及北段路带。node scripts/audit_buildings.mjs 双模式核查通过。生产构建 npm run build -- --outDir artifacts/river/build-r32 --emptyOutDir 通过，保留 Vite 分块提示。请保留 CLAUDE.md、本地调查档案和实拍等既有工作，不要强推。
+- artifacts/river/campus.ps1 检查 R32 四个步行入口及飞行取景，未捕获运行错误。artifacts/river/和平街到潍河.html 为 R31–32 本地图集，20 组比对、40 张图、22 个链接。旧段图片是 R31 生产版，新增学院段为 R32。
+- 后续优先把北环路向东连至潍河大桥，或核准校园工字楼与门岗之间的真实坐标再整体配准。请从当前实际 HEAD 继续，先检查其他会话是否在写同一目录。验证时只用一个 Chrome 进程。
 
 ## R31 · 沿和平北街到北环路，潍河左路支线到圆形广场
 
